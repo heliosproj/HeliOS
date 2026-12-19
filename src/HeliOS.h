@@ -813,1098 +813,428 @@
   /**
    * @brief Register a device driver with HeliOS
    *
-   * Registers a device driver with the HeliOS kernel, making it available for
-   * I/O operations through the device abstraction layer. Device registration
-   * must occur before any device I/O functions (xDeviceRead(), xDeviceWrite(),
-   * etc.) can be used with that device.
+   * Calls the driver's self-register function once. That function adds one or
+   * more devices to the kernel's device list by calling `__RegisterDevice__()`.
+   * Each device is identified by a 16-bit unique ID (UID), which the other
+   * device syscalls take as their first argument. Registration calls none of
+   * the driver's callbacks, so call xDeviceInitDevice() next.
    *
-   * HeliOS uses a self-registration pattern where each device driver provides
-   * its own registration function. This function is passed to
-   * xDeviceRegisterDevice(), which calls it to obtain the driver's callback
-   * functions, configuration, and metadata.
+   * The device syscalls are built only when CONFIG_ENABLE_IO_SUBSYSTEM is
+   * defined. HeliOS.h declares them in every build, so without that option a
+   * call to one of them fails to link. They may be called before or after
+   * xTaskStartScheduler(). A registered device cannot be unregistered.
    *
-   * Device Registration Process:
-   * 1. Device driver provides a DRIVERNAME_self_register() function
-   * 2. Application calls xDeviceRegisterDevice() with this function pointer
-   * 3. HeliOS calls the registration function to obtain driver information
-   * 4. Driver is added to the internal device list with its unique ID (UID)
-   * 5. Device becomes available for I/O operations
+   * The drivers in drivers/ register the UIDs 0x0100 (RAMDISK0), 0x0200
+   * (USART_TX), 0x1000 (BLOCKDEV) and 0x2000 (CHARDEV0). The filesystem uses
+   * the device with UID CONFIG_FS_BLOCK_DEVICE_UID (default 0x1000) and the
+   * console the one with UID CONFIG_CHAR_DEVICE_UID (default 0x2000).
    *
-   * Device Driver Requirements:
-   * - Each driver must have a globally unique identifier (UID)
-   * - Driver must provide callback functions for init, config, read, write
-   * - Driver must specify its name, state, and access mode
-   * - UID must not conflict with any other registered device
+   * @par Writing a driver
+   * Device_t, DeviceState_t and DeviceMode_t are defined in the kernel header
+   * src/types.h, `__RegisterDevice__()` is declared in src/device.h and
+   * `__KernelAllocateMemory__()` in src/mem.h; none of them is in HeliOS.h. A
+   * driver includes the kernel headers as drivers/template/driver.h does, and
+   * drivers/template/driver.c is a skeleton to start from. The self-register
+   * function passes `__RegisterDevice__()` the UID (not zero and not used by
+   * another device), a name (see CONFIG_DEVICE_NAME_BYTES), the initial
+   * DeviceState_t and DeviceMode_t, and six callbacks, none of which may be
+   * null. Each callback returns ReturnOK or ReturnError, and the syscall that
+   * called it passes the result on:
+   * - init(device_) is called by xDeviceInitDevice().
+   * - config(device_, size_, config_) is called by xDeviceConfigDevice() with a
+   *   kernel copy of the caller's buffer. It may change the copy and lower the
+   *   size (not to zero) to send data back to the caller.
+   * - write(device_, size_, data_) is called by xDeviceWrite() with a kernel
+   *   copy of the caller's data. It may change the size to the number of
+   *   bytes it wrote.
+   * - read(device_, size_, data_) is called by xDeviceRead() with the number of
+   *   bytes the caller asked for. On success it either returns a buffer
+   *   allocated with `__KernelAllocateMemory__()` and sets the size to its
+   *   length, or sets the size to zero when it has no data. The kernel copies
+   *   the buffer to the heap and frees it.
+   * - simple_write(device_, data_) and simple_read(device_, data_) are called
+   *   by xDeviceSimpleWrite() and xDeviceSimpleRead() and move one byte.
    *
-   * @warning Device UIDs must be unique across all drivers in the application.
-   * Registering multiple devices with the same UID will cause undefined
-   * behavior. Common practice is to use high byte for driver type and low byte
-   * for instance (e.g., 0x0100 for first UART, 0x0200 for first SPI).
+   * A driver may change its device's state, mode and available fields at any
+   * time, for example in a callback. The four I/O syscalls refuse a device
+   * that is not in DeviceStateRunning or whose mode does not allow the
+   * transfer, and xDeviceIsAvailable() returns the available field. The kernel
+   * never changes these fields after registration.
    *
-   * @note Once registered, a device cannot be unregistered. However, devices
-   * can be placed in suspended state via xDeviceConfigDevice() to disable them.
-   *
-   * @note Device registration should occur during system initialization, before
-   * xTaskStartScheduler() is called, to ensure devices are available when tasks
-   * begin executing.
-   *
-   * @note The device driver model is extensible. Driver authors define their
-   * own state machines, configuration structures, and operational modes within
-   * the framework provided by the callback functions.
-   *
-   * Example Usage:
+   * A driver's self-register function, in a driver source file that includes
+   * the kernel headers:
    * @code
-   * // In device driver file (e.g., uart_driver.c)
-   * Return_t UART0_self_register(void) {
-   *   // Register driver with HeliOS
-   *   return __RegisterDevice__(
-   *     0x0100,              // Unique ID for UART0
-   *     "UART0   ",          // 8-byte name
-   *     DeviceStateRunning,  // Initial state
-   *     DeviceModeReadWrite, // Access mode
-   *     UART0_init,          // Init callback
-   *     UART0_config,        // Config callback
-   *     UART0_read,          // Read callback
-   *     UART0_write,         // Write callback
-   *     UART0_simple_read,   // Simple read callback
-   *     UART0_simple_write   // Simple write callback
-   *   );
-   * }
-   *
-   * // In application code (main.c)
-   * int main(void) {
-   *   // Register UART driver
-   *   if (OK(xDeviceRegisterDevice(UART0_self_register))) {
-   *     // Initialize the device
-   *     if (OK(xDeviceInitDevice(0x0100))) {
-   *       // Device ready for I/O
-   *       xDeviceWrite(0x0100, &size, data);
-   *     }
-   *   }
-   *
-   *   xTaskStartScheduler();
+   * Return_t MYDEV_self_register(void) {
+   *   return __RegisterDevice__(0x3000u, (const Byte_t *) "MYDEV",
+   *                             DeviceStateRunning, DeviceModeReadWrite,
+   *                             MYDEV_init, MYDEV_config, MYDEV_read,
+   *                             MYDEV_write, MYDEV_simple_read,
+   *                             MYDEV_simple_write);
    * }
    * @endcode
    *
-   * @param[in] device_self_register_ Pointer to the device driver's
-   *                                  self-registration function. This function
-   *                                  must return ReturnOK on successful
-   *                                  registration. By convention, this function
-   *                                  is named DRIVERNAME_self_register().
+   * Registering and initializing that device and CHARDEV0 at startup:
+   * @code
+   * int main(void) {
+   *   if (OK(xSystemInit()) &&
+   *       OK(xDeviceRegisterDevice(MYDEV_self_register)) &&
+   *       OK(xDeviceInitDevice(0x3000u)) &&
+   *       OK(xDeviceRegisterDevice(CHARDEV0_self_register)) &&
+   *       OK(xDeviceInitDevice(0x2000u))) {
+   *     startApplication();
+   *   }
    *
-   * @return                          ReturnOK if the device was successfully
-   *                                  registered, ReturnError if registration
-   *                                  failed (duplicate UID, invalid driver
-   *                                  structure, out of memory, or driver
-   *                                  registration function returned error).
+   *   xSystemHalt();
    *
-   * @sa xDeviceInitDevice() - Initialize a registered device
-   * @sa xDeviceConfigDevice() - Configure device parameters or state
-   * @sa xDeviceRead() - Read data from a device
-   * @sa xDeviceWrite() - Write data to a device
-   * @sa xDeviceIsAvailable() - Check if a device is registered
-   * @sa CONFIG_DEVICE_NAME_BYTES - Device name length configuration
+   *   return 0;
+   * }
+   * @endcode
+   *
+   * @param[in] device_self_register_ The driver's self-register function, by
+   *                                  convention named NAME_self_register(),
+   *                                  for example CHARDEV0_self_register().
+   *
+   * @return ReturnOK if the function returned ReturnOK and registered at least
+   *         one device. ReturnError if device_self_register_ is null, the
+   *         function returned ReturnError (for example because
+   *         `__RegisterDevice__()` refused a zero or duplicate UID, a null name
+   *         or callback, or could not allocate kernel memory), or it returned
+   *         ReturnOK without registering a device. A device with a duplicate
+   *         UID is not registered; the first device with that UID is kept.
+   *
+   * @sa xDeviceInitDevice()
+   * @sa xDeviceConfigDevice()
+   * @sa xDeviceIsAvailable()
+   * @sa CONFIG_ENABLE_IO_SUBSYSTEM
+   * @sa CONFIG_DEVICE_NAME_BYTES
    */
   Return_t xDeviceRegisterDevice(Return_t (*device_self_register_)());
 
 
   /**
-   * @brief Query device availability and readiness status
+   * @brief Query a device's availability flag
    *
-   * Checks whether a device is available and ready for I/O operations by
-   * invoking the device driver's availability callback. The meaning of
-   * "available" is driver-specific but typically indicates the device is
-   * initialized, operational, and ready to accept read/write requests without
-   * errors.
+   * Returns the available field of the device with UID uid_. The kernel sets
+   * the field to zero when the device is registered and never changes it;
+   * only the device's driver does, so what "available" means (for example,
+   * that received data is waiting) is up to the driver. The drivers shipped in
+   * drivers/ never set it, so for their devices the result is always zero.
    *
-   * Device availability can vary based on hardware state, driver configuration,
-   * and operational conditions. For example, a UART might be unavailable if not
-   * initialized, a sensor might be unavailable during calibration, or a storage
-   * device might be unavailable if busy with another operation.
+   * The call reads the field only: it calls no driver code, allocates no
+   * memory, and works whatever the device's state and mode.
    *
-   * Typical availability semantics by device type:
-   * - **Serial devices**: Ready to transmit/receive (not in error state)
-   * - **Storage devices**: Not busy, no pending operations, hardware ready
-   * - **Sensors**: Calibrated, powered up, and ready to sample
-   * - **Network devices**: Link established, buffers available
-   * - **Custom devices**: Driver-defined operational readiness
-   *
-   * Common use cases:
-   * - **Pre-operation checks**: Verify device is ready before I/O
-   * - **Error recovery**: Check availability after device errors
-   * - **Initialization validation**: Confirm device initialized successfully
-   * - **Polling loops**: Wait for device to become ready
-   * - **Diagnostics**: Determine which devices are operational
-   *
-   * Example 1: Check device before write operation
    * @code
-   * #define UART0_UID 0x0100
+   * #define SENSOR_UID 0x3000u
    *
-   * Return_t sendData(const Byte_t *data, Size_t len) {
-   *   Base_t isAvailable;
+   * void sensorTask(Task_t *task_, TaskParm_t *parm_) {
+   *   Base_t available = 0x0u;
+   *   Size_t size = 0x4u;
+   *   Byte_t *data = null;
    *
-   *   // Check if UART is available before writing
-   *   if (OK(xDeviceIsAvailable(UART0_UID, &isAvailable))) {
-   *     if (isAvailable) {
-   *       // Device ready - perform write
-   *       return xDeviceWrite(UART0_UID, &len, (Addr_t *)data);
-   *     } else {
-   *       logWarning("UART not available for write");
-   *       return ReturnError;
-   *     }
+   *   if (OK(xDeviceIsAvailable(SENSOR_UID, &available)) && available &&
+   *       OK(xDeviceRead(SENSOR_UID, &size, (Addr_t **) &data)) &&
+   *       (0x0u < size)) {
+   *     useReading(data, size);
+   *     xMemFree(data);
    *   }
-   *
-   *   logError("Failed to query UART availability");
-   *   return ReturnError;
    * }
    * @endcode
    *
-   * Example 2: Poll until device becomes available
-   * @code
-   * #define SENSOR_UID 0x0300
-   * #define MAX_WAIT_CYCLES 100
+   * @param[in]  uid_ UID of a registered device.
+   * @param[out] res_ Receives the device's available field: non-zero if the
+   *                  driver marked the device available, zero otherwise. Test
+   *                  it with if (res) or res != 0, not res == true. Not
+   *                  changed if the call fails.
    *
-   * Return_t waitForSensorReady(void) {
-   *   Base_t isAvailable;
-   *   Base_t retries = 0;
+   * @return ReturnOK if res_ was set. ReturnError if uid_ is zero, res_ is
+   *         null, or no registered device has the UID uid_.
    *
-   *   while (retries < MAX_WAIT_CYCLES) {
-   *     if (OK(xDeviceIsAvailable(SENSOR_UID, &isAvailable))) {
-   *       if (isAvailable) {
-   *         logInfo("Sensor ready after %u attempts", retries);
-   *         return ReturnOK;
-   *       }
-   *     }
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   *     // Wait a bit before retrying
-   *     xTaskDelayUntil(10);  // 10 ticks
-   *     retries++;
-   *   }
-   *
-   *   logError("Sensor failed to become available");
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * Example 3: System diagnostic - check all devices
-   * @code
-   * typedef struct {
-   *   HalfWord_t uid;
-   *   const char *name;
-   * } DeviceInfo_t;
-   *
-   * void checkSystemDevices(void) {
-   *   DeviceInfo_t devices[] = {
-   *     {0x0100, "UART0"},
-   *     {0x0200, "SPI0"},
-   *     {0x0300, "Sensor"},
-   *     {0x0400, "Storage"}
-   *   };
-   *   Base_t deviceCount = 4;
-   *   Base_t availableCount = 0;
-   *
-   *   printf("Device Availability Check:\n");
-   *
-   *   for (Base_t i = 0; i < deviceCount; i++) {
-   *     Base_t isAvailable;
-   *
-   *     if (OK(xDeviceIsAvailable(devices[i].uid, &isAvailable))) {
-   *       printf("  %-10s [0x%04X]: %s\n",
-   *              devices[i].name,
-   *              devices[i].uid,
-   *              isAvailable ? "AVAILABLE" : "UNAVAILABLE");
-   *
-   *       if (isAvailable) {
-   *         availableCount++;
-   *       }
-   *     } else {
-   *       printf("  %-10s [0x%04X]: ERROR (not registered?)\n",
-   *              devices[i].name, devices[i].uid);
-   *     }
-   *   }
-   *
-   *   printf("\nSummary: %u/%u devices available\n",
-   *          availableCount, deviceCount);
-   * }
-   * @endcode
-   *
-   * Example 4: Retry I/O with availability check
-   * @code
-   * #define FLASH_UID 0x1000
-   * #define MAX_RETRIES 5
-   *
-   * Return_t writeFlashWithRetry(Byte_t *data, Size_t len) {
-   *   Base_t retries = 0;
-   *
-   *   while (retries < MAX_RETRIES) {
-   *     Base_t isAvailable;
-   *
-   *     // Check availability
-   *     if (OK(xDeviceIsAvailable(FLASH_UID, &isAvailable)) && isAvailable) {
-   *       // Try write operation
-   *       if (OK(xDeviceWrite(FLASH_UID, &len, (Addr_t *)data))) {
-   *         return ReturnOK;  // Success
-   *       }
-   *     }
-   *
-   *     // Write failed or device unavailable - wait and retry
-   *     logWarning("Flash write failed, retry %u/%u", retries + 1, MAX_RETRIES);
-   *     xTaskDelayUntil(100);  // Wait longer for flash
-   *     retries++;
-   *   }
-   *
-   *   logError("Flash write failed after %u retries", MAX_RETRIES);
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * @param[in]  uid_ Unique identifier of the device to query. Must match a UID
-   *                  previously registered via xDeviceRegisterDevice().
-   * @param[out] res_ Pointer to variable that receives the availability status.
-   *                  Set to non-zero (true) if device is available, zero
-   *                  (false) if unavailable.
-   *
-   * @return          ReturnOK if query succeeded (res_ contains valid result),
-   *                  ReturnError if query failed (invalid UID, device not
-   *                  registered, or driver does not implement availability
-   *                  check).
-   *
-   * @warning A successful return (ReturnOK) only means the query was performed.
-   * Check the res_ value to determine actual device availability. ReturnOK with
-   * res_=0 means "successfully determined device is unavailable."
-   *
-   * @warning Device availability can change between checking and using. After
-   * confirming availability, the device might become unavailable before your
-   * I/O operation. Always check I/O function return values.
-   *
-   * @warning If the driver does not implement an availability callback, this
-   * function may return ReturnError or always report available. Check your
-   * driver documentation.
-   *
-   * @note The interpretation of "available" is driver-specific. Some drivers
-   * may always return available after initialization, while others perform
-   * detailed hardware checks.
-   *
-   * @note This is a lightweight query that typically does not perform I/O. It's
-   * safe to call frequently in polling loops.
-   *
-   * @note Combining availability checks with actual I/O operations is a common
-   * pattern for robust device communication in embedded systems.
-   *
-   * @sa xDeviceInitDevice() - Initialize device before checking availability
-   * @sa xDeviceConfigDevice() - Configure device state
-   * @sa xDeviceWrite() - Write to device (check availability first)
-   * @sa xDeviceRead() - Read from device (check availability first)
-   * @sa xDeviceRegisterDevice() - Register device driver
+   * @sa xDeviceRegisterDevice()
+   * @sa xDeviceRead()
    */
   Return_t xDeviceIsAvailable(const HalfWord_t uid_, Base_t *res_);
 
 
   /**
-   * @brief Write a single byte to a device
+   * @brief Write one byte to a device
    *
-   * Writes a single byte of data to the specified device through its registered
-   * driver. This is a simplified write operation for single-byte transfers,
-   * ideal for character output, simple control commands, or low-throughput data
-   * transmission where heap allocation overhead is unnecessary.
+   * Passes data_ to the simple_write callback of the device's driver. On
+   * success the device's count of bytes written goes up by one. No memory is
+   * allocated. Whether the driver sends the byte at once or buffers it, and
+   * whether it waits for the hardware, is up to the driver; while it waits,
+   * no other task runs.
    *
-   * Unlike xDeviceWrite() which requires heap-allocated buffers for bulk data,
-   * xDeviceSimpleWrite() accepts a single byte value directly. This makes it
-   * more efficient for single-character operations and simpler to use when you
-   * only need to send one byte at a time.
+   * The device must be in DeviceStateRunning and in DeviceModeWriteOnly or
+   * DeviceModeReadWrite. Only its driver can change the state and mode.
    *
-   * Common use cases:
-   * - **Character output**: Sending individual characters to a UART or terminal
-   * - **Control commands**: Sending single-byte commands to peripherals
-   * - **Status updates**: Writing status bytes to LED controllers or displays
-   * - **Protocol framing**: Sending header bytes, delimiters, or checksums
-   * - **Low-rate data**: Simple sensors or actuators requiring occasional
-   * updates
+   * The examples for the device I/O syscalls use CHARDEV0 (drivers/char, UID
+   * 0x2000), configured as shown for xDeviceConfigDevice().
    *
-   * Operational behavior:
-   * - The byte is passed directly to the device driver's write callback
-   * - No heap allocation or memory validation is required
-   * - Operation is synchronous (returns after driver completes the write)
-   * - Device must be in writable state (DeviceModeWriteOnly or
-   * DeviceModeReadWrite)
-   * - Device must be running (DeviceStateRunning)
-   *
-   * Example 1: Send character to UART
    * @code
-   * #define UART0_UID 0x0100
+   * Return_t serialPutString(const char *text_) {
+   *   while ('\0' != *text_) {
+   *     if (ERROR(xDeviceSimpleWrite(0x2000u, (Byte_t) *text_))) {
+   *       return ReturnError;
+   *     }
    *
-   * void sendChar(char c) {
-   *   if (OK(xDeviceSimpleWrite(UART0_UID, (Byte_t)c))) {
-   *     // Character sent successfully
-   *   } else {
-   *     // Write failed - check device state
-   *   }
-   * }
-   *
-   * // Send a string character-by-character
-   * void sendString(const char *str) {
-   *   while (*str) {
-   *     xDeviceSimpleWrite(UART0_UID, (Byte_t)*str);
-   *     str++;
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Control LED via byte commands
-   * @code
-   * #define LED_CTRL_UID 0x0200
-   * #define LED_ON  0x01
-   * #define LED_OFF 0x00
-   *
-   * void setLED(Base_t state) {
-   *   Byte_t command = state ? LED_ON : LED_OFF;
-   *   if (ERROR(xDeviceSimpleWrite(LED_CTRL_UID, command))) {
-   *     logError("Failed to control LED");
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Send protocol framing bytes
-   * @code
-   * #define START_BYTE 0xAA
-   * #define END_BYTE   0x55
-   *
-   * Return_t sendFrame(HalfWord_t deviceUID, Byte_t *payload, Size_t len) {
-   *   // Send start byte
-   *   if (ERROR(xDeviceSimpleWrite(deviceUID, START_BYTE))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Send payload (using bulk write)
-   *   if (ERROR(xDeviceWrite(deviceUID, &len, (Addr_t *)payload))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Send end byte
-   *   if (ERROR(xDeviceSimpleWrite(deviceUID, END_BYTE))) {
-   *     return ReturnError;
+   *     text_++;
    *   }
    *
    *   return ReturnOK;
    * }
    * @endcode
    *
-   * @param[in] uid_  Unique identifier of the target device. Must match a UID
-   *                  previously registered via xDeviceRegisterDevice().
-   * @param[in] data_ Single byte value to write to the device. Accepts any
-   *                  value from 0x00 to 0xFF.
+   * @param[in] uid_  UID of a registered device.
+   * @param[in] data_ The byte to write.
    *
-   * @return          ReturnOK if byte was written successfully, ReturnError if
-   *                  the write failed (invalid UID, device not found, device in
-   *                  wrong state/mode, or driver write operation failed).
+   * @return ReturnOK if the driver accepted the byte. ReturnError if uid_ is
+   *         zero, no registered device has the UID uid_, the device is not
+   *         running or not writable, or the driver returned ReturnError.
    *
-   * @warning The device must be in a writable state (DeviceModeWriteOnly or
-   * DeviceModeReadWrite) for the write to succeed. Use xDeviceConfigDevice() to
-   * check or change device mode if writes are failing.
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   * @warning The device must be in running state (DeviceStateRunning). Devices
-   * in stopped or error states will reject write operations.
-   *
-   * @note Unlike xDeviceWrite(), this function does not require heap-allocated
-   * memory, making it more efficient for single-byte operations.
-   *
-   * @note For writing multiple bytes, consider using xDeviceWrite() instead as
-   * it's more efficient for bulk transfers and reduces driver overhead.
-   *
-   * @note Write behavior depends on the device driver implementation. Some
-   * drivers may buffer writes, while others perform immediate hardware I/O.
-   *
-   * @sa xDeviceWrite() - Write multiple bytes to a device (requires heap
-   * buffer)
-   * @sa xDeviceSimpleRead() - Read a single byte from a device
-   * @sa xDeviceRegisterDevice() - Register a device driver
-   * @sa xDeviceInitDevice() - Initialize a device
-   * @sa xDeviceConfigDevice() - Configure device state or mode
+   * @sa xDeviceWrite()
+   * @sa xDeviceSimpleRead()
    */
   Return_t xDeviceSimpleWrite(const HalfWord_t uid_, Byte_t data_);
 
 
   /**
-   * @brief Write data to a device
+   * @brief Write a buffer to a device
    *
-   * Writes a buffer of data to the specified device through its registered
-   * driver. The data is transferred from user heap memory to the device via the
-   * driver's write callback function. This provides an abstract interface for
-   * device output, allowing applications to write to any registered device
-   * using a consistent API.
+   * Copies *size_ bytes from data_ into a temporary kernel buffer and passes
+   * the copy to the write callback of the device's driver, which may change
+   * *size_ to the number of bytes it actually wrote. The copy is freed before
+   * the call returns. data_ is only read, so it may be on the stack, static or
+   * from the heap, and the caller keeps ownership of it.
    *
-   * The write operation behavior depends on the device driver implementation:
-   * - Serial devices typically write bytes to a transmit buffer or UART
-   * - Storage devices write to specific sectors or blocks
-   * - Network devices transmit packets
-   * - Custom devices implement application-specific write semantics
+   * The device must be in DeviceStateRunning and in DeviceModeWriteOnly or
+   * DeviceModeReadWrite. Only its driver can change the state and mode.
+   * Whether the driver waits for the hardware is up to the driver; while it
+   * waits, no other task runs.
    *
-   * Data Flow:
-   * 1. Application prepares data in heap-allocated buffer
-   * 2. xDeviceWrite() validates device UID, state, and permissions
-   * 3. Data is copied from user heap to kernel memory
-   * 4. Driver's write callback is invoked with kernel memory
-   * 5. Driver performs hardware-specific write operations
-   * 6. Driver returns number of bytes written via size_ parameter
-   *
-   * @warning The data buffer MUST be allocated from the user heap using
-   * xMemAlloc(). Stack-allocated buffers or static data will cause memory
-   * validation errors. HeliOS enforces this to maintain memory safety
-   * boundaries between user space and kernel space.
-   *
-   * @note Device write operations are synchronous by default. The function does
-   * not return until the driver completes the write operation. Drivers may
-   * implement buffering or asynchronous operations internally.
-   *
-   * @note The size_ parameter is both input and output. On input, it specifies
-   * the number of bytes to write. On output (if driver supports it), it may
-   * reflect the actual number of bytes written, which can be less than
-   * requested for devices with limited buffers.
-   *
-   * @note The device must be in a writable state (DeviceModeWriteOnly or
-   * DeviceModeReadWrite) and running state (DeviceStateRunning) for the write
-   * to succeed. Check device state via xDeviceConfigDevice() if needed.
-   *
-   * Example Usage:
    * @code
-   * #define UART0_UID 0x0100
+   * Return_t sendGreeting(void) {
+   *   Byte_t message[] = "Hello\r\n";
+   *   Size_t size = sizeof(message) - 0x1u;
    *
-   * // Write string to UART
-   * const char *message = "Hello, World!\n";
-   * Size_t messageLen = strlen(message);
-   * Byte_t *buffer = null;
-   *
-   * // Allocate buffer from heap (required!)
-   * if (OK(xMemAlloc((volatile Addr_t **)&buffer, messageLen))) {
-   *   // Copy data to heap buffer
-   *   memcpy(buffer, message, messageLen);
-   *
-   *   // Write to device
-   *   if (OK(xDeviceWrite(UART0_UID, &messageLen, (Addr_t *)buffer))) {
-   *     // Data written successfully
+   *   if (OK(xDeviceWrite(0x2000u, &size, (Addr_t *) message)) &&
+   *       ((sizeof(message) - 0x1u) == size)) {
+   *     return ReturnOK;
    *   }
    *
-   *   // Free the buffer
-   *   xMemFree((Addr_t *)buffer);
-   * }
-   *
-   * // Writing to a block device
-   * Byte_t *sectorData = null;
-   * Size_t sectorSize = 512;
-   *
-   * if (OK(xMemAlloc((volatile Addr_t **)&sectorData, sectorSize))) {
-   *   // Fill sector data...
-   *   prepareSectorData(sectorData, sectorSize);
-   *
-   *   // Write to block device
-   *   if (OK(xDeviceWrite(0x1000, &sectorSize, (Addr_t *)sectorData))) {
-   *     // Sector written
-   *   }
-   *
-   *   xMemFree((Addr_t *)sectorData);
+   *   return ReturnError;
    * }
    * @endcode
    *
-   * @param[in]     uid_  Unique identifier of the target device. Must match a
-   *                      UID previously registered via xDeviceRegisterDevice().
-   * @param[in,out] size_ Pointer to size variable. On input: number of bytes to
-   *                      write. On output: may be updated by driver to reflect
-   *                      actual bytes written (driver-dependent).
-   * @param[in]     data_ Pointer to data buffer allocated via xMemAlloc().
-   *                      Contains the data to write to the device.
+   * @param[in]     uid_  UID of a registered device.
+   * @param[in,out] size_ On input, the number of bytes to write; must not be
+   *                      zero. On success, the number of bytes the driver
+   *                      reports as written. On failure it is unchanged unless
+   *                      the driver changed it before failing.
+   * @param[in]     data_ The bytes to write. Not changed.
    *
-   * @return              ReturnOK if data was written successfully, ReturnError
-   *                      if the write failed (invalid UID, device not found,
-   *                      device in wrong state/mode, data not from heap, or
-   *                      driver write operation failed).
+   * @return ReturnOK if the driver accepted the data. ReturnError if uid_ is
+   *         zero, size_ or data_ is null, *size_ is zero, no registered device
+   *         has the UID uid_, the device is not running or not writable,
+   *         kernel memory for the copy could not be allocated, or the driver
+   *         returned ReturnError.
    *
-   * @sa xDeviceRead() - Read data from a device
-   * @sa xDeviceSimpleWrite() - Write a single byte to a device
-   * @sa xDeviceRegisterDevice() - Register a device driver
-   * @sa xDeviceInitDevice() - Initialize a device
-   * @sa xDeviceConfigDevice() - Configure device state or parameters
-   * @sa xMemAlloc() - Allocate heap memory for write buffer
-   * @sa xMemFree() - Free the write buffer after use
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
+   *
+   * @sa xDeviceSimpleWrite()
+   * @sa xDeviceRead()
    */
   Return_t xDeviceWrite(const HalfWord_t uid_, Size_t *size_, Addr_t *data_);
 
 
   /**
-   * @brief Read a single byte from a device
+   * @brief Read one byte from a device
    *
-   * Reads a single byte of data from the specified device through its
-   * registered driver. This is a simplified read operation for single-byte
-   * transfers, ideal for character input, polling device status, or reading
-   * simple sensor values where the overhead of buffer management is
-   * unnecessary.
+   * Asks the simple_read callback of the device's driver for one byte and
+   * stores it in *data_. On success the device's count of bytes read goes up
+   * by one. No memory is allocated. What happens when no byte is waiting is
+   * up to the driver: it may fail at once or wait for one, and while it waits
+   * no other task runs. CHARDEV0 fails when its I/O driver returns no byte.
    *
-   * Unlike xDeviceRead() which allocates heap memory and returns
-   * variable-length data, xDeviceSimpleRead() reads exactly one byte directly
-   * into the provided variable. This makes it more efficient and simpler to use
-   * when you only need to read one byte at a time.
+   * The device must be in DeviceStateRunning and in DeviceModeReadOnly or
+   * DeviceModeReadWrite. Only its driver can change the state and mode.
    *
-   * Common use cases:
-   * - **Character input**: Reading individual characters from a UART or
-   * keyboard
-   * - **Status polling**: Reading device status registers or flags
-   * - **Simple sensors**: Reading 8-bit sensor values (temperature, light
-   * level)
-   * - **Protocol parsing**: Reading header bytes, delimiters, or checksums
-   * - **Command acknowledgment**: Reading single-byte responses from
-   * peripherals
-   *
-   * Operational behavior:
-   * - The byte is retrieved directly from the device driver's read callback
-   * - No heap allocation or memory management is required
-   * - Operation is synchronous (returns after driver completes the read)
-   * - Device must be in readable state (DeviceModeReadOnly or
-   * DeviceModeReadWrite)
-   * - Device must be running (DeviceStateRunning)
-   * - If no data is available, behavior depends on driver implementation (may
-   * return error or block)
-   *
-   * Example 1: Read character from UART
    * @code
-   * #define UART0_UID 0x0100
+   * void echoTask(Task_t *task_, TaskParm_t *parm_) {
+   *   Byte_t byte = 0x0u;
    *
-   * char getChar(void) {
-   *   Byte_t data;
-   *   if (OK(xDeviceSimpleRead(UART0_UID, &data))) {
-   *     return (char)data;
-   *   } else {
-   *     return '\0';  // No data available or error
+   *   if (OK(xDeviceSimpleRead(0x2000u, &byte))) {
+   *     xDeviceSimpleWrite(0x2000u, byte);
    *   }
-   * }
-   *
-   * // Read a line of text character-by-character
-   * Return_t readLine(char *buffer, Size_t maxLen) {
-   *   Size_t idx = 0;
-   *   Byte_t c;
-   *
-   *   while (idx < maxLen - 1) {
-   *     if (OK(xDeviceSimpleRead(UART0_UID, &c))) {
-   *       if (c == '\n' || c == '\r') {
-   *         break;
-   *       }
-   *       buffer[idx++] = (char)c;
-   *     }
-   *   }
-   *   buffer[idx] = '\0';
-   *   return ReturnOK;
    * }
    * @endcode
    *
-   * Example 2: Poll device status register
-   * @code
-   * #define SENSOR_UID 0x0300
-   * #define STATUS_READY  0x01
-   * #define STATUS_ERROR  0x80
+   * @param[in]  uid_  UID of a registered device.
+   * @param[out] data_ Receives the byte read. Not changed if the call fails.
    *
-   * Base_t isSensorReady(void) {
-   *   Byte_t status;
-   *   if (OK(xDeviceSimpleRead(SENSOR_UID, &status))) {
-   *     return (status & STATUS_READY) != 0;
-   *   }
-   *   return 0;
-   * }
+   * @return ReturnOK if a byte was read. ReturnError if uid_ is zero, data_ is
+   *         null, no registered device has the UID uid_, the device is not
+   *         running or not readable, or the driver returned ReturnError.
    *
-   * Base_t checkSensorError(void) {
-   *   Byte_t status;
-   *   if (OK(xDeviceSimpleRead(SENSOR_UID, &status))) {
-   *     return (status & STATUS_ERROR) != 0;
-   *   }
-   *   return 1;  // Assume error if can't read
-   * }
-   * @endcode
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   * Example 3: Read simple sensor value
-   * @code
-   * #define TEMP_SENSOR_UID 0x0400
-   *
-   * // Read temperature sensor (returns 0-255 representing 0-100°C)
-   * Base_t readTemperature(Byte_t *tempOut) {
-   *   if (OK(xDeviceSimpleRead(TEMP_SENSOR_UID, tempOut))) {
-   *     // Convert to actual temperature (0-255 maps to 0-100°C)
-   *     // Caller can do: actualTemp = (*tempOut * 100) / 255
-   *     return 1;  // Success
-   *   }
-   *   return 0;  // Failed to read
-   * }
-   * @endcode
-   *
-   * @param[in]  uid_  Unique identifier of the target device. Must match a UID
-   *                   previously registered via xDeviceRegisterDevice().
-   * @param[out] data_ Pointer to byte variable to receive the read data. On
-   *                   success, this variable is updated with the byte value
-   *                   read from the device.
-   *
-   * @return           ReturnOK if byte was read successfully, ReturnError if
-   *                   the read failed (invalid UID, device not found, device in
-   *                   wrong state/mode, no data available, or driver read
-   *                   operation failed).
-   *
-   * @warning The device must be in a readable state (DeviceModeReadOnly or
-   * DeviceModeReadWrite) for the read to succeed. Use xDeviceConfigDevice() to
-   * check or change device mode if reads are failing.
-   *
-   * @warning The device must be in running state (DeviceStateRunning). Devices
-   * in stopped or error states will reject read operations.
-   *
-   * @warning If no data is available to read, driver behavior varies. Some
-   * drivers return ReturnError immediately, while others may block waiting for
-   * data. Check your device driver documentation for specific behavior.
-   *
-   * @note Unlike xDeviceRead(), this function does not allocate heap memory,
-   * making it more efficient for single-byte operations.
-   *
-   * @note For reading multiple bytes, consider using xDeviceRead() instead as
-   * it's more efficient for bulk transfers and reduces driver overhead.
-   *
-   * @note Read behavior depends on the device driver implementation. Some
-   * drivers read from hardware registers directly, while others may maintain
-   * receive buffers.
-   *
-   * @sa xDeviceRead() - Read multiple bytes from a device (allocates heap
-   * buffer)
-   * @sa xDeviceSimpleWrite() - Write a single byte to a device
-   * @sa xDeviceRegisterDevice() - Register a device driver
-   * @sa xDeviceInitDevice() - Initialize a device
-   * @sa xDeviceConfigDevice() - Configure device state or mode
+   * @sa xDeviceRead()
+   * @sa xDeviceSimpleWrite()
    */
   Return_t xDeviceSimpleRead(const HalfWord_t uid_, Byte_t *data_);
 
 
   /**
-   * @brief Read data from a device
+   * @brief Read a buffer from a device
    *
-   * Reads data from the specified device through its registered driver. The
-   * device driver allocates a buffer from the user heap, fills it with data
-   * from the device, and returns it to the caller. This provides an abstract
-   * interface for device input, allowing applications to read from any
-   * registered device using a consistent API.
+   * Passes *size_, the number of bytes wanted, to the read callback of the
+   * device's driver. How the driver uses that number is driver-specific:
+   * CHARDEV0 and RAMDISK0 return at most that many bytes, while BLOCKDEV
+   * ignores it and returns the blocks selected by its last
+   * BLOCK_CMD_SET_ADDRESS request. The driver returns its data in a kernel
+   * buffer, which xDeviceRead() copies into a new buffer from the heap and
+   * then frees. The caller owns the heap buffer and must free it with
+   * xMemFree().
    *
-   * Unlike xDeviceWrite() where the caller allocates memory, xDeviceRead() has
-   * the DEVICE DRIVER allocate the buffer. This is necessary because the driver
-   * determines how much data is available to read. The caller receives both the
-   * data buffer pointer and the size of data read.
+   * If the driver reports zero bytes, the call still returns ReturnOK, with
+   * *size_ set to zero and *data_ set to null, and allocates nothing.
    *
-   * The read operation behavior depends on the device driver implementation:
-   * - Serial devices typically read bytes from a receive buffer or UART
-   * - Storage devices read from specific sectors or blocks
-   * - Network devices receive packets
-   * - Sensor devices read measurement data
-   * - Custom devices implement application-specific read semantics
+   * The device must be in DeviceStateRunning and in DeviceModeReadOnly or
+   * DeviceModeReadWrite. Only its driver can change the state and mode.
+   * Whether the driver waits for data is up to the driver; while it waits, no
+   * other task runs.
    *
-   * Data Flow:
-   * 1. Application calls xDeviceRead() with device UID
-   * 2. xDeviceRead() validates device UID, state, and permissions
-   * 3. Driver's read callback is invoked
-   * 4. Driver allocates buffer from heap (via xMemAlloc internally)
-   * 5. Driver fills buffer with data from device
-   * 6. Driver returns buffer pointer and size to HeliOS
-   * 7. HeliOS returns buffer to application
-   * 8. Application processes data then MUST free buffer with xMemFree()
-   *
-   * @warning The caller is RESPONSIBLE FOR FREEING the returned buffer using
-   * xMemFree(). Failing to free the buffer will cause memory leaks. The driver
-   * allocates this memory specifically for this read operation.
-   *
-   * @note Device read operations are synchronous by default. The function does
-   * not return until the driver completes the read operation and allocates the
-   * buffer. Drivers may implement buffering or blocking behavior internally.
-   *
-   * @note The device must be in a readable state (DeviceModeReadOnly or
-   * DeviceModeReadWrite) and running state (DeviceStateRunning) for the read to
-   * succeed. Check device state via xDeviceConfigDevice() if needed.
-   *
-   * @note If no data is available, driver behavior varies. Some drivers may
-   * return ReturnError, others may return an empty buffer (size=0), and others
-   * may block waiting for data. Check specific driver documentation.
-   *
-   * Example Usage:
    * @code
-   * #define UART0_UID 0x0100
-   *
-   * // Read data from UART
-   * Byte_t *rxBuffer = null;
-   * Size_t rxSize = 0;
-   *
-   * if (OK(xDeviceRead(UART0_UID, &rxSize, (Addr_t **)&rxBuffer))) {
-   *   // Data successfully read
-   *   if (rxSize > 0) {
-   *     // Process received data
-   *     processUARTData(rxBuffer, rxSize);
-   *   }
-   *
-   *   // IMPORTANT: Free the buffer allocated by driver
-   *   xMemFree((Addr_t *)rxBuffer);
-   * }
-   *
-   * // Reading from a block device
-   * #define BLOCKDEV_UID 0x1000
-   * Byte_t *sectorData = null;
-   * Size_t sectorSize = 0;
-   *
-   * if (OK(xDeviceRead(BLOCKDEV_UID, &sectorSize, (Addr_t **)&sectorData))) {
-   *   // Sector data read (typically 512 or 4096 bytes)
-   *   if (sectorSize > 0) {
-   *     analyzeSectorData(sectorData, sectorSize);
-   *   }
-   *
-   *   // Free the buffer
-   *   xMemFree((Addr_t *)sectorData);
-   * }
-   *
-   * // Reading in a loop (e.g., serial communication)
-   * void serialReaderTask(Task_t *task, TaskParm_t *parm) {
+   * void serialReadTask(Task_t *task_, TaskParm_t *parm_) {
+   *   Size_t size = 0x10u;
    *   Byte_t *data = null;
-   *   Size_t len = 0;
    *
-   *   if (OK(xDeviceRead(UART0_UID, &len, (Addr_t **)&data))) {
-   *     if (len > 0) {
-   *       handleSerialData(data, len);
-   *     }
-   *     xMemFree((Addr_t *)data);
+   *   if (OK(xDeviceRead(0x2000u, &size, (Addr_t **) &data)) &&
+   *       (0x0u < size)) {
+   *     handleBytes(data, size);
+   *     xMemFree(data);
    *   }
    * }
    * @endcode
    *
-   * @param[in]  uid_  Unique identifier of the target device. Must match a UID
-   *                   previously registered via xDeviceRegisterDevice().
-   * @param[out] size_ Pointer to size variable that receives the number of
-   *                   bytes read from the device. Set to 0 if no data
-   *                   available.
-   * @param[out] data_ Pointer to buffer pointer variable. Receives address of
-   *                   heap-allocated buffer containing the read data. Caller
-   *                   MUST free this buffer with xMemFree() after use.
+   * @param[in]     uid_  UID of a registered device.
+   * @param[in,out] size_ On input, the number of bytes wanted (passed to the
+   *                      driver). On success, the number of bytes in *data_,
+   *                      which may be zero. On failure it is unchanged unless
+   *                      the driver changed it before failing.
+   * @param[out]    data_ Receives the address of a heap buffer holding the
+   *                      bytes read, or null if zero bytes were read. Free it
+   *                      with xMemFree(). On failure no buffer is left
+   *                      allocated and *data_ is unchanged or null.
    *
-   * @return           ReturnOK if data was read successfully (size may be 0),
-   *                   ReturnError if the read failed (invalid UID, device not
-   *                   found, device in wrong state/mode, memory allocation
-   *                   failed, or driver read operation failed).
+   * @return ReturnOK if the read succeeded, including when zero bytes were
+   *         read. ReturnError if uid_ is zero, size_ or data_ is null, no
+   *         registered device has the UID uid_, the device is not running or
+   *         not readable, the driver returned ReturnError, the driver
+   *         reported a non-zero size without a buffer or with a buffer that
+   *         is not kernel memory, or heap memory for the copy could not be
+   *         allocated.
    *
-   * @sa xDeviceWrite() - Write data to a device
-   * @sa xDeviceSimpleRead() - Read a single byte from a device
-   * @sa xDeviceRegisterDevice() - Register a device driver
-   * @sa xDeviceInitDevice() - Initialize a device
-   * @sa xDeviceConfigDevice() - Configure device state or parameters
-   * @sa xMemFree() - Free the buffer returned by this function (REQUIRED!)
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
+   *
+   * @sa xDeviceSimpleRead()
+   * @sa xDeviceWrite()
+   * @sa xMemFree()
    */
   Return_t xDeviceRead(const HalfWord_t uid_, Size_t *size_, Addr_t **data_);
 
 
   /**
-   * @brief Initialize a device driver
+   * @brief Initialize a device
    *
-   * Initializes the specified device by invoking its driver's initialization
-   * callback function. This performs hardware and software setup required
-   * before the device can be used for I/O operations. Initialization typically
-   * configures hardware registers, sets initial device state and mode,
-   * allocates driver-specific resources, and prepares the device for operation.
+   * Calls the init callback of the device's driver and returns its result.
+   * What initialization does (set up hardware, reset the driver's state) is
+   * up to the driver; the kernel changes nothing itself. Call it after
+   * xDeviceRegisterDevice() and before using the device; see the example
+   * there. It works whatever the device's state and mode. Calling it again is
+   * allowed; whether that is safe is up to the driver.
    *
-   * Device initialization is a critical first step after registering a device
-   * driver with xDeviceRegisterDevice(). Without proper initialization, devices
-   * may not respond to I/O requests or may behave unpredictably. The specific
-   * initialization actions depend entirely on the device driver implementation.
+   * @param[in] uid_ UID of a registered device.
    *
-   * Common initialization tasks performed by drivers:
-   * - **Hardware configuration**: Setting memory-mapped registers, clock
-   * speeds, baud rates
-   * - **State initialization**: Setting device to DeviceStateRunning or initial
-   * state
-   * - **Mode configuration**: Configuring read/write mode, interrupts, DMA
-   * - **Buffer allocation**: Creating internal receive/transmit buffers if
-   * needed
-   * - **Self-test**: Performing device self-checks or calibration
-   * - **Feature enabling**: Activating device-specific features (e.g., UART
-   * flow control)
+   * @return ReturnOK if the driver's init callback returned ReturnOK.
+   *         ReturnError if uid_ is zero, no registered device has the UID
+   *         uid_, or the callback returned ReturnError.
    *
-   * Typical device initialization sequence:
-   * 1. Register device driver with xDeviceRegisterDevice()
-   * 2. Initialize device with xDeviceInitDevice()
-   * 3. Optionally configure device with xDeviceConfigDevice()
-   * 4. Begin I/O operations with xDeviceRead() / xDeviceWrite()
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   * Example 1: Initialize UART device
-   * @code
-   * #define UART0_UID 0x0100
-   *
-   * // Register the UART driver (done during system startup)
-   * if (OK(xDeviceRegisterDevice(UART0_self_register))) {
-   *   // Initialize the UART hardware
-   *   if (OK(xDeviceInitDevice(UART0_UID))) {
-   *     // UART ready for use
-   *   } else {
-   *     logError("UART0 initialization failed");
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Initialize multiple devices in sequence
-   * @code
-   * #define UART0_UID  0x0100
-   * #define SPI0_UID   0x0200
-   * #define I2C0_UID   0x0300
-   *
-   * Return_t initPeripherals(void) {
-   *   // Initialize UART
-   *   if (ERROR(xDeviceInitDevice(UART0_UID))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Initialize SPI
-   *   if (ERROR(xDeviceInitDevice(SPI0_UID))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Initialize I2C
-   *   if (ERROR(xDeviceInitDevice(I2C0_UID))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   return ReturnOK;  // All devices initialized
-   * }
-   * @endcode
-   *
-   * Example 3: Initialize with error recovery
-   * @code
-   * #define MAX_INIT_RETRIES 3
-   *
-   * Return_t initDeviceWithRetry(HalfWord_t deviceUID) {
-   *   Base_t retries = 0;
-   *
-   *   while (retries < MAX_INIT_RETRIES) {
-   *     if (OK(xDeviceInitDevice(deviceUID))) {
-   *       logInfo("Device 0x%04X initialized", deviceUID);
-   *       return ReturnOK;
-   *     }
-   *
-   *     retries++;
-   *     if (retries < MAX_INIT_RETRIES) {
-   *       logWarning("Device init failed, retrying %u/%u", retries,
-   *                  MAX_INIT_RETRIES);
-   *       delayMs(100);  // Brief delay before retry
-   *     }
-   *   }
-   *
-   *   logError("Device 0x%04X failed to initialize after %u attempts",
-   *            deviceUID, MAX_INIT_RETRIES);
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * @param[in] uid_ Unique identifier of the device to initialize. Must match a
-   *                 UID previously registered via xDeviceRegisterDevice().
-   *
-   * @return         ReturnOK if device initialized successfully, ReturnError if
-   *                 initialization failed (invalid UID, device not registered,
-   *                 driver init callback failed, or hardware initialization
-   *                 error).
-   *
-   * @warning Always check the return value. A failed initialization means the
-   * device is not ready for use, and subsequent I/O operations will likely
-   * fail.
-   *
-   * @warning Do not call xDeviceInitDevice() on an already-initialized device
-   * unless the driver explicitly supports re-initialization. Some drivers may
-   * leak resources or behave unpredictably if initialized multiple times.
-   *
-   * @note Not all device drivers require initialization. Some simple drivers
-   * may be ready immediately after registration. However, calling
-   * xDeviceInitDevice() on such devices is safe and recommended for
-   * consistency.
-   *
-   * @note Initialization is typically performed during system startup, before
-   * the scheduler starts. However, it can be called at any time (e.g., for
-   * runtime device hotplug or power management).
-   *
-   * @note If initialization fails, check hardware connections, power supply,
-   * clock configuration, and driver implementation for issues.
-   *
-   * @sa xDeviceRegisterDevice() - Register device driver before initialization
-   * @sa xDeviceConfigDevice() - Configure device after initialization
-   * @sa xDeviceRead() - Read from initialized device
-   * @sa xDeviceWrite() - Write to initialized device
-   * @sa xDeviceIsAvailable() - Check if device is ready for use
+   * @sa xDeviceRegisterDevice()
+   * @sa xDeviceConfigDevice()
    */
   Return_t xDeviceInitDevice(const HalfWord_t uid_);
 
 
   /**
-   * @brief Configure a device and retrieve its current configuration
+   * @brief Send a configuration request to a device and receive its answer
    *
-   * Configures the specified device and retrieves its current configuration in
-   * a single bidirectional operation. This function writes configuration
-   * parameters to the device driver and reads back the effective configuration,
-   * allowing applications to both set and verify device settings atomically.
+   * Copies *size_ bytes from config_ into a temporary kernel buffer and passes
+   * the copy to the config callback of the device's driver. The layout of the
+   * buffer and the commands it can carry are defined by the driver; the
+   * drivers in drivers/ start every request with a command byte (for example
+   * CHAR_CMD_CONFIG or CHAR_CMD_GET_INFO for CHARDEV0). The driver may change
+   * the copy and lower *size_ to return an answer. On success the kernel
+   * copies the first *size_ bytes of the copy back to config_ and frees the
+   * copy. The buffer may be on the stack, static or from the heap.
    *
-   * The bidirectional nature serves two purposes: writing configuration to
-   * apply new settings, and reading back the actual configuration to verify
-   * successful application or to query current device state. This is
-   * particularly useful for devices where the effective configuration may
-   * differ from requested settings (due to hardware limitations or automatic
-   * adjustments).
+   * The call works whatever the device's state and mode, so a driver can use
+   * a configuration command to change them, for example to resume a
+   * suspended device.
    *
-   * Configuration structure and content are driver-specific. Each device driver
-   * defines its own configuration data structure containing parameters like:
-   * - Device operating mode (DeviceMode, DeviceState)
-   * - Hardware settings (baud rate, clock speed, resolution)
-   * - Feature enables (interrupts, DMA, flow control)
-   * - Operational parameters (timeouts, buffer sizes, thresholds)
-   *
-   * Typical configuration workflow:
-   * 1. Allocate configuration structure with xMemAlloc()
-   * 2. Populate structure with desired settings
-   * 3. Call xDeviceConfigDevice() to apply and read back
-   * 4. Verify returned configuration matches expectations
-   * 5. Free configuration structure with xMemFree()
-   *
-   * @warning Configuration data MUST be allocated from user heap via
-   * xMemAlloc(). Stack-allocated or static configuration structures will cause
-   * memory validation errors. HeliOS enforces this to maintain memory safety.
-   *
-   * Example 1: Configure UART baud rate
+   * Pointing CHARDEV0 at the serial driver it sends its bytes through (here
+   * UID 0x0200, USART_TX in drivers/usart_stm32). CHARDEV0 answers with the
+   * buffer sizes it chose:
    * @code
-   * #define UART0_UID 0x0100
+   * Return_t serialAttach(void) {
+   *   CharDeviceConfig_t config;
+   *   Size_t size = sizeof(config);
    *
-   * typedef struct {
-   *   Word_t baudRate;
-   *   Byte_t dataBits;
-   *   Byte_t stopBits;
-   *   Byte_t parity;
-   *   DeviceMode_t mode;
-   * } UARTConfig_t;
+   *   config.command = CHAR_CMD_CONFIG;
+   *   config.ioDriverUID = 0x0200u;
+   *   config.protocol = CHAR_PROTOCOL_RAW;
+   *   config.lineMode = CHAR_LINE_RAW;
+   *   config.baudRate = 115200u;
+   *   config.rxBufferSize = 0x0u;
+   *   config.txBufferSize = 0x0u;
    *
-   * Return_t configureUART(Word_t baud) {
-   *   UARTConfig_t *config = null;
-   *   Size_t configSize = sizeof(UARTConfig_t);
+   *   if (OK(xDeviceConfigDevice(0x2000u, &size, (Addr_t *) &config))) {
+   *     printf("RX buffer %lu bytes\n", (unsigned long) config.rxBufferSize);
    *
-   *   // Allocate config from heap
-   *   if (OK(xMemAlloc((volatile Addr_t **)&config, configSize))) {
-   *     // Set desired configuration
-   *     config->baudRate = baud;
-   *     config->dataBits = 8;
-   *     config->stopBits = 1;
-   *     config->parity = 0;  // No parity
-   *     config->mode = DeviceModeReadWrite;
-   *
-   *     // Apply configuration and read back
-   *     if (OK(xDeviceConfigDevice(UART0_UID, &configSize, (Addr_t *)config))) {
-   *       // Verify effective baud rate
-   *       if (config->baudRate != baud) {
-   *         logWarning("UART baud rate adjusted to %lu", config->baudRate);
-   *       }
-   *     }
-   *
-   *     xMemFree((Addr_t *)config);
    *     return ReturnOK;
    *   }
+   *
    *   return ReturnError;
    * }
    * @endcode
    *
-   * Example 2: Query current device configuration
-   * @code
-   * #define SENSOR_UID 0x0400
+   * @param[in]     uid_    UID of a registered device.
+   * @param[in,out] size_   On input, the size of the buffer in bytes; must
+   *                        not be zero. On success, the number of bytes the
+   *                        driver returned, never more than the input value.
+   *                        If the driver reports zero or more than the input
+   *                        value, the call fails and *size_ is set back to
+   *                        the input value.
+   * @param[in,out] config_ On input, the request for the driver. On success,
+   *                        its first *size_ bytes hold the driver's answer and
+   *                        the rest are unchanged. Not changed if the call
+   *                        fails.
    *
-   * typedef struct {
-   *   Byte_t resolution;
-   *   Byte_t powerMode;
-   *   DeviceState_t state;
-   * } SensorConfig_t;
+   * @return ReturnOK if the driver accepted the request. ReturnError if uid_
+   *         is zero, size_ or config_ is null, *size_ is zero, no registered
+   *         device has the UID uid_, kernel memory for the copy could not be
+   *         allocated, the driver returned ReturnError, or the driver
+   *         reported a size of zero or larger than the buffer.
    *
-   * Return_t querySensorConfig(SensorConfig_t *outConfig) {
-   *   SensorConfig_t *config = null;
-   *   Size_t configSize = sizeof(SensorConfig_t);
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   *   if (OK(xMemAlloc((volatile Addr_t **)&config, configSize))) {
-   *     // Don't set any fields - just query current settings
-   *     if (OK(xDeviceConfigDevice(SENSOR_UID, &configSize, (Addr_t *)config))) {
-   *       // Copy config to output parameter
-   *       *outConfig = *config;
-   *       xMemFree((Addr_t *)config);
-   *       return ReturnOK;
-   *     }
-   *     xMemFree((Addr_t *)config);
-   *   }
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * Example 3: Change device mode dynamically
-   * @code
-   * typedef struct {
-   *   DeviceMode_t mode;
-   *   DeviceState_t state;
-   * } GenericDeviceConfig_t;
-   *
-   * Return_t setDeviceMode(HalfWord_t deviceUID, DeviceMode_t newMode) {
-   *   GenericDeviceConfig_t *config = null;
-   *   Size_t configSize = sizeof(GenericDeviceConfig_t);
-   *
-   *   if (OK(xMemAlloc((volatile Addr_t **)&config, configSize))) {
-   *     // First query current config
-   *     if (OK(xDeviceConfigDevice(deviceUID, &configSize, (Addr_t *)config))) {
-   *       // Change only the mode
-   *       config->mode = newMode;
-   *
-   *       // Apply updated config
-   *       if (OK(xDeviceConfigDevice(deviceUID, &configSize, (Addr_t *)config))) {
-   *         // Verify mode change
-   *         if (config->mode == newMode) {
-   *           xMemFree((Addr_t *)config);
-   *           return ReturnOK;
-   *         }
-   *       }
-   *     }
-   *     xMemFree((Addr_t *)config);
-   *   }
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * @param[in]     uid_    Unique identifier of the device to configure. Must
-   *                        match a UID previously registered via
-   *                        xDeviceRegisterDevice().
-   * @param[in,out] size_   Pointer to size variable. On input: size in bytes of
-   *                        the configuration structure. On output: may be
-   *                        updated by driver to reflect actual configuration
-   *                        size returned.
-   * @param[in,out] config_ Pointer to heap-allocated configuration structure.
-   *                        On input: contains desired configuration parameters.
-   *                        On output: contains actual effective configuration
-   *                        as reported by driver. Must be allocated via
-   *                        xMemAlloc().
-   *
-   * @return                ReturnOK if configuration successful, ReturnError if
-   *                        operation failed (invalid UID, device not found,
-   *                        config not from heap, invalid configuration
-   *                        parameters, or driver config callback failed).
-   *
-   * @warning The config_ buffer MUST be allocated from user heap using
-   * xMemAlloc(). Stack or static allocation will cause validation failure.
-   *
-   * @warning After successful return, always check the returned configuration
-   * to verify the driver accepted your requested settings. Some devices may
-   * adjust parameters to supported values.
-   *
-   * @warning Configuration structures are driver-specific. Ensure you're using
-   * the correct structure type for the target device driver.
-   *
-   * @note The size_ parameter should initially contain the size of your
-   * configuration structure (e.g., sizeof(MyConfigStruct)).
-   *
-   * @note This function is bidirectional: it both writes and reads
-   * configuration in a single call. To query configuration without changing it,
-   * simply pass an uninitialized structure.
-   *
-   * @note Not all device drivers support configuration. Drivers for simple
-   * devices may implement a no-op configuration callback that always succeeds.
-   *
-   * @sa xDeviceInitDevice() - Initialize device before configuration
-   * @sa xDeviceRegisterDevice() - Register device driver
-   * @sa xMemAlloc() - Allocate configuration structure
-   * @sa xMemFree() - Free configuration structure after use
+   * @sa xDeviceInitDevice()
+   * @sa xDeviceRegisterDevice()
    */
   Return_t xDeviceConfigDevice(const HalfWord_t uid_, Size_t *size_, Addr_t *config_);
 
