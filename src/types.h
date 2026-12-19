@@ -176,7 +176,9 @@
       TaskParm_t *taskParameter;
       void (*callback)(struct Task_s *task_, TaskParm_t *parm_);
       Base_t notificationBytes;
+      Base_t notificationPending;
       Byte_t notificationValue[CONFIG_NOTIFICATION_VALUE_BYTES];
+      Word_t lastRunCycle;
       Ticks_t lastRunTime;
       Ticks_t totalRunTime;
       Ticks_t timerPeriod;

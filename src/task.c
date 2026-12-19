@@ -7,6 +7,7 @@
 #endif
 static TaskList_t *tlist = null;
 static SchedulerState_t scheduler = SchedulerStateRunning;
+static Word_t cycle = 0x0u;
 #if defined(CONFIG_TASK_WD_TIMER_ENABLE)
   #define __TaskRun__(task_) \
           prev = task_->totalRunTime; \
@@ -42,7 +43,8 @@ Return_t xTaskCreate(Task_t **task_, const Byte_t *name_, void (*callback_)(Task
         tlist->length = 0x0u;
         tlist->head = null;
       }
-      if(OK(__KernelAllocateMemory__((volatile Addr_t **) task_, sizeof(Task_t)))) {
+      if(((Base_t) ~((Base_t) 0x0u) > tlist->length) && ((Base_t) ~((Base_t) 0x0u) > tlist->nextId) && OK(__KernelAllocateMemory__((volatile Addr_t **)
+        task_, sizeof(Task_t)))) {
         if(__PointerIsNotNull__(*task_)) {
           __NameCopy__((*task_)->name, name_, CONFIG_TASK_NAME_BYTES);
           (*task_)->valid = OBJECT_VALID_TASK;
@@ -391,13 +393,10 @@ Return_t xTaskNotifyStateClear(Task_t *task_) {
   FUNCTION_ENTER;
   if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
-      if(0x0u < task_->notificationBytes) {
-        if(OK(__memset__(task_->notificationValue, 0x0u, CONFIG_NOTIFICATION_VALUE_BYTES))) {
-          task_->notificationBytes = 0x0u;
-          __ReturnOk__();
-        } else {
-          __AssertOnElse__();
-        }
+      if(OK(__memset__(task_->notificationValue, 0x0u, CONFIG_NOTIFICATION_VALUE_BYTES))) {
+        task_->notificationBytes = 0x0u;
+        task_->notificationPending = false;
+        __ReturnOk__();
       } else {
         __AssertOnElse__();
       }
@@ -413,7 +412,7 @@ Return_t xTaskNotificationIsWaiting(const Task_t *task_, Base_t *res_) {
   FUNCTION_ENTER;
   if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(res_) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
-      if(0x0u < task_->notificationBytes) {
+      if(false != task_->notificationPending) {
         *res_ = true;
         __ReturnOk__();
       } else {
@@ -430,16 +429,14 @@ Return_t xTaskNotificationIsWaiting(const Task_t *task_, Base_t *res_) {
 }
 Return_t xTaskNotifyGive(Task_t *task_, const Base_t bytes_, const Byte_t *value_) {
   FUNCTION_ENTER;
-  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && (0x0u < bytes_) && (CONFIG_NOTIFICATION_VALUE_BYTES >= bytes_) && __PointerIsNotNull__(value_) && __PointerIsNotNull__(tlist))
-      {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && (CONFIG_NOTIFICATION_VALUE_BYTES >= bytes_) && ((0x0u == bytes_) || __PointerIsNotNull__(value_))
+    && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
-      if(0x0u == task_->notificationBytes) {
-        if(OK(__memset__(task_->notificationValue, 0x0u, CONFIG_NOTIFICATION_VALUE_BYTES)) && OK(__memcpy__(task_->notificationValue, value_, bytes_))) {
-          task_->notificationBytes = bytes_;
-          __ReturnOk__();
-        } else {
-          __AssertOnElse__();
-        }
+      if(OK(__memset__(task_->notificationValue, 0x0u, CONFIG_NOTIFICATION_VALUE_BYTES)) && ((0x0u == bytes_) || OK(__memcpy__(task_->notificationValue, value_,
+        bytes_)))) {
+        task_->notificationBytes = bytes_;
+        task_->notificationPending = true;
+        __ReturnOk__();
       } else {
         __AssertOnElse__();
       }
@@ -455,7 +452,7 @@ Return_t xTaskNotifyTake(Task_t *task_, TaskNotification_t **notification_) {
   FUNCTION_ENTER;
   if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(notification_) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
-      if(0x0u < task_->notificationBytes) {
+      if(false != task_->notificationPending) {
         if(OK(__HeapAllocateMemory__((volatile Addr_t **) notification_, sizeof(TaskNotification_t)))) {
           if(__PointerIsNotNull__(*notification_)) {
             (*notification_)->valid = OBJECT_VALID;
@@ -463,6 +460,7 @@ Return_t xTaskNotifyTake(Task_t *task_, TaskNotification_t **notification_) {
               if(OK(__memset__(task_->notificationValue, 0x0u, CONFIG_NOTIFICATION_VALUE_BYTES))) {
                 (*notification_)->notificationBytes = task_->notificationBytes;
                 task_->notificationBytes = 0x0u;
+                task_->notificationPending = false;
                 __ReturnOk__();
               } else {
                 __AssertOnElse__();
@@ -616,7 +614,7 @@ Return_t xTaskStartScheduler(void) {
   Ticks_t start = 0x0u;
   Ticks_t prev = 0x0u;
   Ticks_t least = -0x1;
-  if(__FlagIsNotSet__(RUNNING) && __PointerIsNotNull__(tlist)) {
+  if(__FlagIsNotSet__(RUNNING) && __PointerIsNotNull__(tlist) && (0x0u < tlist->length)) {
 #if defined(CONFIG_ENABLE_CONSOLE)
       {
         Task_t *consoleTask = null;
@@ -639,30 +637,34 @@ Return_t xTaskStartScheduler(void) {
         __RunTimeReset__();
       }
       cursor = tlist->head;
-      while(__PointerIsNotNull__(cursor)) {
-        if((TaskStateWaiting == cursor->state) && (0x0u < cursor->notificationBytes)) {
+      while(__PointerIsNotNull__(cursor) && (SchedulerStateRunning == scheduler)) {
+        if((TaskStateWaiting == cursor->state) && (false != cursor->notificationPending)) {
           __TaskRun__(cursor);
+          cursor->timerStartTime = __PortGetSysTicks__();
         } else if((TaskStateWaiting == cursor->state) && (0x0u < cursor->timerPeriod)) {
           Ticks_t elapsed = __PortGetSysTicks__() - cursor->timerStartTime;
           if(elapsed >= cursor->timerPeriod) {
             __TaskRun__(cursor);
             cursor->timerStartTime = __PortGetSysTicks__();
           }
-        } else if((TaskStateRunning == cursor->state) && (least > cursor->totalRunTime)) {
+        } else if((TaskStateRunning == cursor->state) && ((least > cursor->totalRunTime) || ((least == cursor->totalRunTime) && __PointerIsNotNull__(task) &&
+          (cursor->lastRunCycle < task->lastRunCycle)))) {
           least = cursor->totalRunTime;
           task = cursor;
         }
         cursor = cursor->next;
       }
-      if(__PointerIsNotNull__(task)) {
+      if(__PointerIsNotNull__(task) && (SchedulerStateRunning == scheduler) && (TaskStateRunning == task->state)) {
+        cycle++;
+        task->lastRunCycle = cycle;
         __TaskRun__(task);
-        task = null;
       }
 #if defined(CONFIG_ENABLE_IDLE_HOOK)
         else {
           vApplicationIdleHook();
         }
 #endif
+      task = null;
       least = -0x1;
     }
     __UnsetFlag__(RUNNING);
@@ -707,7 +709,7 @@ Return_t xTaskSuspendAll(void) {
 }
 Return_t xTaskGetSchedulerState(SchedulerState_t *state_) {
   FUNCTION_ENTER;
-  if(__PointerIsNotNull__(state_) && __PointerIsNotNull__(tlist)) {
+  if(__PointerIsNotNull__(state_)) {
     *state_ = scheduler;
     __ReturnOk__();
   } else {
@@ -734,6 +736,8 @@ Return_t xTaskGetWDPeriod(const Task_t *task_, Ticks_t *period_) {
 #if defined(POSIX_ARCH_OTHER)
   void __TaskStateClear__(void) {
     tlist = null;
+    scheduler = SchedulerStateRunning;
+    cycle = 0x0u;
     return;
   }
 #endif
