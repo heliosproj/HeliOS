@@ -78,6 +78,7 @@ static void test_path_join_null_pointers(void);
 static void test_path_normalize_basic(void);
 static void test_path_normalize_edge_cases(void);
 static void test_path_normalize_null_pointer(void);
+static void test_path_normalize_reference(void);
 static void test_path_is_absolute_basic(void);
 static void test_path_is_absolute_edge_cases(void);
 static void test_path_is_absolute_null_pointer(void);
@@ -142,6 +143,7 @@ void console_internal_harness(void) {
   test_path_normalize_basic();
   test_path_normalize_edge_cases();
   test_path_normalize_null_pointer();
+  test_path_normalize_reference();
 
   /* Path absolute check tests */
   test_path_is_absolute_basic();
@@ -1343,6 +1345,138 @@ static void test_path_normalize_null_pointer(void) {
   __strcpy__(path, (const Byte_t *) "/home/./user", TEST_PATH_BUFFER_SIZE);
   result = __path_normalize__(path, TEST_PATH_BUFFER_SIZE);
   unit_assert_ok(result);
+  unit_end();
+}
+
+
+/* A simple model of the normalisation rules: split on '/', drop empty and "."
+ * components, let ".." remove the previous component (or nothing at the top),
+ * keep a leading '/', and give "/" when nothing is left. */
+static void ref_normalize(const char *in_, char *out_) {
+  char segs[CONFIG_FS_MAX_PATH_LENGTH][CONFIG_FS_MAX_PATH_LENGTH + 1];
+  size_t count = 0;
+  size_t i = 0;
+  size_t len = strlen(in_);
+  size_t start = 0;
+  size_t n = 0;
+
+
+  i = ('/' == in_[0]) ? 1 : 0;
+
+  while(i <= len) {
+    start = i;
+
+    while((i < len) && ('/' != in_[i])) {
+      i++;
+    }
+
+    n = i - start;
+
+    if((2 == n) && ('.' == in_[start]) && ('.' == in_[start + 1])) {
+      if(0 < count) {
+        count--;
+      }
+    } else if((0 < n) && !((1 == n) && ('.' == in_[start]))) {
+      memcpy(segs[count], in_ + start, n);
+      segs[count][n] = '\0';
+      count++;
+    }
+
+    i++;
+  }
+
+  out_[0] = '\0';
+
+  if('/' == in_[0]) {
+    strcat(out_, "/");
+  }
+
+  for(i = 0; i < count; i++) {
+    if(0 < i) {
+      strcat(out_, "/");
+    }
+
+    strcat(out_, segs[i]);
+  }
+
+  if(('\0' == out_[0])) {
+    strcpy(out_, "/");
+  }
+}
+
+
+static void test_path_normalize_reference(void) {
+  static const char alphabet[] = "ab./";
+  char in[CONFIG_FS_MAX_PATH_LENGTH + 1];
+  char want[CONFIG_FS_MAX_PATH_LENGTH + 2];
+  Byte_t path[TEST_PATH_BUFFER_SIZE];
+  unsigned long seed = 0x2545F491ul;
+  unsigned long mismatches = 0;
+  unsigned long errors = 0;
+  size_t len = 0;
+  size_t i = 0;
+  int round = 0;
+
+
+  unit_print("--- Section 10.4: __path_normalize__ Against a Reference ---");
+
+  /* Random paths made of 'a', 'b', '.' and '/', of every length up to the
+   * longest path accepted, compared with the model above */
+  unit_begin("__path_normalize__ - matches a reference on random paths");
+
+  for(round = 0; round < 4000; round++) {
+    seed = (seed * 1103515245ul + 12345ul) & 0x7FFFFFFFul;
+    len = 1 + (size_t) (seed % (CONFIG_FS_MAX_PATH_LENGTH - 1));
+
+    for(i = 0; i < len; i++) {
+      seed = (seed * 1103515245ul + 12345ul) & 0x7FFFFFFFul;
+      in[i] = alphabet[(seed >> 8) % 4];
+    }
+
+    in[len] = '\0';
+    ref_normalize(in, want);
+    memset(path, 0, sizeof(path));
+    memcpy(path, in, len + 1);
+
+    if(ERROR(__path_normalize__(path, TEST_PATH_BUFFER_SIZE))) {
+      errors++;
+    } else if(0 != strcmp((const char *) path, want)) {
+      mismatches++;
+    }
+  }
+
+  unit_assert_equal(errors, 0);
+  unit_assert_equal(mismatches, 0);
+  unit_end();
+
+  /* The longest accepted path, with as many components as it can hold */
+  unit_begin("__path_normalize__ - longest path with the most components");
+
+  for(i = 0; i < (CONFIG_FS_MAX_PATH_LENGTH - 1); i++) {
+    in[i] = (0 == (i % 2)) ? '/' : 'a';
+  }
+
+  in[CONFIG_FS_MAX_PATH_LENGTH - 1] = '\0';
+  ref_normalize(in, want);
+  memset(path, 0, sizeof(path));
+  memcpy(path, in, CONFIG_FS_MAX_PATH_LENGTH);
+  unit_assert_ok(__path_normalize__(path, TEST_PATH_BUFFER_SIZE));
+  unit_assert_equal(strcmp((const char *) path, want), 0);
+  unit_end();
+
+  /* A path of CONFIG_FS_MAX_PATH_LENGTH characters is too long */
+  unit_begin("__path_normalize__ - refuses a path of CONFIG_FS_MAX_PATH_LENGTH characters");
+  memset(path, 0, sizeof(path));
+  memset(path, 'a', CONFIG_FS_MAX_PATH_LENGTH);
+  path[0] = '/';
+  unit_assert_not_ok(__path_normalize__(path, TEST_PATH_BUFFER_SIZE));
+  unit_end();
+
+  /* A relative path that climbs above its start resolves to the top */
+  unit_begin("__path_normalize__ - relative path climbing past the top");
+  __strcpy__(path, (const Byte_t *) "a/../../b/./c/..", TEST_PATH_BUFFER_SIZE);
+  unit_assert_ok(__path_normalize__(path, TEST_PATH_BUFFER_SIZE));
+  unit_assert_equal(__strncmp__(path, (const Byte_t *) "b", TEST_PATH_BUFFER_SIZE), 0);
   unit_end();
 }
 

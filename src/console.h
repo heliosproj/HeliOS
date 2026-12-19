@@ -98,10 +98,6 @@
       #undef HEX_DIGIT_MASK
     #endif
     #define HEX_DIGIT_MASK 0xFu
-    #if defined(PATH_SEGMENTS_DIVISOR)
-      #undef PATH_SEGMENTS_DIVISOR
-    #endif
-    #define PATH_SEGMENTS_DIVISOR 0x2u
     typedef struct ConsoleState_s {
       Base_t deviceReady;
       Base_t echoEnabled;

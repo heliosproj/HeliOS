@@ -4268,6 +4268,34 @@ static void sectionConsoleFs(void) {
   unit_end();
 
 
+  /* cat, rm and mkdir resolve "." and ".." against the working directory,
+   * as cd, ls and mv do */
+  unit_begin("con: cat resolves .. against the cwd");
+  unit_assert_true(conSetup(true));
+  (void) conCmd("cd sub");
+  out = conCmd("cat ../hello.txt");
+  unit_assert_true(has(out, CON_TEXT_SHOWN));
+  unit_assert_false(has(out, "Error"));
+  unit_end();
+
+
+  unit_begin("con: rm resolves . against the cwd");
+  unit_assert_true(conSetup(true));
+  (void) conCmd("cd sub");
+  unit_assert_false(has(conCmd("rm ./inner.txt"), "Error"));
+  unit_assert_true(has(conCmd("cat " CON_INNER_FILE), "Error: Unable to open file.\r\n"));
+  unit_end();
+
+
+  unit_begin("con: mkdir resolves .. against the cwd");
+  unit_assert_true(conSetup(true));
+  (void) conCmd("cd sub");
+  unit_assert_false(has(conCmd("mkdir ../top"), "Error"));
+  unit_assert_false(has(conCmd("cd /top"), "Error"));
+  unit_assert_true(has(conCmd("pwd"), "\r\n/top\r\n"));
+  unit_end();
+
+
   unit_begin("con: rm without a file name reports it");
   unit_assert_true(conSetup(true));
   unit_assert_true(has(conCmd("rm"), "Error: No file specified.\r\n"));

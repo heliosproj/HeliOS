@@ -212,67 +212,53 @@
   }
   Return_t __path_normalize__(Byte_t *path_, Size_t size_) {
     FUNCTION_ENTER;
-    Size_t i = 0x0u;
-    Size_t j = 0x0u;
     Size_t len = 0x0u;
-    Byte_t temp[CONFIG_FS_MAX_PATH_LENGTH] = {
-      0x0u
-    };
-    Byte_t segments[CONFIG_FS_MAX_PATH_LENGTH / PATH_SEGMENTS_DIVISOR][CONFIG_FS_MAX_PATH_LENGTH] = {{
-                                                                                   0x0u
-                                                                                 }};
-    Size_t segmentCount = 0x0u;
-    Size_t k = 0x0u;
+    Size_t base = 0x0u;
+    Size_t r = 0x0u;
+    Size_t w = 0x0u;
+    Size_t segStart = 0x0u;
     Size_t segLen = 0x0u;
-    Size_t segIdx = 0x0u;
+    Size_t m = 0x0u;
     if(__PointerIsNotNull__(path_) && (0x0u != size_)) {
       len = __strnlen__(path_, size_);
       if((0x0u != len) && (len < size_) && (len < CONFIG_FS_MAX_PATH_LENGTH)) {
-        for(i = 0x0u; i < len; i++) {
-          temp[i] = path_[i];
-        }
-        temp[len] = CHAR_NULL;
-        i = 0x0u;
-        if(CHAR_SLASH == temp[0x0u]) {
-          i = 0x1u;
-        }
-        segIdx = 0x0u;
-        for(; i <= len; i++) {
-          if((CHAR_SLASH == temp[i]) || (CHAR_NULL == temp[i])) {
-            if(segIdx > 0x0u) {
-              segments[segmentCount][segIdx] = CHAR_NULL;
-              if((segments[segmentCount][0x0u] == '.') && (segments[segmentCount][0x1u] == '.') && (segments[segmentCount][PATH_SEGMENTS_DIVISOR] == CHAR_NULL)) {
-                if(segmentCount > 0x0u) {
-                  segmentCount--;
-                }
-              } else if(!((segments[segmentCount][0x0u] == '.') && (segments[segmentCount][0x1u] == CHAR_NULL))) {
-                segmentCount++;
-              }
-              segIdx = 0x0u;
-            }
-          } else {
-            segments[segmentCount][segIdx++] = temp[i];
-          }
-        }
-        j = 0x0u;
         if(CHAR_SLASH == path_[0x0u]) {
-          path_[j++] = CHAR_SLASH;
+          base = 0x1u;
         }
-        for(k = 0x0u; k < segmentCount; k++) {
-          Size_t m = 0x0u;
-          segLen = __strnlen__(segments[k], CONFIG_FS_MAX_PATH_LENGTH);
-          if(k > 0x0u) {
-            path_[j++] = CHAR_SLASH;
+        r = base;
+        w = base;
+        while(r < len) {
+          segStart = r;
+          while((r < len) && (CHAR_SLASH != path_[r])) {
+            r++;
           }
-          for(m = 0x0u; m < segLen; m++) {
-            path_[j++] = segments[k][m];
+          segLen = r - segStart;
+          if((0x2u == segLen) && (CHAR_DOT == path_[segStart]) && (CHAR_DOT == path_[segStart + 0x1u])) {
+            while((w > base) && (CHAR_SLASH != path_[w - 0x1u])) {
+              w--;
+            }
+            if(w > base) {
+              w--;
+            }
+          } else if((0x0u < segLen) && !((0x1u == segLen) && (CHAR_DOT == path_[segStart]))) {
+            if(w > base) {
+              path_[w] = CHAR_SLASH;
+              w++;
+            }
+            for(m = 0x0u; m < segLen; m++) {
+              path_[w] = path_[segStart + m];
+              w++;
+            }
+          }
+          if(r < len) {
+            r++;
           }
         }
-        if((0x0u == j) || ((0x1u == j) && (CHAR_SLASH == path_[0x0u]))) {
+        if(0x0u == w) {
           path_[0x0u] = CHAR_SLASH;
-          j = 0x1u;
+          w = 0x1u;
         }
-        path_[j] = CHAR_NULL;
+        path_[w] = CHAR_NULL;
         __ReturnOk__();
       } else {
         __AssertOnElse__();
@@ -943,17 +929,11 @@
     Base_t pathBuilt = false;
     Base_t fileOpened = false;
     if(__PointerIsNotNull__(mountedVolume) && __PointerIsNotNull__(args_) && (0x00u != args_[0x0u])) {
-      if(__path_is_absolute__(args_, CONFIG_CONSOLE_MAX_COMMAND_LENGTH)) {
-        __strcpy__(path, args_, CONFIG_FS_MAX_PATH_LENGTH);
+      if(OK(__ConsoleResolvePath__(path, args_))) {
         pathBuilt = true;
       } else {
-        if(OK(__path_join__(path, consoleState.currentWorkingDirectory, args_, CONFIG_FS_MAX_PATH_LENGTH, CONFIG_FS_MAX_PATH_LENGTH,
-          CONFIG_CONSOLE_MAX_COMMAND_LENGTH))) {
-          pathBuilt = true;
-        } else {
-          __ConsoleWriteString__((const Byte_t *) "Error: Path too long.\r\n");
-          __AssertOnElse__();
-        }
+        __ConsoleWriteString__((const Byte_t *) "Error: Path too long.\r\n");
+        __AssertOnElse__();
       }
       if(pathBuilt) {
         if(OK(xFileOpen(&file, mountedVolume, path, FS_MODE_READ))) {
@@ -1085,17 +1065,11 @@
     Base_t success = false;
     Base_t pathBuilt = false;
     if(__PointerIsNotNull__(mountedVolume) && __PointerIsNotNull__(args_) && (CHAR_NULL != args_[0x0u])) {
-      if(__path_is_absolute__(args_, CONFIG_CONSOLE_MAX_COMMAND_LENGTH)) {
-        __strcpy__(path, args_, CONFIG_FS_MAX_PATH_LENGTH);
+      if(OK(__ConsoleResolvePath__(path, args_))) {
         pathBuilt = true;
       } else {
-        if(OK(__path_join__(path, consoleState.currentWorkingDirectory, args_, CONFIG_FS_MAX_PATH_LENGTH, CONFIG_FS_MAX_PATH_LENGTH,
-          CONFIG_CONSOLE_MAX_COMMAND_LENGTH))) {
-          pathBuilt = true;
-        } else {
-          __ConsoleWriteString__((const Byte_t *) "Error: Path too long.\r\n");
-          __AssertOnElse__();
-        }
+        __ConsoleWriteString__((const Byte_t *) "Error: Path too long.\r\n");
+        __AssertOnElse__();
       }
       if(pathBuilt) {
         if(OK(xFileUnlink(mountedVolume, path))) {
@@ -1128,17 +1102,11 @@
     Base_t success = false;
     Base_t pathBuilt = false;
     if(__PointerIsNotNull__(mountedVolume) && __PointerIsNotNull__(args_) && (CHAR_NULL != args_[0x0u])) {
-      if(__path_is_absolute__(args_, CONFIG_CONSOLE_MAX_COMMAND_LENGTH)) {
-        __strcpy__(path, args_, CONFIG_FS_MAX_PATH_LENGTH);
+      if(OK(__ConsoleResolvePath__(path, args_))) {
         pathBuilt = true;
       } else {
-        if(OK(__path_join__(path, consoleState.currentWorkingDirectory, args_, CONFIG_FS_MAX_PATH_LENGTH, CONFIG_FS_MAX_PATH_LENGTH,
-          CONFIG_CONSOLE_MAX_COMMAND_LENGTH))) {
-          pathBuilt = true;
-        } else {
-          __ConsoleWriteString__((const Byte_t *) "Error: Path too long.\r\n");
-          __AssertOnElse__();
-        }
+        __ConsoleWriteString__((const Byte_t *) "Error: Path too long.\r\n");
+        __AssertOnElse__();
       }
       if(pathBuilt) {
         if(OK(xDirMake(mountedVolume, path))) {
