@@ -193,8 +193,9 @@ void commandTaskMain(Task_t *task_, TaskParm_t *) {
   xTaskNotifyStateClear(task_);
 
   /* xStreamReceive() empties the stream buffer into a new copy, which must
-   * be freed with xMemFree() */
-  if(ERROR(xStreamReceive(line, &length, &bytes))) {
+   * be freed with xMemFree(). An empty stream gives a length of zero and no
+   * copy. */
+  if(ERROR(xStreamReceive(line, &length, &bytes)) || (0 == length)) {
     return;
   }
 
