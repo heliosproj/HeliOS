@@ -35,19 +35,28 @@
   defined(ARDUINO_TEENSY30) || defined(ARDUINO_TEENSYLC)
 
 
+    /* The bytes are not null terminated. They are appended to the String one
+     * char at a time, up to the first zero byte, rather than copied into a
+     * stack buffer whose size the caller sets. */
     String xByte2String(Size_t size_, Byte_t *bytes_) {
       String str = "";
+      Size_t len = 0;
       Size_t i = 0;
-      char buf[size_ + 1];
 
 
       if((bytes_ != nullptr) && ((Size_t)0 < size_)) {
-        for(i = 0; i < size_; i++) {
-          buf[i] = (char) bytes_[i];
+        while((len < size_) && ((Byte_t)0 != bytes_[len])) {
+          len++;
         }
 
-        buf[size_] = '\0';
-        str = String(buf);
+        /* reserve() returns bool or unsigned char depending on the core, so it
+         * is only tested for truth. If it fails, the String is returned empty
+         * rather than partly filled. */
+        if(str.reserve(len)) {
+          for(i = 0; i < len; i++) {
+            str += (char) bytes_[i];
+          }
+        }
       }
 
       return(str);
