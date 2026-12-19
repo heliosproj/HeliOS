@@ -495,64 +495,111 @@
   #endif /* ifndef DIR_T_ */
 
 
-  /**
-   * @brief Data type for a directory handle
-   *
-   * @sa Dir_t
-   * @sa xDirOpen()
-   * @sa xDirClose()
-   *
-   */
-  /**
-   * @brief Data structure for directory entry information
-   *
-   * @sa DirEntry_t *
-   * @sa xDirRead()
-   * @sa xFileGetInfo()
-   *
-   */
-
   #ifndef DIRENTRY_T_
+    /** @cond INCLUDE_GUARD */
     #define DIRENTRY_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data structure for a directory entry
+     *
+     * xDirRead() and xFileGetInfo() return the directory entry of a file or
+     * directory in a DirEntry_t that they allocate from the heap. The caller
+     * frees it with xMemFree(). It is a copy of the entry as it was on the
+     * disk when the call read it, and does not change afterwards.
+     *
+     * The truth fields are nonzero for true and zero for false; test them with
+     * if(entry->isDirectory), never with == true (see Base_t).
+     *
+     * @sa xDirRead()
+     * @sa xFileGetInfo()
+     *
+     */
     typedef struct DirEntry_s {
+      /** Set by the kernel to mark the structure as valid. Applications should
+       * not use it. */
       Base_t valid;
+      /** The entry's 8.3 name as a NUL-terminated string: the base name of up
+       * to 8 characters, then, if the name has an extension, a '.' and the
+       * extension of up to 3 characters, without the padding spaces FAT
+       * stores. At most 12 characters are used and the rest of the array is
+       * zero. HeliOS stores names in uppercase (see xFileOpen()). For a
+       * subdirectory, xDirRead() also returns the entries "." and "..". */
       Byte_t name[256];
+      /** The size of the file in bytes, as stored in the directory entry. Zero
+       * for a directory. While a handle is writing the file, the size does not
+       * include writes that xFileSync() or xFileClose() has not yet
+       * committed. */
       Word_t size;
+      /** The first cluster of the file's or directory's data. Zero for an
+       * empty file, and for the ".." entry of a directory in the root
+       * directory. For information only: no syscall takes a cluster
+       * number. */
       Word_t firstCluster;
+      /** Nonzero if the entry is a directory (FAT attribute 0x10). */
       Base_t isDirectory;
+      /** Nonzero if the entry has the read-only attribute (0x01). xFileOpen()
+       * refuses to open such a file with FS_MODE_WRITE or FS_MODE_APPEND.
+       * HeliOS never sets this attribute. */
       Base_t isReadOnly;
+      /** Nonzero if the entry has the hidden attribute (0x02). HeliOS never
+       * sets it, and xDirRead() lists hidden entries too. */
       Base_t isHidden;
+      /** Nonzero if the entry has the system attribute (0x04). HeliOS never
+       * sets it and otherwise ignores it. */
       Base_t isSystem;
     } DirEntry_t;
   #endif /* ifndef DIRENTRY_T_ */
 
 
-  /**
-   * @brief Data type for a directory entry
-   *
-   * @sa DirEntry_t
-   * @sa xDirRead()
-   * @sa xFileGetInfo()
-   *
-   */
-  /**
-   * @brief Data structure for volume information
-   *
-   * @sa VolumeInfo_t *
-   * @sa xFSGetVolumeInfo()
-   *
-   */
-
   #ifndef VOLUMEINFO_T_
+    /** @cond INCLUDE_GUARD */
     #define VOLUMEINFO_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data structure for volume information
+     *
+     * xFSGetVolumeInfo() returns the geometry and free space of a mounted
+     * volume in a VolumeInfo_t that it allocates from the heap. The caller
+     * frees it with xMemFree(). The values are those at the time of the call.
+     *
+     * @sa xFSGetVolumeInfo()
+     * @sa CONFIG_FS_VOL_INFO_CLUSTER_LIMIT
+     *
+     */
     typedef struct VolumeInfo_s {
+      /** Set by the kernel to mark the structure as valid. Applications should
+       * not use it. */
       Base_t valid;
+      /** The number of data clusters on the volume, the root directory's
+       * included: the sectors after the reserved sectors and the FATs,
+       * divided by sectorsPerCluster. 188 on a volume formatted with the
+       * default settings (see xFSFormat()). */
       Word_t totalClusters;
+      /** The number of free clusters among the first
+       * CONFIG_FS_VOL_INFO_CLUSTER_LIMIT (default 4096) data clusters. On a
+       * volume with more clusters than that, the others are not counted, so
+       * the value is too low. */
       Word_t freeClusters;
+      /** totalClusters multiplied by bytesPerCluster. It is computed as a
+       * Word_t, so it wraps around on a volume of 4 GiB or more. */
       Word_t totalBytes;
+      /** freeClusters multiplied by bytesPerCluster, computed the same
+       * way. */
       Word_t freeBytes;
+      /** The sector size in bytes, from the volume's boot sector: a power of
+       * two from 512 to 4096. On a volume formatted by xFSFormat() it is
+       * CONFIG_FS_FORMAT_BYTES_PER_SECTOR (default 512). */
       HalfWord_t bytesPerSector;
+      /** The number of sectors per cluster, from the boot sector: a power of
+       * two. On a volume formatted by xFSFormat() it is
+       * CONFIG_FS_FORMAT_SECTORS_PER_CLUSTER (default 8). */
       Byte_t sectorsPerCluster;
+      /** The cluster size in bytes: bytesPerSector multiplied by
+       * sectorsPerCluster (4096 with the default settings). */
       Word_t bytesPerCluster;
     } VolumeInfo_t;
   #endif /* ifndef VOLUMEINFO_T_ */
@@ -4381,1942 +4428,726 @@
 
 
   /**
-   * @brief Format a block device with a FAT32 filesystem
+   * @brief Format the filesystem's block device with an empty FAT32 volume
    *
-   * Initializes a block device with a FAT32 filesystem structure, creating the
-   * boot sector, file allocation tables, and root directory. This operation
-   * prepares a storage device for use with HeliOS filesystem operations by
-   * writing the complete FAT32 metadata structures.
+   * Writes a new, empty FAT32 volume to the block device with UID
+   * CONFIG_FS_BLOCK_DEVICE_UID (default 0x1000, BLOCKDEV). Everything that
+   * was on the volume is lost. The device must already be registered,
+   * initialized and configured; xFSMount() shows the whole setup. Mount the
+   * new volume with xFSMount().
    *
-   * Formatting is destructive—all existing data on the block device is lost.
-   * This operation should only be performed on new devices or when explicitly
-   * reinitializing storage. After formatting, the device must be mounted with
-   * xFSMount() before files can be created or accessed.
+   * The layout comes from config.h, not from the device. The volume has
+   * CONFIG_FAT_DEFAULT_TOTAL_SECTORS sectors (default 2048) of
+   * CONFIG_FS_FORMAT_BYTES_PER_SECTOR bytes (default 512), with
+   * CONFIG_FS_FORMAT_SECTORS_PER_CLUSTER sectors per cluster (default 8),
+   * CONFIG_FS_FORMAT_RESERVED_SECTORS reserved sectors (default 32),
+   * CONFIG_FS_FORMAT_NUM_FATS FATs (default 2) of
+   * CONFIG_FS_FORMAT_SECTORS_PER_FAT sectors each (default 256), the root
+   * directory in cluster CONFIG_FS_FORMAT_ROOT_CLUSTER (default 2) and the
+   * serial number CONFIG_FAT_DEFAULT_VOLUME_ID. xFSFormat() checks none of
+   * them against the device or against each other. The device's block size
+   * must equal the sector size, and the device should have at least
+   * CONFIG_FAT_DEFAULT_TOTAL_SECTORS blocks, or writes past its end fail
+   * later. Settings that do not describe a volume xFSMount() accepts still
+   * format, but the volume cannot be mounted.
    *
-   * The formatting process:
-   * 1. Validates block device is registered and operational
-   * 2. Calculates optimal FAT32 parameters based on device size
-   * 3. Writes boot sector with filesystem parameters
-   * 4. Initializes two file allocation tables (FAT1 and FAT2 for redundancy)
-   * 5. Creates empty root directory
-   * 6. Sets volume label if provided
+   * xFSFormat() writes the boot sector (sector 0) and its backup (sector 6),
+   * the FSInfo sector (sector 1, free count unknown) and its backup (sector
+   * 7), zeroes every FAT and the root directory's cluster, and marks that
+   * cluster as used. It does not erase the rest of the data area: old data
+   * stays on the device, but no file refers to it.
    *
-   * Common scenarios:
-   * - **Initial setup**: Format new RAM disk or flash storage
-   * - **Factory reset**: Erase all data and reinitialize filesystem
-   * - **Corruption recovery**: Reformat after filesystem corruption
-   * - **Testing**: Create clean filesystem for unit tests
+   * With the default settings the volume has 188 clusters of 4096 bytes,
+   * 770048 bytes in all for files and directories. The FAT32 specification
+   * requires at least 65525 clusters, so such a small volume is FAT32 in
+   * layout only: operating systems that follow the specification, Windows
+   * among them, will not recognize it as FAT32.
    *
-   * Example 1: Format RAM disk with volume label
-   * @code
-   * #include "block_driver.h"
-   * #include "ramdisk_driver.h"
+   * @param[in] volumeLabel_ The volume label. xFSFormat() copies exactly 11
+   *                         bytes from it into the boot sector without
+   *                         checking them, so pad a shorter label with
+   *                         spaces, for example
+   *                         (const Byte_t *) "DATA       ". HeliOS never
+   *                         reads the label back.
    *
-   * #define RAMDISK_UID 0x0100   // RAMDISK0
-   * #define BLOCKDEV_UID 0x1000  // BLOCKDEV, the default CONFIG_FS_BLOCK_DEVICE_UID
+   * @return ReturnOK if the whole volume was written. ReturnError if
+   *         volumeLabel_ is null, kernel memory for a sector buffer could not
+   *         be allocated, or a write to the device failed (for example
+   *         because no device has the UID CONFIG_FS_BLOCK_DEVICE_UID, it has
+   *         not been configured, or it is too small for the FATs and the root
+   *         directory). After a failed write the device may hold a partly
+   *         written volume.
    *
-   * BlockDeviceConfig_t *config = null;
-   * Size_t size = sizeof(BlockDeviceConfig_t);
+   * @warning xFSFormat() does not refuse a mounted volume. Unmount it with
+   * xFSUnmount() first: the Volume_t, File_t and Dir_t handles of a mounted
+   * volume still describe the old volume, and using them after the format
+   * corrupts the new one.
    *
-   * // Register and initialize the RAM disk and block device drivers
-   * if (OK(xDeviceRegisterDevice(RAMDISK0_self_register)) && OK(xDeviceInitDevice(RAMDISK_UID)) &&
-   *     OK(xDeviceRegisterDevice(BLOCKDEV_self_register)) && OK(xDeviceInitDevice(BLOCKDEV_UID)) &&
-   *     OK(xMemAlloc((volatile Addr_t **)&config, sizeof(BlockDeviceConfig_t)))) {
-   *   // Configure block device to use RAM disk
-   *   config->command = BLOCK_CMD_CONFIG;
-   *   config->ioDriverUID = RAMDISK_UID;
-   *   config->protocol = BLOCK_PROTOCOL_RAW;
-   *   config->blockSize = 512;
-   *   config->totalBlocks = CONFIG_RAMDISK_SIZE_BYTES / 512;
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   *   if (OK(xDeviceConfigDevice(BLOCKDEV_UID, &size, (Addr_t *)config))) {
-   *     // Format with volume label (exactly 11 characters, space padded)
-   *     if (OK(xFSFormat((const Byte_t *)"HELIOS_VOL "))) {
-   *       // Filesystem ready to mount
-   *     }
-   *   }
-   *
-   *   xMemFree((Addr_t *)config);
-   * }
-   * @endcode
-   *
-   * Example 2: Format and mount in one operation
-   * @code
-   * Return_t initializeFilesystem(Volume_t **volume) {
-   *   // Format the block device (CONFIG_FS_BLOCK_DEVICE_UID)
-   *   if (ERROR(xFSFormat((const Byte_t *)"STORAGE    "))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Mount the freshly formatted filesystem
-   *   if (ERROR(xFSMount(volume))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Filesystem formatted and ready for use
-   *   return ReturnOK;
-   * }
-   * @endcode
-   *
-   * Example 3: Factory reset function
-   * @code
-   * Volume_t *systemVolume;
-   *
-   * void factoryReset(void) {
-   *   // Unmount if currently mounted
-   *   xFSUnmount(systemVolume);
-   *
-   *   // Reformat - destroys all data
-   *   if (OK(xFSFormat((const Byte_t *)"FACTORY    "))) {
-   *     // Remount fresh filesystem
-   *     if (OK(xFSMount(&systemVolume))) {
-   *       // Create default configuration files
-   *       createDefaultConfig(systemVolume);
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] volumeLabel_ Pointer to the volume label: exactly 11 bytes,
-   *                         padded with spaces (for example "DATA       ").
-   *                         Must not be null. The label is stored in the boot
-   *                         sector.
-   *
-   * @return                 ReturnOK if format succeeded, ReturnError if format
-   *                         failed due to invalid block device UID, device not
-   *                         available, insufficient device size, or write
-   *                         errors during format operation.
-   *
-   * @warning This operation is DESTRUCTIVE. All existing data on the block
-   * device will be permanently lost. Ensure any important data is backed up
-   * before formatting.
-   *
-   * @warning The block device must be large enough to hold FAT32 structures.
-   * Very small devices may fail to format. Minimum practical size depends on
-   * sector size and cluster size calculations.
-   *
-   * @warning Do not format a currently mounted volume. Always call xFSUnmount()
-   * before formatting to prevent filesystem corruption.
-   *
-   * @note After formatting, the volume must be mounted with xFSMount() before
-   * any file operations can be performed.
-   *
-   * @note HeliOS uses FAT32 filesystem format for compatibility with standard
-   * FAT32 implementations and tools.
-   *
-   * @note The volume label is optional but recommended for identifying storage
-   * volumes in systems with multiple devices.
-   *
-   * @note The block device UID is configured via CONFIG_FS_BLOCK_DEVICE_UID in
-   * config.h and must be set to a registered block device.
-   *
-   * @sa xFSMount() - Mount formatted volume for file operations
-   * @sa xFSUnmount() - Unmount volume before reformatting
-   * @sa xFSGetVolumeInfo() - Query volume information including label
-   * @sa xDeviceRegisterDevice() - Register the block device driver before formatting
+   * @sa xFSMount()
+   * @sa xFSUnmount()
+   * @sa CONFIG_FS_BLOCK_DEVICE_UID
+   * @sa CONFIG_FAT_DEFAULT_TOTAL_SECTORS
    */
   Return_t xFSFormat(const Byte_t *volumeLabel_);
 
 
   /**
-   * @brief Mount a FAT32 filesystem from a block device
+   * @brief Mount the FAT32 volume on the filesystem's block device
    *
-   * Mounts a FAT32 filesystem from a formatted block device, making it
-   * available for file and directory operations. Mounting reads and validates
-   * the filesystem metadata (boot sector, FAT tables) and creates a volume
-   * handle used in all subsequent filesystem operations.
+   * Reads and checks the boot sector of the block device with UID
+   * CONFIG_FS_BLOCK_DEVICE_UID (default 0x1000, BLOCKDEV) and returns a
+   * Volume_t handle, which the other filesystem syscalls take. The handle is
+   * allocated from kernel memory and stays valid until xFSUnmount() frees
+   * it. Mounting writes nothing to the device.
    *
-   * A volume must be mounted before any file operations (open, read, write,
-   * etc.) can be performed. The volume handle returned by this function is
-   * required by all file and directory functions to identify which filesystem
-   * to operate on.
+   * Every mount uses the same device and xFSMount() refuses a device that is
+   * already mounted, so only one volume can be mounted at a time.
    *
-   * Mount process:
-   * 1. Validates block device UID and availability
-   * 2. Reads boot sector from block device
-   * 3. Validates FAT32 boot sector signature and parameters
-   * 4. Allocates volume structure in kernel memory
-   * 5. Stores filesystem parameters for subsequent operations
-   * 6. Returns volume handle for use in file/directory operations
+   * xFSMount() accepts the volume only if the boot sector ends with the
+   * signature 0x55AA; the sector size is a power of two from 512 to 4096; the
+   * number of sectors per cluster is a nonzero power of two; the numbers of
+   * reserved sectors, of FATs and of sectors per FAT are nonzero; the
+   * FAT12/FAT16 fields (root entry count and 16-bit FAT size) are zero; the
+   * data area fits in the volume and holds at least one cluster; each FAT has
+   * an entry for every cluster; and the root directory's cluster is on the
+   * volume. It does not check that the device is as large as the volume.
    *
-   * Common usage patterns:
-   * - **System initialization**: Mount filesystem during startup
-   * - **Removable media**: Mount when device inserted, unmount when removed
-   * - **Multi-volume systems**: Mount multiple block devices as separate
-   * volumes
-   * - **Filesystem switching**: Unmount and remount different filesystems
+   * The filesystem syscalls may be called before or after
+   * xTaskStartScheduler(). Each one does all of its device I/O before it
+   * returns, and no other task runs in the meantime.
    *
-   * Example 1: Basic mount operation
+   * @par Setting up a volume
+   * The filesystem reads and writes the volume one sector at a time through
+   * the block device driver BLOCKDEV (drivers/block, UID 0x1000), which
+   * passes the requests on to an I/O driver such as the RAM disk RAMDISK0
+   * (drivers/ramdisk, UID 0x0100, CONFIG_RAMDISK_SIZE_BYTES bytes, default
+   * 1 MB). Register and initialize both drivers, point BLOCKDEV at the RAM
+   * disk with a BLOCK_CMD_CONFIG request whose block size is the volume's
+   * sector size (CONFIG_FS_FORMAT_BYTES_PER_SECTOR, default 512), format the
+   * volume with xFSFormat(), then mount it. A RAM disk is empty at every
+   * start, so it is formatted every time; on a device that keeps its data,
+   * call xFSMount() first and format only if it fails. BlockDeviceConfig_t,
+   * BLOCK_CMD_CONFIG and BLOCK_PROTOCOL_RAW are defined in
+   * drivers/block/block_driver.h, and RAMDISK0_self_register() is declared in
+   * drivers/ramdisk/ramdisk_driver.h.
    * @code
-   * Volume_t *myVolume;
+   * #include "HeliOS.h"
+   * #include "block_driver.h"
+   * #include "ramdisk_driver.h"
    *
-   * // Mount the filesystem
-   * if (OK(xFSMount(&myVolume))) {
-   *   // Volume mounted - can now open files
-   *   File_t *file;
-   *   if (OK(xFileOpen(&file, myVolume, (Byte_t*)"/data.txt", FS_MODE_READ))) {
-   *     // File opened successfully
-   *     xFileClose(file);
+   * Return_t storageInit(Volume_t **volume_) {
+   *   BlockDeviceConfig_t config;
+   *   Size_t size = sizeof(config);
+   *
+   *   config.command = BLOCK_CMD_CONFIG;
+   *   config.ioDriverUID = 0x0100u;
+   *   config.protocol = BLOCK_PROTOCOL_RAW;
+   *   config.blockSize = 0x200u;
+   *   config.totalBlocks = CONFIG_RAMDISK_SIZE_BYTES / 0x200u;
+   *
+   *   if (OK(xDeviceRegisterDevice(RAMDISK0_self_register)) &&
+   *       OK(xDeviceInitDevice(0x0100u)) &&
+   *       OK(xDeviceRegisterDevice(BLOCKDEV_self_register)) &&
+   *       OK(xDeviceInitDevice(0x1000u)) &&
+   *       OK(xDeviceConfigDevice(0x1000u, &size, (Addr_t *) &config)) &&
+   *       OK(xFSFormat((const Byte_t *) "HELIOS     ")) &&
+   *       OK(xFSMount(volume_))) {
+   *     return ReturnOK;
    *   }
    *
-   *   // Always unmount when done
-   *   xFSUnmount(myVolume);
+   *   return ReturnError;
    * }
    * @endcode
    *
-   * Example 2: System initialization with mount
-   * @code
-   * Volume_t *systemVolume;
+   * @param[out] volume_ Receives the volume handle. Not changed if the call
+   *                     fails.
    *
-   * // The block device (CONFIG_FS_BLOCK_DEVICE_UID) must already be registered and configured
-   * void initStorage(void) {
-   *   // Try to mount existing filesystem
-   *   if (ERROR(xFSMount(&systemVolume))) {
-   *     // Mount failed - format and mount fresh filesystem
-   *     if (OK(xFSFormat((const Byte_t *)"SYSTEM     "))) {
-   *       xFSMount(&systemVolume);
-   *     }
-   *   }
-   * }
-   * @endcode
+   * @return ReturnOK if the volume was mounted. ReturnError if volume_ is
+   *         null, the device is already mounted, kernel memory for the handle
+   *         could not be allocated, the boot sector could not be read (for
+   *         example because no device has the UID CONFIG_FS_BLOCK_DEVICE_UID
+   *         or it has not been configured), or the boot sector fails the
+   *         checks above. A failed mount allocates nothing and leaves the
+   *         device mountable.
    *
-   * Example 3: Several files on one volume
-   * @code
-   * Volume_t *volume;
-   * File_t *dataFile;
-   * File_t *configFile;
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   * void openDataAndConfig(void) {
-   *   // HeliOS mounts one block device (CONFIG_FS_BLOCK_DEVICE_UID); every file goes through the same handle
-   *   if (OK(xFSMount(&volume))) {
-   *     if (OK(xFileOpen(&dataFile, volume, (const Byte_t *)"/data.bin", FS_MODE_READ))) {
-   *       if (OK(xFileOpen(&configFile, volume, (const Byte_t *)"/config.txt", FS_MODE_READ))) {
-   *         // Both files open on the one mounted volume
-   *       }
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Mount with volume information query
-   * @code
-   * Volume_t *vol;
-   *
-   * if (OK(xFSMount(&vol))) {
-   *   // Query volume information
-   *   VolumeInfo_t *info;
-   *   if (OK(xFSGetVolumeInfo(vol, &info))) {
-   *     // Check available space
-   *     if (info->freeBytes > (100 * 1024)) {  // 100 KB free
-   *       // Sufficient space for operations
-   *       performFileOperations(vol);
-   *     }
-   *     xMemFree((Addr_t *)info);
-   *   }
-   *
-   *   xFSUnmount(vol);
-   * }
-   * @endcode
-   *
-   * @param[out] volume_ Pointer to Volume_t *handle to be initialized. On
-   *                     success, this handle is used in all subsequent file and
-   *                     directory operations. The handle remains valid until
-   *                     xFSUnmount() is called.
-   *
-   * @return             ReturnOK if mount succeeded, ReturnError if mount
-   *                     failed due to invalid block device UID, device not
-   *                     available, invalid FAT32 filesystem, corrupted boot
-   *                     sector, or memory allocation failure.
-   *
-   * @warning The block device must contain a valid FAT32 filesystem created by
-   * xFSFormat() or another FAT32-compatible tool. Attempting to mount an
-   * unformatted or corrupted device will fail.
-   *
-   * @warning Only one volume can be mounted per block device at a time.
-   * Attempting to mount an already-mounted device will fail.
-   *
-   * @warning The volume handle must remain valid for the duration of all file
-   * operations. Do not unmount a volume while files are still open.
-   *
-   * @note The volume handle is allocated from kernel memory and persists until
-   * xFSUnmount() is called. Always unmount volumes when finished to free kernel
-   * resources.
-   *
-   * @note After mounting, use xFSGetVolumeInfo() to query volume capacity, free
-   * space, and other filesystem parameters.
-   *
-   * @note The block device UID is configured via CONFIG_FS_BLOCK_DEVICE_UID in
-   * config.h and must be set to a registered block device that has been
-   * formatted with xFSFormat().
-   *
-   * @sa xFSUnmount() - Unmount volume and free resources
-   * @sa xFSFormat() - Format block device with FAT32 filesystem
-   * @sa xFSGetVolumeInfo() - Query volume information
-   * @sa xFileOpen() - Open file on mounted volume
-   * @sa xDirOpen() - Open directory on mounted volume
+   * @sa xFSUnmount()
+   * @sa xFSFormat()
+   * @sa xFileOpen()
+   * @sa xDeviceRegisterDevice()
+   * @sa CONFIG_FS_BLOCK_DEVICE_UID
    */
   Return_t xFSMount(Volume_t **volume_);
 
 
   /**
-   * @brief Unmount a FAT32 filesystem volume
+   * @brief Unmount a mounted volume
    *
-   * Unmounts a previously mounted FAT32 volume, flushing any pending writes and
-   * freeing all associated kernel resources. After unmounting, the volume
-   * handle becomes invalid and must not be used in any subsequent filesystem
-   * operations.
+   * Ends every file still open on the volume as xFileClose() would: writes
+   * the directory entry of each file whose handle has changes not yet
+   * committed, then frees the handle. Then it frees the Volume_t, and the
+   * device can be mounted again. File data reaches the device in
+   * xFileWrite() and xFileTruncate() themselves, so these directory entries
+   * are all that is left to write; with no file open, unmounting writes
+   * nothing.
    *
-   * Unmounting ensures filesystem consistency by finalizing all pending
-   * operations and is essential for proper resource management in embedded
-   * systems. Always unmount volumes before system shutdown, device removal, or
-   * when the filesystem is no longer needed.
+   * After the call the volume handle and the handles of the files that were
+   * open are freed and must not be used again. xFileClose() on such a file
+   * handle returns ReturnError. A second xFSUnmount() of the volume handle
+   * also returns ReturnError, but only as long as its memory has not been
+   * reused.
    *
-   * Unmount process:
-   * 1. Validates volume handle
-   * 2. Flushes any cached filesystem data to block device
-   * 3. Updates FAT tables if necessary
-   * 4. Frees volume structure from kernel memory
-   * 5. Invalidates volume handle
+   * Open Dir_t handles are not tracked and stay allocated. Close them with
+   * xDirClose() before unmounting; xDirClose() still frees one afterwards,
+   * but no other directory syscall may be given it.
    *
-   * Common scenarios:
-   * - **System shutdown**: Unmount all volumes before power-off
-   * - **Resource cleanup**: Free kernel memory when filesystem not needed
-   * - **Device removal**: Safely unmount before removing storage media
-   * - **Filesystem switching**: Unmount before reformatting or mounting
-   * different volume
+   * @param[in] volume_ A handle returned by xFSMount() and not yet unmounted.
    *
-   * Example 1: Basic mount/unmount lifecycle
-   * @code
-   * Volume_t *vol;
+   * @return ReturnOK if the volume was unmounted and every pending directory
+   *         entry written. ReturnError if volume_ is null or not a mounted
+   *         volume, in which case nothing is done; or if writing a directory
+   *         entry failed, in which case the volume is unmounted and the
+   *         handles freed all the same, but that file's size on the disk is
+   *         out of date.
    *
-   * // Mount volume
-   * if (OK(xFSMount(&vol))) {
-   *   // Perform file operations
-   *   File_t *file;
-   *   xFileOpen(&file, vol, (Byte_t*)"/data.txt", FS_MODE_WRITE | FS_MODE_CREATE);
-   *   xFileWrite(file, 5, (Byte_t*)"Hello");
-   *   xFileClose(file);
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   *   // Always unmount when done
-   *   xFSUnmount(vol);
-   *   // vol is now invalid - do not use
-   * }
-   * @endcode
-   *
-   * Example 2: System shutdown cleanup
-   * @code
-   * Volume_t *dataVolume;
-   * Volume_t *configVolume;
-   *
-   * void shutdownFilesystems(void) {
-   *   // Unmount all volumes before shutdown
-   *   xFSUnmount(dataVolume);
-   *   xFSUnmount(configVolume);
-   *
-   *   // Volumes now unmounted and resources freed
-   * }
-   * @endcode
-   *
-   * Example 3: Safe volume handle cleanup
-   * @code
-   * Volume_t *vol = null;
-   *
-   * void useVolume(void) {
-   *   if (OK(xFSMount(&vol))) {
-   *     performOperations(vol);
-   *
-   *     // Unmount and nullify handle
-   *     xFSUnmount(vol);
-   *     vol = null;  // Prevent use-after-unmount
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] volume_ Handle to the mounted volume to unmount. Must be a valid
-   *                    volume obtained from a previous successful xFSMount()
-   *                    call. After unmounting, this handle becomes invalid.
-   *
-   * @return            ReturnOK if unmount succeeded, ReturnError if unmount
-   *                    failed due to invalid volume handle or volume not found.
-   *
-   * @warning All files and directories must be closed before unmounting.
-   * Unmounting a volume with open file handles may cause resource leaks or
-   * undefined behavior.
-   *
-   * @warning After calling xFSUnmount(), the volume handle becomes invalid and
-   * must not be used in any filesystem operations. Attempting to use an
-   * unmounted volume will result in ReturnError.
-   *
-   * @warning Always unmount volumes before reformatting the block device or
-   * removing storage media to prevent filesystem corruption.
-   *
-   * @note It is good practice to set the volume handle to null after unmounting
-   * to prevent accidental use of an invalid handle.
-   *
-   * @note Unmounting frees kernel memory allocated during xFSMount(). In
-   * long-running systems, always unmount volumes when they are no longer
-   * needed.
-   *
-   * @sa xFSMount() - Mount a FAT32 filesystem volume
-   * @sa xFileClose() - Close files before unmounting
-   * @sa xDirClose() - Close directories before unmounting
-   * @sa xFileSync() - Explicitly flush file data before unmount
+   * @sa xFSMount()
+   * @sa xFileClose()
+   * @sa xDirClose()
    */
   Return_t xFSUnmount(Volume_t *volume_);
 
 
   /**
-   * @brief Query information about a mounted FAT32 volume
+   * @brief Get the geometry and free space of a mounted volume
    *
-   * Retrieves comprehensive information about a mounted volume including
-   * capacity, free space, and filesystem parameters. This information is useful
-   * for monitoring storage utilization, checking available space before write
-   * operations, and reporting filesystem status.
+   * Counts the free clusters in the FAT and returns the count, with the
+   * volume's geometry, in a VolumeInfo_t allocated from the heap. The caller
+   * frees it with xMemFree(). VolumeInfo_t describes the fields. The count
+   * reads one FAT sector for every 128 clusters (with 512-byte sectors) and
+   * covers at most the first CONFIG_FS_VOL_INFO_CLUSTER_LIMIT (default 4096)
+   * clusters, so on a larger volume the free space it reports is too low.
+   * Nothing is written to the device.
    *
-   * The volume information includes both logical (cluster-based) and physical
-   * (byte-based) size metrics, allowing applications to make informed decisions
-   * about storage management and space allocation.
-   *
-   * Information provided:
-   * - Total and free space in clusters and bytes
-   * - Bytes per sector (typically 512)
-   * - Sectors per cluster
-   * - Bytes per cluster (sector size × sectors per cluster)
-   *
-   * Common use cases:
-   * - **Space checking**: Verify sufficient space before write operations
-   * - **Usage monitoring**: Track filesystem utilization over time
-   * - **Status reporting**: Display storage capacity to user/diagnostic
-   * interface
-   * - **Quota management**: Implement storage quotas based on available space
-   *
-   * Example 1: Check space before writing file
    * @code
-   * Volume_t *vol;
-   * VolumeInfo_t *info;
+   * void printFreeSpace(const Volume_t *volume_) {
+   *   VolumeInfo_t *info = null;
    *
-   * Return_t writeDataFile(Volume_t *vol, Byte_t *data, Size_t dataSize) {
-   *   // Check available space
-   *   if (OK(xFSGetVolumeInfo(vol, &info))) {
-   *     if (info->freeBytes >= dataSize) {
-   *       // Sufficient space - proceed with write
-   *       File_t *file;
-   *       if (OK(xFileOpen(&file, vol, (Byte_t*)"/data.bin",
-   *                        FS_MODE_WRITE | FS_MODE_CREATE))) {
-   *         xFileWrite(file, dataSize, data);
-   *         xFileClose(file);
-   *         return ReturnOK;
-   *       }
-   *     } else {
-   *       // Insufficient space
-   *       return ReturnError;
-   *     }
-   *     xMemFree((Addr_t *)info);
-   *   }
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * Example 2: Storage utilization monitoring
-   * @code
-   * Volume_t *vol;
-   *
-   * void reportStorageStatus(void) {
-   *   VolumeInfo_t *info;
-   *
-   *   if (OK(xFSGetVolumeInfo(vol, &info))) {
-   *     Word_t usedBytes = info->totalBytes - info->freeBytes;
-   *     Byte_t percentUsed = (Byte_t)((usedBytes * 100) / info->totalBytes);
-   *
-   *     // Report to diagnostic interface
-   *     printf("Storage: %lu / %lu bytes (%u%% used)\n",
-   *            usedBytes, info->totalBytes, percentUsed);
-   *
-   *     // Warn if nearly full
-   *     if (percentUsed > 90) {
-   *       logWarning("Storage nearly full");
-   *     }
-   *     xMemFree((Addr_t *)info);
+   *   if (OK(xFSGetVolumeInfo(volume_, &info))) {
+   *     printf("%lu of %lu bytes free\n", (unsigned long) info->freeBytes,
+   *            (unsigned long) info->totalBytes);
+   *     xMemFree(info);
    *   }
    * }
    * @endcode
    *
-   * Example 3: Filesystem parameter reporting
-   * @code
-   * void displayVolumeDetails(Volume_t *vol) {
-   *   VolumeInfo_t *info;
+   * @param[in]  volume_ A mounted volume.
+   * @param[out] info_   Receives the address of the VolumeInfo_t. Not changed
+   *                     if the call fails.
    *
-   *   if (OK(xFSGetVolumeInfo(vol, &info))) {
-   *     printf("Volume Information:\n");
-   *     printf("  Total: %lu bytes (%lu clusters)\n",
-   *            info->totalBytes, info->totalClusters);
-   *     printf("  Free:  %lu bytes (%lu clusters)\n",
-   *            info->freeBytes, info->freeClusters);
-   *     printf("  Cluster size: %lu bytes\n", info->bytesPerCluster);
-   *     printf("  Sector size:  %u bytes\n", info->bytesPerSector);
-   *     printf("  Sectors/cluster: %u\n", info->sectorsPerCluster);
-   *     xMemFree((Addr_t *)info);
-   *   }
-   * }
-   * @endcode
+   * @return ReturnOK if *info_ was set. ReturnError if volume_ is null or not
+   *         a mounted volume, info_ is null, a FAT sector could not be read,
+   *         or the heap had no room for the VolumeInfo_t.
    *
-   * @param[in]  volume_ Handle to the mounted volume to query. Must be a valid
-   *                     volume obtained from xFSMount().
-   * @param[out] info_   Pointer to VolumeInfo_t *structure to receive volume
-   *                     information. On success, this structure is populated
-   *                     with current volume statistics and parameters.
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   * @return             ReturnOK if query succeeded, ReturnError if query
-   *                     failed due to invalid volume handle or volume not
-   *                     mounted.
-   *
-   * @note Free space calculation requires scanning the File Allocation Table
-   * (FAT), which may take time on large volumes. Cache the result if you need
-   * to check free space frequently.
-   *
-   * @note The free space reported is the total free space on the volume. Actual
-   * usable space may be less due to filesystem overhead and cluster alignment.
-   *
-   * @note All byte values are in units of bytes. Cluster values represent the
-   * number of allocation units (clusters) used by the filesystem.
-   *
-   * @sa xFSMount() - Mount volume before querying information
-   * @sa xFSFormat() - Format operation sets volume parameters
-   * @sa xFileGetSize() - Get size of individual files
+   * @sa VolumeInfo_t
+   * @sa CONFIG_FS_VOL_INFO_CLUSTER_LIMIT
    */
   Return_t xFSGetVolumeInfo(const Volume_t *volume_, VolumeInfo_t **info_);
 
 
   /**
-   * @brief Open a file on a mounted FAT32 volume
+   * @brief Open a file
    *
-   * Opens a file for reading, writing, or both, creating a file handle used for
-   * subsequent file operations. The file can be opened in various modes
-   * controlling read/write access, creation behavior, and positioning. File
-   * paths use forward slash notation (/path/to/file.txt) following standard
-   * POSIX conventions.
+   * Opens the file at path_ on a mounted volume and returns a File_t handle,
+   * which the other file syscalls take. The handle is allocated from kernel
+   * memory, so the number of open files is limited only by that memory.
+   * Close it with xFileClose(). The position starts at 0, or at the end of
+   * the file with FS_MODE_APPEND.
    *
-   * Opening a file allocates kernel resources and establishes the connection
-   * between the application and the filesystem. The returned file handle must
-   * be used in all subsequent operations on that file and must be closed with
-   * xFileClose() when finished to prevent resource leaks.
+   * @par Open modes
+   * mode_ is one or more of these flags, combined with |. Zero, or any other
+   * bit, is refused.
+   * - FS_MODE_READ (0x01): xFileRead() is allowed.
+   * - FS_MODE_WRITE (0x02): xFileWrite() and xFileTruncate() are allowed;
+   *   writes go to the position. Unless FS_MODE_READ or FS_MODE_APPEND is
+   *   also given, an existing file is truncated to zero bytes at once, when
+   *   it is opened.
+   * - FS_MODE_APPEND (0x04): xFileWrite() and xFileTruncate() are allowed;
+   *   every write goes to the end of the file, wherever the position is. The
+   *   file is not truncated.
+   * - FS_MODE_CREATE (0x08): a file that does not exist is created, empty,
+   *   and its directory entry is written at once (with the archive attribute
+   *   and no date or time; HeliOS has no clock). For a file that exists the
+   *   flag changes nothing. Without it, opening a missing file fails.
    *
-   * File open modes (can be combined with bitwise OR):
-   * - **FS_MODE_READ (0x01)**: Open for reading. File must exist.
-   * - **FS_MODE_WRITE (0x02)**: Open for writing. Truncates existing file to
-   * zero length.
-   * - **FS_MODE_APPEND (0x04)**: Open for appending. Positions at end of file.
-   * - **FS_MODE_CREATE (0x08)**: Create file if it doesn't exist. Combine with
-   * WRITE or APPEND.
+   * The usual combinations:
+   * - FS_MODE_READ: read an existing file.
+   * - FS_MODE_WRITE | FS_MODE_CREATE: replace the file's content, creating
+   *   the file if needed.
+   * - FS_MODE_READ | FS_MODE_WRITE: read and overwrite in place, without
+   *   truncating.
+   * - FS_MODE_APPEND | FS_MODE_CREATE: add to the end, for example of a log.
+   * - FS_MODE_READ | FS_MODE_APPEND: read anywhere and add to the end.
    *
-   * Common mode combinations:
-   * - Read-only: FS_MODE_READ
-   * - Write (truncate): FS_MODE_WRITE
-   * - Write (create if needed): FS_MODE_WRITE | FS_MODE_CREATE
-   * - Append: FS_MODE_APPEND | FS_MODE_CREATE
-   * - Read/Write: FS_MODE_READ | FS_MODE_WRITE
+   * FS_MODE_WRITE | FS_MODE_APPEND behaves as FS_MODE_APPEND. FS_MODE_CREATE
+   * alone creates the file, but the handle can neither read nor write.
    *
-   * Path format:
-   * - Use forward slashes: "/file.txt" or "/dir/subdir/file.dat"
-   * - Root directory files: "/filename.ext"
-   * - Subdirectory files: "/directory/filename.ext"
-   * - Maximum path length: CONFIG_FS_MAX_PATH_LENGTH (default 256 characters)
+   * @par Opening a file more than once
+   * A file can be open through many handles that only read, or through one
+   * handle that writes. A handle opened with FS_MODE_WRITE or FS_MODE_APPEND
+   * needs the file to itself: xFileOpen() refuses it while another handle has
+   * the file open, and refuses any other handle while it has the file open.
+   * Handles without those flags can share a file, each with its own
+   * position. The rule holds however the path is spelled. xFileUnlink() and
+   * xFileRename() refuse a file that has any handle open. A file with the
+   * read-only attribute (see DirEntry_t) cannot be opened with FS_MODE_WRITE
+   * or FS_MODE_APPEND.
    *
-   * Example 1: Read existing file
+   * @par Paths and names
+   * These rules hold for the path of every filesystem syscall.
+   * - A path is a NUL-terminated string of 1 to CONFIG_FS_MAX_PATH_LENGTH
+   *   (default 255) characters, not counting the NUL. A longer path is
+   *   refused; at most CONFIG_FS_MAX_PATH_LENGTH + 1 bytes of it are read.
+   * - Components are separated by '/'. A leading '/' is optional, because
+   *   every path starts at the root directory: "/LOGS/A.TXT" and "LOGS/A.TXT"
+   *   name the same file. There is no current directory. "/" alone is the
+   *   root directory.
+   * - An empty component, as in "LOGS//A.TXT", is refused, and so are the
+   *   components "." and "..".
+   * - Every component but the last must name an existing directory.
+   * - Each component is an 8.3 name: a base name of 1 to 8 characters,
+   *   optionally followed by '.' and an extension of 1 to 3 characters. A
+   *   name with more than one '.', or with a '.' at its start or end, is
+   *   refused. There are no long file names: a longer name is refused, not
+   *   shortened.
+   * - A name may contain any byte above 0x20 except 0x7F (DEL), the double
+   *   quote and the characters * + , / : ; < = > ? [ \ ] |. Spaces and
+   *   control characters are refused, and a name cannot start with the byte
+   *   0xE5.
+   * - Lowercase ASCII letters are stored as uppercase, so names are not case
+   *   sensitive: "log.txt" and "LOG.TXT" are the same file, and xDirRead()
+   *   returns its name as "LOG.TXT".
+   *
+   * xFileOpen() also refuses the root directory, any other directory, and a
+   * path that ends in '/'.
+   *
    * @code
-   * Volume_t *vol;
-   * File_t *file;
+   * Return_t appendLog(Volume_t *volume_, const Byte_t *line_, Size_t size_) {
+   *   File_t *file = null;
+   *   Return_t ret = ReturnError;
    *
-   * if (OK(xFSMount(&vol))) {
-   *   // Open file for reading
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/config.txt", FS_MODE_READ))) {
-   *     Byte_t *data;
-   *     Word_t fileSize;
-   *
-   *     // Get file size and read all data
-   *     if (OK(xFileGetSize(file, &fileSize))) {
-   *       if (OK(xFileRead(file, fileSize, &data))) {
-   *         processData(data, fileSize);
-   *         xMemFree((Addr_t *)data);
-   *       }
+   *   if (OK(xFileOpen(&file, volume_, (const Byte_t *) "/LOGS/EVENTS.TXT",
+   *                    FS_MODE_APPEND | FS_MODE_CREATE))) {
+   *     if (OK(xFileWrite(file, size_, line_))) {
+   *       ret = ReturnOK;
    *     }
    *
-   *     xFileClose(file);
-   *   }
-   *   xFSUnmount(vol);
-   * }
-   * @endcode
-   *
-   * Example 2: Create and write new file
-   * @code
-   * Volume_t *vol;
-   * File_t *file;
-   *
-   * if (OK(xFSMount(&vol))) {
-   *   // Open file for writing, create if doesn't exist
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/data.bin",
-   *                     FS_MODE_WRITE | FS_MODE_CREATE))) {
-   *     Byte_t buffer[128];
-   *     generateData(buffer, sizeof(buffer));
-   *
-   *     // Write data
-   *     if (OK(xFileWrite(file, sizeof(buffer), buffer))) {
-   *       // Data written successfully
+   *     if (ERROR(xFileClose(file))) {
+   *       ret = ReturnError;
    *     }
-   *
-   *     xFileClose(file);
    *   }
-   *   xFSUnmount(vol);
+   *
+   *   return ret;
    * }
    * @endcode
    *
-   * Example 3: Append to log file
-   * @code
-   * Volume_t *vol;
+   * @param[out] file_   Receives the file handle. Not changed if the call
+   *                     fails.
+   * @param[in]  volume_ A mounted volume.
+   * @param[in]  path_   The path of the file, following the rules above.
+   * @param[in]  mode_   The open mode: FS_MODE_* flags combined with |.
    *
-   * void logMessage(const char *message) {
-   *   File_t *logFile;
+   * @return ReturnOK if the file was opened. ReturnError if file_ is null;
+   *         volume_ is null or not a mounted volume; mode_ is zero or has a
+   *         bit other than the four flags; path_ is null, breaks the rules
+   *         above, ends in '/', or names the root or another directory; the
+   *         file does not exist and FS_MODE_CREATE is not given, or its
+   *         parent directory does not exist; the file has the read-only
+   *         attribute and mode_ has FS_MODE_WRITE or FS_MODE_APPEND; the file
+   *         is open and the rule above forbids another handle; kernel memory
+   *         for the handle could not be allocated; or creating or truncating
+   *         the file failed (the directory needed a new cluster and the
+   *         volume is full, or a device read or write failed).
    *
-   *   // Open log file in append mode, create if doesn't exist
-   *   if (OK(xFileOpen(&logFile, vol, (Byte_t*)"/system.log",
-   *                     FS_MODE_APPEND | FS_MODE_CREATE))) {
-   *     Size_t msgLen = strlen(message);
-   *     xFileWrite(logFile, msgLen, (Byte_t*)message);
-   *     xFileWrite(logFile, 1, (Byte_t*)"\n");  // Add newline
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   *     xFileClose(logFile);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Update existing file (read/write)
-   * @code
-   * File_t *file;
-   *
-   * // Open for both reading and writing
-   * if (OK(xFileOpen(&file, vol, (Byte_t*)"/counter.dat",
-   *                   FS_MODE_READ | FS_MODE_WRITE))) {
-   *   Byte_t *data;
-   *   Word_t counter;
-   *
-   *   // Read current value
-   *   if (OK(xFileRead(file, sizeof(Word_t), &data))) {
-   *     counter = *(Word_t*)data;
-   *     xMemFree((Addr_t *)data);
-   *
-   *     // Increment counter
-   *     counter++;
-   *
-   *     // Seek back to start and write new value
-   *     xFileSeek(file, 0, FS_SEEK_SET);
-   *     xFileWrite(file, sizeof(Word_t), (Byte_t*)&counter);
-   *   }
-   *
-   *   xFileClose(file);
-   * }
-   * @endcode
-   *
-   * @param[out] file_   Pointer to File_t *handle to be initialized. On
-   *                     success, this handle is used for all subsequent
-   *                     operations on the opened file. The handle remains valid
-   *                     until xFileClose() is called.
-   * @param[in]  volume_ Handle to mounted volume containing the file. Must be a
-   *                     valid volume from xFSMount().
-   * @param[in]  path_   Pointer to null-terminated string containing file path.
-   *                     Use forward slashes (/) for directory separators. Path
-   *                     is relative to volume root.
-   * @param[in]  mode_   File open mode flags. Combine flags with bitwise OR
-   *                     (|). See FS_MODE_* constants for available modes.
-   *
-   * @return             ReturnOK if file opened successfully, ReturnError if
-   *                     open failed due to invalid volume, file not found (read
-   *                     mode without CREATE), insufficient space (create mode),
-   *                     invalid path, or too many open files.
-   *
-   * @warning The file handle must be closed with xFileClose() when finished.
-   * Failure to close files causes resource leaks and may prevent other files
-   * from being opened.
-   *
-   * @warning Opening a file with FS_MODE_WRITE (without APPEND) truncates the
-   * file to zero length immediately, destroying existing content. Use
-   * FS_MODE_READ |
-   *          FS_MODE_WRITE if you need to modify existing content without
-   * truncation.
-   *
-   * @warning File paths are case-sensitive. "/File.txt" and "/file.txt" are
-   * different files.
-   *
-   * @warning Do not attempt to open the same file multiple times
-   * simultaneously. This may cause data corruption or filesystem
-   * inconsistencies.
-   *
-   * @note File handles are allocated from kernel memory and limited by system
-   * resources. Always close files promptly after use.
-   *
-   * @note When creating files with FS_MODE_CREATE, parent directories must
-   * already exist. Use xDirMake() to create directories before creating files
-   * within them.
-   *
-   * @note File position starts at 0 for READ and WRITE modes, and at
-   * end-of-file for APPEND mode. Use xFileSeek() to change position after
-   * opening.
-   *
-   * @sa xFileClose() - Close file and free resources
-   * @sa xFileRead() - Read data from file
-   * @sa xFileWrite() - Write data to file
-   * @sa xFileSeek() - Change file position
-   * @sa xFSMount() - Mount volume before opening files
+   * @sa xFileClose()
+   * @sa xFileRead()
+   * @sa xFileWrite()
+   * @sa xFSMount()
+   * @sa CONFIG_FS_MAX_PATH_LENGTH
    */
   Return_t xFileOpen(File_t **file_, Volume_t *volume_, const Byte_t *path_, const Byte_t mode_);
 
 
   /**
-   * @brief Close an open file
+   * @brief Close a file
    *
-   * Closes a previously opened file, flushing any pending writes to storage and
-   * freeing the file handle and associated kernel resources. After closing, the
-   * file handle becomes invalid and must not be used in any subsequent file
-   * operations.
+   * Writes the file's directory entry if the handle has changes it has not
+   * yet committed (the new size and first cluster after xFileWrite(), for
+   * example), then frees the handle. The file's data is already on the
+   * device. A handle that changed nothing writes nothing. The handle is freed
+   * even if writing the entry fails, so do not use it again after the call
+   * either way. xFileOpen() shows an example.
    *
-   * Closing a file ensures data integrity by committing all buffered writes to
-   * the filesystem and updating file metadata (size, modification time, etc.).
-   * Always close files when finished to prevent data loss and resource leaks.
+   * @param[in] file_ A handle returned by xFileOpen() and not yet closed.
    *
-   * Close process:
-   * 1. Flushes any buffered write data to block device
-   * 2. Updates file directory entry (size, attributes)
-   * 3. Updates File Allocation Table if file size changed
-   * 4. Frees file handle from kernel memory
-   * 5. Invalidates file handle
+   * @return ReturnOK if the handle was closed and its directory entry, if
+   *         needed, written. ReturnError if file_ is not an open handle (for
+   *         example null, already closed, or ended by xFSUnmount()), in which
+   *         case nothing is done; or if writing the directory entry failed,
+   *         in which case the handle is freed all the same but the file's
+   *         size on the disk is out of date.
    *
-   * Common scenarios:
-   * - **Normal completion**: Close file after successful read/write operations
-   * - **Error handling**: Close file even if operations failed
-   * - **Resource management**: Close files promptly to free kernel resources
-   * - **Shutdown**: Close all open files before unmounting volume
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   * Example 1: Basic open/close pattern
-   * @code
-   * File_t *file;
-   *
-   * if (OK(xFileOpen(&file, vol, (Byte_t*)"/data.txt", FS_MODE_READ))) {
-   *   // Perform file operations
-   *   Byte_t *data;
-   *   if (OK(xFileRead(file, 100, &data))) {
-   *     processData(data, 100);
-   *     xMemFree((Addr_t *)data);
-   *   }
-   *
-   *   // Always close when done
-   *   xFileClose(file);
-   *   // file is now invalid - do not use
-   * }
-   * @endcode
-   *
-   * Example 2: Error handling with guaranteed close
-   * @code
-   * Return_t writeData(Volume_t *vol, const char *path, Byte_t *data, Size_t size) {
-   *   File_t *file;
-   *   Return_t result = ReturnError;
-   *
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)path, FS_MODE_WRITE | FS_MODE_CREATE))) {
-   *     if (OK(xFileWrite(file, size, data))) {
-   *       result = ReturnOK;
-   *     }
-   *
-   *     // Close file regardless of write success/failure
-   *     xFileClose(file);
-   *   }
-   *
-   *   return result;
-   * }
-   * @endcode
-   *
-   * Example 3: Multiple file handling
-   * @code
-   * void processFiles(Volume_t *vol) {
-   *   File_t *input, *output;
-   *
-   *   // Open input file
-   *   if (OK(xFileOpen(&input, vol, (Byte_t*)"/input.dat", FS_MODE_READ))) {
-   *     // Open output file
-   *     if (OK(xFileOpen(&output, vol, (Byte_t*)"/output.dat",
-   *                       FS_MODE_WRITE | FS_MODE_CREATE))) {
-   *       // Process data from input to output
-   *       Byte_t *data;
-   *       Word_t size;
-   *       if (OK(xFileGetSize(input, &size)) && OK(xFileRead(input, size, &data))) {
-   *         xFileWrite(output, size, data);
-   *         xMemFree((Addr_t *)data);
-   *       }
-   *
-   *       xFileClose(output);  // Close output first
-   *     }
-   *
-   *     xFileClose(input);  // Close input
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Safe file handle cleanup
-   * @code
-   * File_t *file = null;
-   *
-   * void useFile(Volume_t *vol) {
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/temp.dat", FS_MODE_WRITE))) {
-   *     performOperations(file);
-   *
-   *     // Close and nullify handle
-   *     xFileClose(file);
-   *     file = null;  // Prevent use-after-close
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] file_ Handle to the open file to close. Must be a valid file
-   *                  handle obtained from a previous successful xFileOpen()
-   *                  call. After closing, this handle becomes invalid.
-   *
-   * @return          ReturnOK if close succeeded, ReturnError if close failed
-   *                  due to invalid file handle, file not open, or flush/write
-   *                  errors during close.
-   *
-   * @warning After calling xFileClose(), the file handle becomes invalid and
-   * must not be used in any file operations. Attempting to use a closed file
-   * will result in ReturnError.
-   *
-   * @warning If xFileClose() fails (returns ReturnError), data may not have
-   * been fully written to storage. Consider using xFileSync() before close for
-   * critical data to detect write failures earlier.
-   *
-   * @warning All files must be closed before unmounting the volume. Unmounting
-   * with open files may cause data loss or filesystem corruption.
-   *
-   * @note It is good practice to set the file handle to null after closing to
-   * prevent accidental use of an invalid handle (use-after-close bugs).
-   *
-   * @note Closing a file that was opened for writing commits the final file
-   * size to the directory entry. File size is updated only on close, not during
-   * write.
-   *
-   * @note File handles are a limited resource. Always close files promptly
-   * after use to make handles available for other operations.
-   *
-   * @sa xFileOpen() - Open a file
-   * @sa xFileSync() - Flush writes before close
-   * @sa xFSUnmount() - Unmount volume (close all files first)
+   * @sa xFileOpen()
+   * @sa xFileSync()
+   * @sa xFSUnmount()
    */
   Return_t xFileClose(File_t *file_);
 
 
   /**
-   * @brief Read data from a file
+   * @brief Read bytes from a file
    *
-   * Reads a specified number of bytes from the current file position,
-   * allocating memory to hold the retrieved data and advancing the file
-   * position. The caller is responsible for freeing the allocated memory with
-   * xMemFree() after processing the data.
+   * Reads up to size_ bytes from the file, starting at the position, into a
+   * new buffer allocated from the heap, and moves the position past them.
+   * The caller frees the buffer with xMemFree(). The handle must have been
+   * opened with FS_MODE_READ.
    *
-   * Reading retrieves data from the file starting at the current file position
-   * (initially 0, or set by xFileSeek()). After a successful read, the file
-   * position advances by the number of bytes read, positioning for the next
-   * sequential read.
+   * The buffer holds exactly the smaller of size_ and the number of bytes
+   * from the position to the end of the file, so near the end it is shorter
+   * than size_. xFileRead() does not return that count: get it with
+   * xMemGetSize() on the buffer, or from xFileTell() before and after the
+   * call. At or past the end of the file, and when size_ is zero, the call
+   * returns ReturnOK, sets *data_ to null, allocates nothing and leaves the
+   * position as it is.
    *
-   * Memory allocation pattern:
-   * - xFileRead() allocates memory from user heap for the read data
-   * - Caller receives pointer to allocated buffer via data_ parameter
-   * - Caller must call xMemFree() after processing to prevent memory leaks
-   * - Memory size equals the number of bytes successfully read
-   *
-   * Read behavior:
-   * - Reads up to size_ bytes, may read fewer if EOF reached
-   * - Returns actual bytes read (could be less than requested)
-   * - File position advances by number of bytes read
-   * - Reading past EOF returns 0 bytes
-   * - Sequential reads retrieve consecutive file data
-   *
-   * Common scenarios:
-   * - **Full file read**: Get file size, read entire file in one call
-   * - **Chunked reading**: Read file in smaller blocks to conserve memory
-   * - **Partial reads**: Read specific portions using xFileSeek()
-   * - **Sequential processing**: Read file sequentially in fixed-size chunks
-   *
-   * Example 1: Read entire file
    * @code
-   * File_t *file;
+   * Return_t printFile(Volume_t *volume_, const Byte_t *path_) {
+   *   File_t *file = null;
+   *   Byte_t *data = null;
+   *   Size_t count = 0x0u;
+   *   Base_t done = 0x0u;
+   *   Return_t ret = ReturnOK;
    *
-   * if (OK(xFileOpen(&file, vol, (Byte_t*)"/config.txt", FS_MODE_READ))) {
-   *   Word_t fileSize;
-   *   Byte_t *data;
+   *   if (ERROR(xFileOpen(&file, volume_, path_, FS_MODE_READ))) {
+   *     return ReturnError;
+   *   }
    *
-   *   // Get file size
-   *   if (OK(xFileGetSize(file, &fileSize))) {
-   *     // Read all data
-   *     if (OK(xFileRead(file, fileSize, &data))) {
-   *       // Process data
-   *       parseConfig(data, fileSize);
+   *   while (!done) {
+   *     if (ERROR(xFileRead(file, 0x40u, &data))) {
+   *       ret = ReturnError;
+   *       done = 0x1u;
+   *     } else if (null == data) {
+   *       done = 0x1u;
+   *     } else {
+   *       if (OK(xMemGetSize(data, &count))) {
+   *         printf("%.*s", (int) count, (const char *) data);
+   *       }
    *
-   *       // Always free allocated memory
-   *       xMemFree((Addr_t *)data);
+   *       xMemFree(data);
    *     }
    *   }
    *
    *   xFileClose(file);
+   *
+   *   return ret;
    * }
    * @endcode
    *
-   * Example 2: Read file in chunks
-   * @code
-   * File_t *file;
+   * @param[in]  file_ An open handle with FS_MODE_READ.
+   * @param[in]  size_ The largest number of bytes to read.
+   * @param[out] data_ Receives the address of the heap buffer, or null if no
+   *                   bytes were read. Not changed if the call fails.
    *
-   * #define CHUNK_SIZE 512
+   * @return ReturnOK if *data_ was set. ReturnError if file_ is not an open
+   *         handle or was opened without FS_MODE_READ, data_ is null, the
+   *         heap had no room for the buffer, or a device read failed. The
+   *         position is unchanged then, and no buffer is left allocated.
    *
-   * void processLargeFile(File_t *file) {
-   *   Base_t eof = 0;
-   *   Byte_t *chunk;
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   *   // Read until end of file
-   *   while (!eof) {
-   *     if (OK(xFileRead(file, CHUNK_SIZE, &chunk))) {
-   *       // Process this chunk
-   *       processChunk(chunk, CHUNK_SIZE);
-   *       xMemFree((Addr_t *)chunk);
-   *
-   *       // Check if reached EOF
-   *       xFileEOF(file, &eof);
-   *     } else {
-   *       break;
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Read specific portion of file
-   * @code
-   * File_t *file;
-   *
-   * // Read 100 bytes starting at offset 500
-   * Return_t readFileSection(File_t *file, Word_t offset, Size_t count, Byte_t **data) {
-   *   // Seek to desired position
-   *   if (ERROR(xFileSeek(file, offset, FS_SEEK_SET))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Read data from that position
-   *   if (ERROR(xFileRead(file, count, data))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   return ReturnOK;
-   * }
-   *
-   * // Usage
-   * Byte_t *sectionData;
-   * if (OK(readFileSection(file, 500, 100, &sectionData))) {
-   *   processData(sectionData, 100);
-   *   xMemFree((Addr_t *)sectionData);
-   * }
-   * @endcode
-   *
-   * Example 4: Read with EOF detection
-   * @code
-   * File_t *file;
-   *
-   * void copyFileData(File_t *srcFile, File_t *dstFile) {
-   *   Byte_t *buffer;
-   *   Base_t eof;
-   *
-   *   do {
-   *     // Read chunk from source
-   *     if (OK(xFileRead(srcFile, 1024, &buffer))) {
-   *       // Write to destination
-   *       xFileWrite(dstFile, 1024, buffer);
-   *       xMemFree((Addr_t *)buffer);
-   *     }
-   *
-   *     // Check if source EOF reached
-   *     xFileEOF(srcFile, &eof);
-   *   } while (!eof);
-   * }
-   * @endcode
-   *
-   * @param[in]  file_ Handle to the open file to read from. Must be a valid
-   *                   file opened with FS_MODE_READ permission.
-   * @param[in]  size_ Number of bytes to read from file. Actual bytes read may
-   *                   be less if end-of-file is reached before size_ bytes are
-   *                   available.
-   * @param[out] data_ Pointer to variable receiving address of newly allocated
-   *                   buffer containing the read data. Memory is allocated from
-   *                   user heap and must be freed with xMemFree() after use.
-   *
-   * @return           ReturnOK if read succeeded (even if fewer than size_
-   *                   bytes read), ReturnError if read failed due to invalid
-   *                   file handle, file not open for reading, memory allocation
-   *                   failure, or device read error.
-   *
-   * @warning The memory allocated for data_ MUST be freed by the caller using
-   * xMemFree() after processing. Failure to free this memory will cause a
-   * memory leak. Always pair xFileRead() with xMemFree() in your code.
-   *
-   * @warning The file must have been opened with FS_MODE_READ permission.
-   * Attempting to read from a write-only file will fail.
-   *
-   * @warning xFileRead() may return fewer bytes than requested if EOF is
-   * reached. Check actual data size or use xFileEOF() to detect end-of-file
-   * condition.
-   *
-   * @note After a successful read, the file position advances by the number of
-   * bytes read. Subsequent reads continue from the new position.
-   *
-   * @note Reading 0 bytes or reading past EOF is not an error—it returns
-   * ReturnOK with zero bytes allocated. Always check the actual bytes read.
-   *
-   * @note For large files, consider reading in chunks rather than loading the
-   * entire file into memory to conserve heap space.
-   *
-   * @sa xFileWrite() - Write data to file
-   * @sa xFileSeek() - Change file position before reading
-   * @sa xFileGetSize() - Get total file size
-   * @sa xFileEOF() - Check if end-of-file reached
-   * @sa xMemFree() - Free memory allocated by xFileRead()
-   * @sa xFileOpen() - Open file with read permission
+   * @sa xFileWrite()
+   * @sa xFileSeek()
+   * @sa xFileEOF()
+   * @sa xMemGetSize()
+   * @sa xMemFree()
    */
   Return_t xFileRead(File_t *file_, const Size_t size_, Byte_t **data_);
 
 
   /**
-   * @brief Write data to a file
+   * @brief Write bytes to a file
    *
-   * Writes a specified number of bytes to the file at the current file
-   * position, advancing the file position and potentially extending the file
-   * size. Data is written from the provided buffer to the filesystem, and
-   * changes are committed to storage when the file is closed or explicitly
-   * synced.
+   * Writes size_ bytes from data_ to the file at the position, or at the end
+   * of the file if the handle was opened with FS_MODE_APPEND, and moves the
+   * position past them. The handle must have been opened with FS_MODE_WRITE
+   * or FS_MODE_APPEND. The file grows if the write goes past its end. If the
+   * position is past the end (see xFileSeek()), the gap is filled with zeros.
+   * data_ is only read, and the caller keeps it.
    *
-   * Writing appends or overwrites data at the current file position, which
-   * depends on the mode the file was opened with (WRITE starts at 0, APPEND
-   * starts at EOF). After a successful write, the file position advances by the
-   * number of bytes written, and the file size is updated if the write extended
-   * beyond the previous end-of-file.
+   * The data is on the device when the call returns; HeliOS keeps no cache.
+   * Clusters are allocated as they are needed, from the first
+   * CONFIG_FAT_MAX_SEARCHABLE_CLUSTERS (default 65536) clusters of the
+   * volume. The file's new size, and the first cluster of a file that was
+   * empty, reach its directory entry only when xFileSync(), xFileClose(),
+   * xFileTruncate() or xFSUnmount() writes the entry; xFileGetSize() reports
+   * the new size at once. Until then the disk holds the old size: after a
+   * reset the new bytes past it are lost and their clusters stay allocated.
    *
-   * Write behavior:
-   * - Writes size_ bytes from data_ buffer to file
-   * - File position advances by number of bytes written
-   * - File size updated if write extends file
-   * - Data buffered until xFileClose() or xFileSync()
-   * - Allocates clusters from filesystem as needed
+   * Every cluster the write needs is allocated before any data is written,
+   * so on a volume with too few free clusters the call fails and changes
+   * nothing. If a device write fails part-way, the file's size and the
+   * position stay as they were, but bytes within the old size may already
+   * have been overwritten.
    *
-   * File modes and write behavior:
-   * - **FS_MODE_WRITE**: Position starts at 0, overwrites from beginning
-   * - **FS_MODE_APPEND**: Position starts at EOF, extends file
-   * - **FS_MODE_READ | FS_MODE_WRITE**: Can write at any position via
-   * xFileSeek()
-   *
-   * Common scenarios:
-   * - **Create new file**: Open with WRITE | CREATE, write data
-   * - **Append to log**: Open with APPEND | CREATE, write entries
-   * - **Update existing**: Open with READ | WRITE, seek and write
-   * - **Replace content**: Open with WRITE (truncates), write new data
-   *
-   * Example 1: Write new file
    * @code
-   * File_t *file;
+   * Return_t saveSettings(Volume_t *volume_, const Settings_t *settings_) {
+   *   File_t *file = null;
+   *   Return_t ret = ReturnError;
    *
-   * if (OK(xFileOpen(&file, vol, (Byte_t*)"/data.bin",
-   *                   FS_MODE_WRITE | FS_MODE_CREATE))) {
-   *   Byte_t buffer[256];
-   *   generateData(buffer, sizeof(buffer));
+   *   if (OK(xFileOpen(&file, volume_, (const Byte_t *) "/SETTINGS.BIN",
+   *                    FS_MODE_WRITE | FS_MODE_CREATE))) {
+   *     if (OK(xFileWrite(file, sizeof(*settings_),
+   *                       (const Byte_t *) settings_))) {
+   *       ret = ReturnOK;
+   *     }
    *
-   *   // Write data
-   *   if (OK(xFileWrite(file, sizeof(buffer), buffer))) {
-   *     // Data written successfully
-   *   }
-   *
-   *   xFileClose(file);  // Commits write to storage
-   * }
-   * @endcode
-   *
-   * Example 2: Append to log file
-   * @code
-   * void logEvent(Volume_t *vol, const char *event) {
-   *   File_t *logFile;
-   *
-   *   // Open in append mode
-   *   if (OK(xFileOpen(&logFile, vol, (Byte_t*)"/events.log",
-   *                     FS_MODE_APPEND | FS_MODE_CREATE))) {
-   *     Size_t eventLen = strlen(event);
-   *
-   *     // Write event message
-   *     xFileWrite(logFile, eventLen, (Byte_t*)event);
-   *     xFileWrite(logFile, 1, (Byte_t*)"\n");
-   *
-   *     xFileClose(logFile);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Update specific file location
-   * @code
-   * File_t *file;
-   *
-   * // Update bytes at specific offset
-   * Return_t updateFileBytes(File_t *file, Word_t offset, Byte_t *newData, Size_t size) {
-   *   // Seek to update position
-   *   if (ERROR(xFileSeek(file, offset, FS_SEEK_SET))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Write new data at that position
-   *   return xFileWrite(file, size, newData);
-   * }
-   *
-   * // Usage
-   * if (OK(xFileOpen(&file, vol, (Byte_t*)"/config.dat", FS_MODE_READ | FS_MODE_WRITE))) {
-   *   Byte_t newValue = 0x42;
-   *   updateFileBytes(file, 100, &newValue, 1);  // Update byte at offset 100
-   *   xFileClose(file);
-   * }
-   * @endcode
-   *
-   * Example 4: Write with explicit sync
-   * @code
-   * File_t *file;
-   *
-   * if (OK(xFileOpen(&file, vol, (Byte_t*)"/critical.dat",
-   *                   FS_MODE_WRITE | FS_MODE_CREATE))) {
-   *   Byte_t importantData[512];
-   *   prepareData(importantData, sizeof(importantData));
-   *
-   *   // Write data
-   *   if (OK(xFileWrite(file, sizeof(importantData), importantData))) {
-   *     // Force write to storage immediately
-   *     if (OK(xFileSync(file))) {
-   *       // Data guaranteed on disk
-   *     } else {
-   *       // Sync failed - write may not be persistent
-   *       handleSyncError();
+   *     if (ERROR(xFileClose(file))) {
+   *       ret = ReturnError;
    *     }
    *   }
    *
-   *   xFileClose(file);
+   *   return ret;
    * }
    * @endcode
    *
-   * @param[in] file_ Handle to the open file to write to. Must be a valid file
-   *                  opened with FS_MODE_WRITE or FS_MODE_APPEND permission.
-   * @param[in] size_ Number of bytes to write to file. Data buffer must contain
-   *                  at least this many bytes.
-   * @param[in] data_ Pointer to buffer containing data to write. Buffer must be
-   *                  at least size_ bytes in length.
+   * @param[in] file_ An open handle with FS_MODE_WRITE or FS_MODE_APPEND.
+   * @param[in] size_ The number of bytes to write. Zero writes nothing and
+   *                  returns ReturnOK.
+   * @param[in] data_ The bytes to write. Must not be null, even when size_ is
+   *                  zero.
    *
-   * @return          ReturnOK if write succeeded, ReturnError if write failed
-   *                  due to invalid file handle, file not open for writing,
-   *                  insufficient disk space, device write error, or FAT
-   *                  allocation failure.
+   * @return ReturnOK if all size_ bytes were written. ReturnError if file_ is
+   *         not an open handle or was opened without FS_MODE_WRITE and
+   *         FS_MODE_APPEND, data_ is null, the file would become larger than
+   *         0xFFFFFFFF bytes, the volume has too few free clusters, or a
+   *         device read or write failed.
    *
-   * @warning The file must have been opened with FS_MODE_WRITE or
-   * FS_MODE_APPEND permission. Attempting to write to a read-only file will
-   * fail.
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   * @warning Writes are buffered and not guaranteed to be on storage until
-   * xFileClose() or xFileSync() is called. For critical data, call xFileSync()
-   * explicitly to ensure persistence before continuing.
-   *
-   * @warning If insufficient disk space is available, write will fail with
-   * ReturnError. Use xFSGetVolumeInfo() to check free space before writing
-   * large amounts of data.
-   *
-   * @warning Opening a file with FS_MODE_WRITE (without APPEND) truncates the
-   * file immediately. The first write starts at position 0, replacing all
-   * previous content.
-   *
-   * @note After a successful write, the file position advances by size_ bytes.
-   * Use xFileTell() to query current position or xFileSeek() to change it.
-   *
-   * @note The data_ buffer is not modified by xFileWrite(). It can be a const
-   * buffer or reused after the call returns.
-   *
-   * @note File size is updated as writes extend the file, but the final size is
-   * only committed to the directory entry when xFileClose() is called.
-   *
-   * @sa xFileRead() - Read data from file
-   * @sa xFileOpen() - Open file with write permission
-   * @sa xFileClose() - Close file and commit writes
-   * @sa xFileSync() - Flush writes to storage
-   * @sa xFileSeek() - Change write position
-   * @sa xFSGetVolumeInfo() - Check available disk space
+   * @sa xFileRead()
+   * @sa xFileSync()
+   * @sa xFileSeek()
+   * @sa xFileTruncate()
+   * @sa xFSGetVolumeInfo()
    */
   Return_t xFileWrite(File_t *file_, const Size_t size_, const Byte_t *data_);
 
 
   /**
-   * @brief Change the file position for reading or writing
+   * @brief Set the position of a file
    *
-   * Moves the file position indicator to a new location within the file,
-   * controlling where subsequent read or write operations will occur. The file
-   * position can be set relative to the beginning of the file, the current
-   * position, or the end of the file using the origin parameter.
+   * Sets the position at which the next xFileRead() or xFileWrite() starts.
+   * origin_ says what offset_ counts from:
+   * - FS_SEEK_SET (0x00): the start of the file; offset_ is the new position.
+   * - FS_SEEK_CUR (0x01): the current position.
+   * - FS_SEEK_END (0x02): the end of the file, that is its size.
    *
-   * File positioning is essential for random access operations, allowing
-   * applications to read or write specific portions of a file without
-   * processing the entire file sequentially. The position is measured in bytes
-   * from the specified origin point.
+   * offset_ is a Word_t. With FS_SEEK_CUR and FS_SEEK_END it is read as a
+   * 32-bit two's complement number, so a value with the top bit set moves
+   * backwards: pass (Word_t) -10 to move back 10 bytes. A forward move from
+   * those origins is at most 0x7FFFFFFF bytes.
    *
-   * Seek origins (defined in fs.h):
-   * - **FS_SEEK_SET (0)**: Offset from beginning of file. offset_ is absolute
-   * position.
-   * - **FS_SEEK_CUR (1)**: Offset from current position. offset_ is relative
-   * (can be negative).
-   * - **FS_SEEK_END (2)**: Offset from end of file. offset_ is typically 0 or
-   * negative.
+   * The position may be set past the end of the file; that does not change
+   * the size. A read there returns no data, and a write there fills the gap
+   * with zeros (see xFileWrite()). A position before the start of the file,
+   * or past 0xFFFFFFFF, is refused. With FS_MODE_APPEND the position affects
+   * only reads, because every write goes to the end. Seeking works whatever
+   * the open mode, and does not use the device.
    *
-   * Common positioning operations:
-   * - **Rewind to start**: xFileSeek(file, 0, FS_SEEK_SET)
-   * - **Jump to end**: xFileSeek(file, 0, FS_SEEK_END)
-   * - **Skip forward**: xFileSeek(file, 100, FS_SEEK_CUR)
-   * - **Skip backward**: xFileSeek(file, -50, FS_SEEK_CUR)
-   * - **Absolute position**: xFileSeek(file, 1000, FS_SEEK_SET)
-   *
-   * Common scenarios:
-   * - **Read file header then skip to data**: Seek past header to data section
-   * - **Update specific record**: Seek to record position, write new data
-   * - **Append detection**: Seek to end to get file size
-   * - **Reread data**: Seek back to previous position
-   *
-   * Example 1: Read file header and data separately
+   * Reading the last 8 bytes of a file; the seek fails if the file is
+   * shorter:
    * @code
-   * File_t *file;
-   *
-   * typedef struct {
-   *   Word_t magic;
-   *   Word_t version;
-   *   Word_t dataOffset;
-   * } FileHeader_t;
-   *
-   * if (OK(xFileOpen(&file, vol, (Byte_t*)"/data.bin", FS_MODE_READ))) {
-   *   Byte_t *headerData;
-   *   FileHeader_t *header;
-   *
-   *   // Read header at beginning
-   *   if (OK(xFileRead(file, sizeof(FileHeader_t), &headerData))) {
-   *     header = (FileHeader_t*)headerData;
-   *
-   *     // Validate and seek to data section
-   *     if (header->magic == 0xDEADBEEF) {
-   *       xFileSeek(file, header->dataOffset, FS_SEEK_SET);
-   *
-   *       // Read data from new position
-   *       Byte_t *data;
-   *       xFileRead(file, 1024, &data);
-   *       xMemFree((Addr_t *)data);
-   *     }
-   *     xMemFree((Addr_t *)headerData);
-   *   }
-   *   xFileClose(file);
-   * }
-   * @endcode
-   *
-   * Example 2: Update specific record in file
-   * @code
-   * typedef struct {
-   *   Word_t id;
-   *   Byte_t status;
-   *   Byte_t data[64];
-   * } Record_t;
-   *
-   * Return_t updateRecord(File_t *file, Word_t recordIndex, Record_t *newRecord) {
-   *   Word_t recordOffset = recordIndex * sizeof(Record_t);
-   *
-   *   // Seek to record position
-   *   if (ERROR(xFileSeek(file, recordOffset, FS_SEEK_SET))) {
-   *     return ReturnError;
+   * Return_t readTrailer(File_t *file_, Byte_t **trailer_) {
+   *   if (OK(xFileSeek(file_, (Word_t) -8, FS_SEEK_END))) {
+   *     return xFileRead(file_, 0x8u, trailer_);
    *   }
    *
-   *   // Write updated record
-   *   return xFileWrite(file, sizeof(Record_t), (Byte_t*)newRecord);
+   *   return ReturnError;
    * }
    * @endcode
    *
-   * Example 3: Get file size using seek to end
-   * @code
-   * Word_t getFileSize(File_t *file) {
-   *   Word_t size;
-   *   Word_t currentPos;
+   * @param[in] file_   An open handle.
+   * @param[in] offset_ The offset in bytes, as described above.
+   * @param[in] origin_ FS_SEEK_SET, FS_SEEK_CUR or FS_SEEK_END.
    *
-   *   // Save current position
-   *   xFileTell(file, &currentPos);
+   * @return ReturnOK if the position was set. ReturnError if file_ is not an
+   *         open handle, origin_ is not one of the three origins, or the new
+   *         position would be before the start of the file or past
+   *         0xFFFFFFFF; the position is unchanged then.
    *
-   *   // Seek to end and get position (which equals file size)
-   *   xFileSeek(file, 0, FS_SEEK_END);
-   *   xFileTell(file, &size);
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   *   // Restore original position
-   *   xFileSeek(file, currentPos, FS_SEEK_SET);
-   *
-   *   return size;
-   * }
-   * @endcode
-   *
-   * Example 4: Skip chunks when processing
-   * @code
-   * File_t *file;
-   *
-   * #define CHUNK_SIZE 512
-   * #define CHUNK_GAP 128
-   *
-   * void processAlternateChunks(File_t *file) {
-   *   Byte_t *chunk;
-   *   Base_t eof = 0;
-   *
-   *   while (!eof) {
-   *     // Read chunk
-   *     if (OK(xFileRead(file, CHUNK_SIZE, &chunk))) {
-   *       processChunk(chunk, CHUNK_SIZE);
-   *       xMemFree((Addr_t *)chunk);
-   *
-   *       // Skip gap to next chunk
-   *       xFileSeek(file, CHUNK_GAP, FS_SEEK_CUR);
-   *
-   *       xFileEOF(file, &eof);
-   *     } else {
-   *       break;
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] file_   Handle to the open file. Must be a valid file from
-   *                    xFileOpen().
-   * @param[in] offset_ Number of bytes to offset from origin. Can be positive
-   *                    or negative depending on origin. For FS_SEEK_SET, must
-   *                    be >= 0.
-   * @param[in] origin_ Reference point for offset. Use FS_SEEK_SET for absolute
-   *                    position, FS_SEEK_CUR for relative to current,
-   *                    FS_SEEK_END for relative to end of file.
-   *
-   * @return            ReturnOK if seek succeeded, ReturnError if seek failed
-   *                    due to invalid file handle, invalid origin value, or
-   *                    resulting position would be before start of file or
-   *                    beyond reasonable file bounds.
-   *
-   * @warning Seeking beyond the end of the file and then writing creates a
-   * sparse file with undefined data in the gap. The gap will contain whatever
-   * data was previously in those disk sectors.
-   *
-   * @warning Some seek operations may fail if they would position before the
-   * start of the file (negative absolute position).
-   *
-   * @note After a seek operation, the next read or write occurs at the new
-   * position. The position indicator is updated immediately.
-   *
-   * @note Seeking does not change the file size. Only writing beyond the
-   * current end-of-file extends the file.
-   *
-   * @note For FS_SEEK_CUR, offset_ can be negative to move backwards, or
-   * positive to move forwards from the current position.
-   *
-   * @sa xFileTell() - Get current file position
-   * @sa xFileGetSize() - Get file size without seeking
-   * @sa xFileRead() - Read from current position
-   * @sa xFileWrite() - Write at current position
-   * @sa xFileEOF() - Check if at end of file
+   * @sa xFileTell()
+   * @sa xFileRead()
+   * @sa xFileWrite()
+   * @sa xFileEOF()
    */
   Return_t xFileSeek(File_t *file_, const Word_t offset_, const Byte_t origin_);
 
 
   /**
-   * @brief Get the current file position
+   * @brief Get the position of a file
    *
-   * Retrieves the current byte offset of the file position indicator, which
-   * indicates where the next read or write operation will occur. The position
-   * is measured in bytes from the beginning of the file, with 0 representing
-   * the first byte.
+   * Stores the handle's position, the number of bytes from the start of the
+   * file at which the next read or write starts, in *position_. xFileRead(),
+   * xFileWrite(), xFileSeek() and xFileTruncate() move it. After xFileSeek()
+   * it may be past the end of the file. With FS_MODE_APPEND it starts at the
+   * file's size.
    *
-   * The file position changes automatically after read and write operations,
-   * and can be explicitly set with xFileSeek(). Knowing the current position is
-   * useful for saving and restoring read/write locations, calculating how much
-   * data has been processed, or implementing custom file navigation.
+   * @param[in]  file_     An open handle.
+   * @param[out] position_ Receives the position. Not changed if the call
+   *                       fails.
    *
-   * Position characteristics:
-   * - Measured in bytes from beginning of file (0-based)
-   * - Advances automatically after read/write operations
-   * - Can be set explicitly with xFileSeek()
-   * - Equals file size when at end-of-file
-   * - Starts at 0 for READ/WRITE modes, at EOF for APPEND mode
+   * @return ReturnOK if *position_ was set. ReturnError if file_ is not an
+   *         open handle or position_ is null.
    *
-   * Common use cases:
-   * - **Save/restore position**: Remember position to return later
-   * - **Progress tracking**: Monitor how much of file has been processed
-   * - **Size calculation**: Position after seek-to-end equals file size
-   * - **Offset calculation**: Compute relative offsets for records
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   * Example 1: Save and restore file position
-   * @code
-   * File_t *file;
-   * Word_t savedPosition;
-   *
-   * // Save current position
-   * xFileTell(file, &savedPosition);
-   *
-   * // Perform some operation that changes position
-   * xFileSeek(file, 0, FS_SEEK_SET);
-   * Byte_t *header;
-   * xFileRead(file, 64, &header);
-   * processHeader(header);
-   * xMemFree((Addr_t *)header);
-   *
-   * // Restore original position
-   * xFileSeek(file, savedPosition, FS_SEEK_SET);
-   *
-   * // Continue from where we left off
-   * Byte_t *data;
-   * xFileRead(file, 512, &data);
-   * xMemFree((Addr_t *)data);
-   * @endcode
-   *
-   * Example 2: Track read progress
-   * @code
-   * File_t *file;
-   * Word_t fileSize;
-   * Word_t currentPos;
-   *
-   * xFileGetSize(file, &fileSize);
-   *
-   * while (1) {
-   *   Byte_t *chunk;
-   *   if (OK(xFileRead(file, 1024, &chunk))) {
-   *     processChunk(chunk, 1024);
-   *     xMemFree((Addr_t *)chunk);
-   *
-   *     // Show progress
-   *     xFileTell(file, &currentPos);
-   *     Byte_t percent = (Byte_t)((currentPos * 100) / fileSize);
-   *     updateProgressBar(percent);
-   *
-   *     if (currentPos >= fileSize) break;
-   *   } else {
-   *     break;
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Record file offset of data sections
-   * @code
-   * typedef struct {
-   *   Word_t sectionOffset;
-   *   Word_t sectionSize;
-   * } SectionInfo_t;
-   *
-   * SectionInfo_t sections[10];
-   * Byte_t sectionCount = 0;
-   *
-   * void indexFileSections(File_t *file) {
-   *   Byte_t *sectionHeader;
-   *
-   *   while (sectionCount < 10) {
-   *     // Record where this section starts
-   *     xFileTell(file, &sections[sectionCount].sectionOffset);
-   *
-   *     // Read section header to get size
-   *     if (OK(xFileRead(file, 4, &sectionHeader))) {
-   *       sections[sectionCount].sectionSize = *(Word_t*)sectionHeader;
-   *       xMemFree((Addr_t *)sectionHeader);
-   *
-   *       // Skip to next section
-   *       xFileSeek(file, sections[sectionCount].sectionSize, FS_SEEK_CUR);
-   *       sectionCount++;
-   *     } else {
-   *       break;
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in]  file_     Handle to the open file. Must be a valid file from
-   *                       xFileOpen().
-   * @param[out] position_ Pointer to variable receiving the current file
-   *                       position in bytes. Position 0 is the first byte of
-   *                       the file.
-   *
-   * @return               ReturnOK if query succeeded, ReturnError if query
-   *                       failed due to invalid file handle or file not open.
-   *
-   * @note The position returned is always measured from the beginning of the
-   * file, regardless of how the file was opened or what seek operations were
-   * used.
-   *
-   * @note When a file is first opened with FS_MODE_APPEND, xFileTell() will
-   * return the file size (position is at end of file).
-   *
-   * @note The position advances after each read/write by the number of bytes
-   * transferred.
-   *
-   * @sa xFileSeek() - Change file position
-   * @sa xFileGetSize() - Get total file size
-   * @sa xFileEOF() - Check if at end of file
-   * @sa xFileRead() - Read from current position
-   * @sa xFileWrite() - Write at current position
+   * @sa xFileSeek()
+   * @sa xFileGetSize()
    */
   Return_t xFileTell(const File_t *file_, Word_t *position_);
 
 
   /**
-   * @brief Get the size of a file in bytes
+   * @brief Get the size of a file
    *
-   * Retrieves the total size of an open file in bytes. This is the number of
-   * bytes of actual data content in the file, not including any filesystem
-   * metadata or directory entries. File size is useful for validating file
-   * integrity, allocating read buffers, calculating progress, or checking
-   * available data.
+   * Stores the file's size in bytes in *size_. The size includes every write
+   * through the handle, even one whose new size has not yet been committed to
+   * the directory entry (see xFileSync()). xFileSeek() does not change it.
+   * While a handle writes a file no other handle can have it open (see
+   * xFileOpen()), so the size is always current.
    *
-   * The file size represents the current data content and may change as write
-   * operations extend the file. Size is updated dynamically during write
-   * operations but is only committed to the directory entry when the file is
-   * closed.
-   *
-   * Size characteristics:
-   * - Measured in bytes of actual file content
-   * - Does not include filesystem metadata or overhead
-   * - Updates as file is written and extended
-   * - Committed to directory entry on xFileClose()
-   * - Zero for newly created empty files
-   *
-   * Common use cases:
-   * - **Buffer allocation**: Allocate exactly enough memory for file contents
-   * - **Validation**: Verify file has expected size
-   * - **Progress tracking**: Calculate percentage read/written
-   * - **Bounds checking**: Ensure reads don't exceed file bounds
-   * - **Empty file detection**: Check if size is zero
-   *
-   * Example 1: Read entire file into memory
+   * Reading a whole file into one heap buffer; on a target where Size_t is
+   * 16 bits, the file must be smaller than 64 KB:
    * @code
-   * File_t *file;
+   * Return_t readWholeFile(File_t *file_, Byte_t **data_) {
+   *   Word_t size = 0x0u;
    *
-   * Return_t readEntireFile(Volume_t *vol, const char *path, Byte_t **fileData, Word_t *size) {
-   *   File_t *file;
-   *
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)path, FS_MODE_READ))) {
-   *     // Get file size
-   *     if (OK(xFileGetSize(file, size))) {
-   *       // Read entire file
-   *       if (OK(xFileRead(file, *size, fileData))) {
-   *         xFileClose(file);
-   *         return ReturnOK;
-   *       }
-   *     }
-   *     xFileClose(file);
+   *   if (OK(xFileGetSize(file_, &size)) &&
+   *       (size == (Word_t) (Size_t) size) &&
+   *       OK(xFileSeek(file_, 0x0u, FS_SEEK_SET))) {
+   *     return xFileRead(file_, (Size_t) size, data_);
    *   }
-   *   return ReturnError;
-   * }
    *
-   * // Usage
-   * Byte_t *data;
-   * Word_t dataSize;
-   * if (OK(readEntireFile(vol, "/config.txt", &data, &dataSize))) {
-   *   processData(data, dataSize);
-   *   xMemFree((Addr_t *)data);
-   * }
-   * @endcode
-   *
-   * Example 2: Validate file size before processing
-   * @code
-   * #define MIN_VALID_SIZE 100
-   * #define MAX_VALID_SIZE 10000
-   *
-   * Return_t processValidatedFile(File_t *file) {
-   *   Word_t size;
-   *
-   *   // Check file size is in valid range
-   *   if (OK(xFileGetSize(file, &size))) {
-   *     if (size < MIN_VALID_SIZE) {
-   *       logError("File too small");
-   *       return ReturnError;
-   *     }
-   *     if (size > MAX_VALID_SIZE) {
-   *       logError("File too large");
-   *       return ReturnError;
-   *     }
-   *
-   *     // Size valid - proceed with processing
-   *     return processFile(file, size);
-   *   }
    *   return ReturnError;
    * }
    * @endcode
    *
-   * Example 3: Copy file with progress reporting
-   * @code
-   * void copyFileWithProgress(File_t *src, File_t *dst) {
-   *   Word_t totalSize;
-   *   Word_t bytesProcessed = 0;
-   *   Byte_t *buffer;
+   * @param[in]  file_ An open handle.
+   * @param[out] size_ Receives the size in bytes. Not changed if the call
+   *                   fails.
    *
-   *   xFileGetSize(src, &totalSize);
+   * @return ReturnOK if *size_ was set. ReturnError if file_ is not an open
+   *         handle or size_ is null.
    *
-   *   while (bytesProcessed < totalSize) {
-   *     Size_t chunkSize = (totalSize - bytesProcessed > 512) ? 512 : (totalSize - bytesProcessed);
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   *     if (OK(xFileRead(src, chunkSize, &buffer))) {
-   *       xFileWrite(dst, chunkSize, buffer);
-   *       xMemFree((Addr_t *)buffer);
-   *
-   *       bytesProcessed += chunkSize;
-   *
-   *       // Report progress
-   *       Byte_t percent = (Byte_t)((bytesProcessed * 100) / totalSize);
-   *       updateProgress(percent);
-   *     } else {
-   *       break;
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Check for empty file
-   * @code
-   * Base_t isFileEmpty(File_t *file) {
-   *   Word_t size;
-   *
-   *   if (OK(xFileGetSize(file, &size))) {
-   *     return (size == 0) ? 1 : 0;
-   *   }
-   *   return 0;
-   * }
-   *
-   * // Usage
-   * if (isFileEmpty(logFile)) {
-   *   // File is empty - write header
-   *   xFileWrite(logFile, strlen(HEADER), (Byte_t*)HEADER);
-   * }
-   * @endcode
-   *
-   * @param[in]  file_ Handle to the open file. Must be a valid file from
-   *                   xFileOpen().
-   * @param[out] size_ Pointer to variable receiving the file size in bytes.
-   *
-   * @return           ReturnOK if query succeeded, ReturnError if query failed
-   *                   due to invalid file handle or file not open.
-   *
-   * @note The size returned is the current file content size. For files open
-   * for writing, the size may increase as write operations extend the file.
-   *
-   * @note File size is independent of file position. You can get the size at
-   * any time without affecting the current read/write position.
-   *
-   * @note The size reported is the logical file size (bytes of content), not
-   * the physical storage size (which may be larger due to cluster allocation).
-   *
-   * @sa xFileSeek() - Position within file based on size
-   * @sa xFileTell() - Get current position (may equal size at EOF)
-   * @sa xFileEOF() - Check if at end of file
-   * @sa xFileRead() - Read file data
-   * @sa xFSGetVolumeInfo() - Get total volume space
+   * @sa xFileTell()
+   * @sa xFileTruncate()
+   * @sa xFileGetInfo()
    */
   Return_t xFileGetSize(const File_t *file_, Word_t *size_);
 
 
   /**
-   * @brief Flush file writes to storage
+   * @brief Commit a file's size to its directory entry
    *
-   * Forces any buffered write data for the file to be written to the underlying
-   * storage device immediately, ensuring data persistence. This operation
-   * updates the file's directory entry and File Allocation Table (FAT) to
-   * reflect the current file size and cluster allocation.
+   * xFileWrite() puts the data on the device at once, but the file's size
+   * and first cluster reach its directory entry only when the entry is
+   * written. xFileSync() writes the entry now, if the handle has changes not
+   * yet committed, so that the file on the disk is complete even if the
+   * system is reset before xFileClose(). With nothing to commit, for example
+   * on a handle that only reads, it writes nothing. The handle stays open.
    *
-   * Normally, write operations are buffered and only committed to storage when
-   * xFileClose() is called. For critical data that must survive system failures
-   * or power loss, call xFileSync() explicitly to guarantee the data is
-   * physically written to the storage device.
-   *
-   * Sync ensures:
-   * - All buffered write data is written to storage
-   * - Directory entry is updated with current file size
-   * - FAT is updated with current cluster allocation
-   * - Data is persistent even if system crashes after sync
-   * - File remains open for continued operations
-   *
-   * When to use sync:
-   * - **Critical data**: Financial transactions, configuration changes
-   * - **Checkpointing**: Periodic saves during long operations
-   * - **Error detection**: Verify writes succeeded before continuing
-   * - **Power-loss protection**: Ensure data written before risky operations
-   * - **Real-time logging**: Guarantee log entries are stored immediately
-   *
-   * Example 1: Write critical configuration with sync
    * @code
-   * Return_t saveConfig(Volume_t *vol, Byte_t *configData, Size_t dataSize) {
-   *   File_t *file;
-   *
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/config.dat",
-   *                     FS_MODE_WRITE | FS_MODE_CREATE))) {
-   *     // Write configuration data
-   *     if (OK(xFileWrite(file, dataSize, configData))) {
-   *       // Force write to storage before continuing
-   *       if (OK(xFileSync(file))) {
-   *         // Data guaranteed on disk
-   *         xFileClose(file);
-   *         return ReturnOK;
-   *       } else {
-   *         // Sync failed - data may be lost
-   *         xFileClose(file);
-   *         return ReturnError;
-   *       }
-   *     }
-   *     xFileClose(file);
+   * Return_t logLine(File_t *log_, const Byte_t *line_, Size_t size_) {
+   *   if (OK(xFileWrite(log_, size_, line_)) && OK(xFileSync(log_))) {
+   *     return ReturnOK;
    *   }
+   *
    *   return ReturnError;
    * }
    * @endcode
    *
-   * Example 2: Periodic checkpointing during long write
-   * @code
-   * File_t *dataFile;
+   * @param[in] file_ An open handle.
    *
-   * #define CHECKPOINT_INTERVAL 10
+   * @return ReturnOK if the directory entry was written or there was nothing
+   *         to commit. ReturnError if file_ is not an open handle, or the
+   *         directory entry could not be written; the changes then stay
+   *         pending, and the next xFileSync() or xFileClose() tries again.
    *
-   * void processLargeDataset(Byte_t *dataset, Word_t recordCount) {
-   *   Word_t i;
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   *   for (i = 0; i < recordCount; i++) {
-   *     // Write record
-   *     xFileWrite(dataFile, RECORD_SIZE, &dataset[i * RECORD_SIZE]);
-   *
-   *     // Checkpoint every N records
-   *     if ((i % CHECKPOINT_INTERVAL) == 0) {
-   *       if (OK(xFileSync(dataFile))) {
-   *         logInfo("Checkpoint at record %lu", i);
-   *       } else {
-   *         logError("Checkpoint failed - aborting");
-   *         break;
-   *       }
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Real-time event logging
-   * @code
-   * File_t *eventLog;
-   *
-   * void logCriticalEvent(const char *eventMsg) {
-   *   Size_t msgLen = strlen(eventMsg);
-   *
-   *   // Write event
-   *   xFileWrite(eventLog, msgLen, (Byte_t*)eventMsg);
-   *   xFileWrite(eventLog, 1, (Byte_t*)"\n");
-   *
-   *   // Force immediate write to storage
-   *   if (ERROR(xFileSync(eventLog))) {
-   *     // Could not guarantee persistence
-   *     handleLogFailure();
-   *   }
-   *   // Event now safely on disk
-   * }
-   * @endcode
-   *
-   * Example 4: Transaction-style write with rollback
-   * @code
-   * Return_t atomicUpdate(File_t *file, Byte_t *newData, Size_t dataSize) {
-   *   Word_t originalPos;
-   *   Word_t originalSize;
-   *
-   *   // Save state for rollback
-   *   xFileTell(file, &originalPos);
-   *   xFileGetSize(file, &originalSize);
-   *
-   *   // Attempt write
-   *   if (OK(xFileWrite(file, dataSize, newData))) {
-   *     // Try to commit
-   *     if (OK(xFileSync(file))) {
-   *       return ReturnOK;  // Success - data committed
-   *     } else {
-   *       // Sync failed - truncate back to original size
-   *       xFileTruncate(file, originalSize);
-   *       xFileSeek(file, originalPos, FS_SEEK_SET);
-   *       return ReturnError;
-   *     }
-   *   }
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * @param[in] file_ Handle to the open file to sync. Must be a valid file
-   *                  opened with write permission (FS_MODE_WRITE or
-   *                  FS_MODE_APPEND).
-   *
-   * @return          ReturnOK if sync succeeded, ReturnError if sync failed due
-   *                  to invalid file handle, file not open for writing, or
-   *                  device write errors during flush operation.
-   *
-   * @warning Sync operations involve multiple disk writes (data, FAT, directory
-   * entry) and may take significant time, especially on slow storage devices.
-   * Use sync judiciously to balance data safety with performance.
-   *
-   * @warning If xFileSync() returns ReturnError, some data may have been
-   * written but the filesystem may be in an inconsistent state. Close and
-   * reopen the file or check filesystem integrity.
-   *
-   * @note xFileSync() does NOT close the file. After sync completes, the file
-   * remains open and can be used for additional read or write operations.
-   *
-   * @note Calling xFileClose() automatically performs a sync before closing, so
-   * explicit xFileSync() is not required at the end of normal file operations.
-   *
-   * @note For read-only files, xFileSync() has no effect and returns ReturnOK
-   * immediately.
-   *
-   * @sa xFileWrite() - Write data that may be buffered until sync
-   * @sa xFileClose() - Close file (automatically syncs)
-   * @sa xFileTruncate() - Change file size
+   * @sa xFileWrite()
+   * @sa xFileClose()
    */
   Return_t xFileSync(File_t *file_);
 
 
   /**
-   * @brief Resize a file to a specified size
+   * @brief Set the size of a file
    *
-   * Changes the size of an open file to the specified number of bytes, either
-   * extending the file with undefined data or truncating it by discarding data
-   * beyond the new size. This operation allows precise control over file size
-   * independent of write operations.
+   * Makes the file size_ bytes long. The handle must have been opened with
+   * FS_MODE_WRITE or FS_MODE_APPEND.
+   * - Shrinking writes the new size to the directory entry first, then frees
+   *   the clusters past the new end. Truncating to zero frees them all.
+   * - Growing allocates the clusters needed and fills the new bytes with
+   *   zeros. On a volume with too few free clusters the call fails and the
+   *   file is unchanged.
+   * - Keeping the size changes no data.
    *
-   * Truncation behavior:
-   * - If new size < current size: File is shortened, data beyond new size is
-   * lost
-   * - If new size > current size: File is extended, gap filled with undefined
-   * data
-   * - If new size == current size: No change, operation succeeds
-   * - File position is preserved if still valid after truncation
-   * - Freed clusters are returned to filesystem free space
+   * The directory entry holds the new size when the call returns, so no
+   * xFileSync() is needed; a change still pending from earlier writes is
+   * committed with it. A position past the new end is moved to the new end;
+   * a position within it is kept.
    *
-   * Common use cases:
-   * - **Preallocate space**: Extend file to reserve disk space before writing
-   * - **Remove trailing data**: Truncate to exact data size
-   * - **Rollback writes**: Shorten file to previous checkpoint
-   * - **Clear file**: Truncate to zero to erase all content
-   * - **Fixed-size files**: Ensure file is exact required size
-   *
-   * Example 1: Truncate file to zero (clear contents)
    * @code
-   * File_t *file;
-   *
-   * Return_t clearFile(Volume_t *vol, const char *path) {
-   *   File_t *file;
-   *
-   *   // Open for writing
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)path, FS_MODE_WRITE))) {
-   *     // Truncate to zero bytes
-   *     if (OK(xFileTruncate(file, 0))) {
-   *       xFileClose(file);
-   *       return ReturnOK;
-   *     }
-   *     xFileClose(file);
+   * Return_t restartLog(File_t *log_) {
+   *   if (OK(xFileTruncate(log_, 0x0u)) &&
+   *       OK(xFileWrite(log_, 0x6u, (const Byte_t *) "START\n"))) {
+   *     return ReturnOK;
    *   }
+   *
    *   return ReturnError;
    * }
    * @endcode
    *
-   * Example 2: Preallocate file space
-   * @code
-   * #define PREALLOCATE_SIZE (100 * 1024)  // 100 KB
+   * @param[in] file_ An open handle with FS_MODE_WRITE or FS_MODE_APPEND.
+   * @param[in] size_ The new size in bytes.
    *
-   * Return_t createPreallocatedFile(Volume_t *vol, const char *path) {
-   *   File_t *file;
+   * @return ReturnOK if the file has the new size, both on the device and in
+   *         its directory entry. ReturnError if file_ is not an open handle or
+   *         was opened without FS_MODE_WRITE and FS_MODE_APPEND, the volume
+   *         has too few free clusters to grow the file, or a device read or
+   *         write failed. After a device failure the file may be left partly
+   *         changed.
    *
-   *   // Create new file
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)path, FS_MODE_WRITE | FS_MODE_CREATE))) {
-   *     // Preallocate space
-   *     if (OK(xFileTruncate(file, PREALLOCATE_SIZE))) {
-   *       // Space reserved - reset position to start
-   *       xFileSeek(file, 0, FS_SEEK_SET);
-   *       xFileClose(file);
-   *       return ReturnOK;
-   *     }
-   *     xFileClose(file);
-   *   }
-   *   return ReturnError;
-   * }
-   * @endcode
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   * Example 3: Trim file to actual data size
-   * @code
-   * File_t *file;
-   *
-   * void trimLogFile(File_t *file, Word_t actualDataSize) {
-   *   Word_t currentSize;
-   *
-   *   // Get current file size
-   *   if (OK(xFileGetSize(file, &currentSize))) {
-   *     if (currentSize > actualDataSize) {
-   *       // File is larger than needed - truncate excess
-   *       xFileTruncate(file, actualDataSize);
-   *       logInfo("Trimmed %lu bytes from log file", currentSize - actualDataSize);
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Rollback to checkpoint
-   * @code
-   * File_t *dataFile;
-   * Word_t checkpointSize;
-   *
-   * void saveCheckpoint(File_t *file) {
-   *   // Save current size as checkpoint
-   *   xFileGetSize(file, &checkpointSize);
-   * }
-   *
-   * void rollbackToCheckpoint(File_t *file) {
-   *   Word_t currentSize;
-   *
-   *   xFileGetSize(file, &currentSize);
-   *
-   *   if (currentSize > checkpointSize) {
-   *     // Discard data written after checkpoint
-   *     if (OK(xFileTruncate(file, checkpointSize))) {
-   *       xFileSeek(file, checkpointSize, FS_SEEK_SET);
-   *       logInfo("Rolled back to checkpoint");
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] file_ Handle to the open file to resize. Must be a valid file
-   *                  opened with write permission (FS_MODE_WRITE or
-   *                  FS_MODE_APPEND).
-   * @param[in] size_ New file size in bytes. Can be larger (extend) or smaller
-   *                  (truncate) than current size.
-   *
-   * @return          ReturnOK if truncate succeeded, ReturnError if operation
-   *                  failed due to invalid file handle, file not open for
-   *                  writing, insufficient disk space (for extension), or FAT
-   *                  update errors.
-   *
-   * @warning Truncating a file to a smaller size permanently deletes data
-   * beyond the new size. This data cannot be recovered. Ensure the new size is
-   * correct before calling this function.
-   *
-   * @warning If extending a file, the gap between the old size and new size
-   * contains undefined data (whatever was previously in those disk sectors). Do
-   * not rely on gap data being zero or any specific value.
-   *
-   * @warning The file position is not changed by truncation unless it exceeds
-   * the new file size, in which case it is clamped to the new size.
-   *
-   * @note Truncating to zero is an efficient way to clear a file while keeping
-   * it open.
-   *
-   * @note Extending a file with xFileTruncate() allocates disk space but does
-   * not initialize the new space with any specific values.
-   *
-   * @note The new file size is committed when xFileClose() or xFileSync() is
-   * called.
-   *
-   * @sa xFileGetSize() - Query current file size
-   * @sa xFileWrite() - Write data (changes size automatically)
-   * @sa xFileSeek() - Change file position
-   * @sa xFileSync() - Commit size change to storage
-   * @sa xFileClose() - Close file and commit size
+   * @sa xFileGetSize()
+   * @sa xFileWrite()
+   * @sa xFileSync()
    */
   Return_t xFileTruncate(File_t *file_, const Word_t size_);
 

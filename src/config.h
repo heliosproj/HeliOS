@@ -570,21 +570,24 @@
 
 
 /**
- * @brief Define the block device UID for filesystem operations
+ * @brief Define the UID of the block device that holds the filesystem
  *
- * Setting CONFIG_FS_BLOCK_DEVICE_UID specifies which block device the
- * filesystem will use for all operations. This UID must match a registered
- * block device driver in the system. The default is 0x1000u (BLOCKDEV).
+ * Setting CONFIG_FS_BLOCK_DEVICE_UID specifies the UID of the device that
+ * xFSFormat() formats and xFSMount() mounts, and so the device every other
+ * filesystem syscall uses. The default is 0x1000u, the UID of the block
+ * device driver BLOCKDEV (drivers/block). Because every mount uses this one
+ * device, only one volume can be mounted at a time.
  *
- * The filesystem uses this device for mounting, formatting, reading, and
- * writing file data. The block device must be properly initialized and
- * configured before filesystem operations can succeed.
+ * The filesystem reads and writes the volume one sector at a time: for each
+ * sector it sends the device a BLOCK_CMD_SET_ADDRESS configuration request
+ * (a BlockDeviceCommand_t, defined in src/types.h) and then reads or writes
+ * one block. The device must handle that request as BLOCKDEV does, and its
+ * block size must equal the volume's sector size. It must be registered,
+ * initialized and configured before xFSFormat() or xFSMount() is called;
+ * xFSMount() shows the setup with BLOCKDEV and the RAM disk RAMDISK0.
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
  * (e.g., 0x1000u).
- *
- * @note The block device must be registered and initialized before calling
- * xFSMount() or xFSFormat().
  *
  * @note This setting only has effect when CONFIG_ENABLE_IO_SUBSYSTEM is
  * defined.
@@ -849,6 +852,32 @@
     #define CONFIG_CONSOLE_PROMPT "$ "
   #endif /* if !defined(CONFIG_CONSOLE_PROMPT) */
 
+
+/**
+ * @brief Define the maximum length of a filesystem path
+ *
+ * Setting CONFIG_FS_MAX_PATH_LENGTH specifies the longest path, in
+ * characters and not counting the terminating NUL, that the filesystem
+ * syscalls accept. They refuse a longer path with ReturnError, and read at
+ * most CONFIG_FS_MAX_PATH_LENGTH + 1 bytes of it. The default is 0xFFu (255
+ * characters). xFileOpen() describes the rules for paths.
+ *
+ * The console (CONFIG_ENABLE_CONSOLE) also uses this value as the size of its
+ * path buffers, the NUL included, so the paths it builds are at most
+ * CONFIG_FS_MAX_PATH_LENGTH - 1 characters long; what the user types is also
+ * limited by CONFIG_CONSOLE_MAX_COMMAND_LENGTH. Its current directory is a
+ * static buffer of this size.
+ *
+ * @note The value should be set as a hexadecimal constant with the 'u' suffix
+ * (e.g., 0xFFu for 255 characters).
+ *
+ * @note This setting only has effect when CONFIG_ENABLE_IO_SUBSYSTEM is
+ * defined.
+ *
+ * @sa xFileOpen()
+ * @sa CONFIG_ENABLE_CONSOLE
+ *
+ */
   #if !defined(CONFIG_FS_MAX_PATH_LENGTH)
     #define CONFIG_FS_MAX_PATH_LENGTH 0xFFu /* 255 characters */
   #endif /* if !defined(CONFIG_FS_MAX_PATH_LENGTH) */
@@ -913,22 +942,15 @@
 /**
  * @brief Define the maximum FAT path component length
  *
- * Setting CONFIG_FAT_MAX_PATH_COMPONENT specifies the maximum length of a
- * single path component (directory or filename) during FAT filesystem path
- * parsing operations. The default is 256 bytes.
+ * Setting CONFIG_FAT_MAX_PATH_COMPONENT was meant to specify the maximum
+ * length of a single path component (a directory or file name). The default
+ * is 256 bytes.
  *
- * This buffer is used internally when parsing and extracting individual
- * components from full file paths. It must be large enough to accommodate the
- * longest expected directory or filename.
- *
- * @note The value should be set as a hexadecimal constant with the 'u' suffix
- * (e.g., 0x100u for 256 bytes).
- *
- * @note This is separate from CONFIG_FS_MAX_PATH_LENGTH which limits the
- * entire path string length.
+ * @note HeliOS does not use this setting; changing it has no effect. Every
+ * path component is an 8.3 name of at most 12 characters (see xFileOpen()),
+ * and CONFIG_FS_MAX_PATH_LENGTH limits the whole path.
  *
  * @sa CONFIG_FS_MAX_PATH_LENGTH
- * @sa CONFIG_FS_PATH_BUFFER_SIZE
  *
  */
   #if !defined(CONFIG_FAT_MAX_PATH_COMPONENT)
@@ -1011,20 +1033,15 @@
 /**
  * @brief Define the filesystem path buffer size
  *
- * Setting CONFIG_FS_PATH_BUFFER_SIZE specifies the size of internal path
- * buffers used during filesystem operations. The default is 256 bytes.
+ * Setting CONFIG_FS_PATH_BUFFER_SIZE was meant to specify the size of the
+ * stack buffers into which the filesystem copied paths. The default is 256
+ * bytes.
  *
- * This buffer is allocated on the stack during certain filesystem operations
- * for path manipulation and processing.
- *
- * @note The value should be set as a hexadecimal constant with the 'u' suffix
- * (e.g., 0x100u for 256 bytes).
- *
- * @note This should typically match or exceed CONFIG_FS_MAX_PATH_LENGTH to
- * ensure all valid paths can be processed.
+ * @note HeliOS does not use this setting; changing it has no effect. The
+ * filesystem reads each path in place and copies none, and
+ * CONFIG_FS_MAX_PATH_LENGTH limits the path's length.
  *
  * @sa CONFIG_FS_MAX_PATH_LENGTH
- * @sa CONFIG_FAT_MAX_PATH_COMPONENT
  *
  */
   #if !defined(CONFIG_FS_PATH_BUFFER_SIZE)
@@ -1060,17 +1077,12 @@
 /**
  * @brief Define the maximum file path length for operations
  *
- * Setting CONFIG_FS_MAX_PATH_COPY_LENGTH specifies the maximum number of
- * characters that will be copied when storing file paths in file structures.
- * The default is 255 bytes.
+ * Setting CONFIG_FS_MAX_PATH_COPY_LENGTH was meant to specify the maximum
+ * number of characters of a path stored in an open file's handle. The
+ * default is 255 bytes.
  *
- * This limit prevents buffer overruns when copying path strings into fixed-
- * size buffers within file control structures.
- *
- * @note The value should be set as a hexadecimal constant with the 'u' suffix
- * (e.g., 0xFFu for 255 bytes).
- *
- * @note This should be less than or equal to CONFIG_FS_MAX_PATH_LENGTH.
+ * @note HeliOS does not use this setting; changing it has no effect. File
+ * handles do not store their path.
  *
  * @sa CONFIG_FS_MAX_PATH_LENGTH
  *
@@ -1127,21 +1139,21 @@
 /**
  * @brief Define the maximum number of mounted volumes
  *
- * Setting CONFIG_FAT_MAX_MOUNTED_VOLUMES specifies the maximum number of
- * FAT volumes that can be mounted simultaneously. The default is 8.
+ * Setting CONFIG_FAT_MAX_MOUNTED_VOLUMES specifies the number of entries in
+ * the static table in which the filesystem records the UIDs of the block
+ * devices that are mounted. The default is 8. It must be at least 1.
  *
- * This value determines the size of static arrays used for volume tracking.
- * Most embedded systems need only 1-2 mounted volumes. Reducing this value
- * saves significant RAM in memory-constrained systems.
+ * Every volume is mounted from the one device CONFIG_FS_BLOCK_DEVICE_UID, and
+ * xFSMount() refuses a device that is already mounted, so at most one entry
+ * is ever used and only one volume can be mounted at a time, whatever this
+ * value. Each entry above the first only costs two bytes of RAM.
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
- * (e.g., 0x8u for 8 volumes).
- *
- * @note Each volume tracking structure consumes memory, so set this to the
- * minimum required for your application.
+ * (e.g., 0x1u for 1 volume).
  *
  * @sa xFSMount()
  * @sa xFSUnmount()
+ * @sa CONFIG_FS_BLOCK_DEVICE_UID
  *
  */
   #if !defined(CONFIG_FAT_MAX_MOUNTED_VOLUMES)
@@ -1150,24 +1162,27 @@
 
 
 /**
- * @brief Define the maximum number of clusters to search for free space
+ * @brief Define the number of clusters searched for free space
  *
- * Setting CONFIG_FAT_MAX_SEARCHABLE_CLUSTERS limits the number of clusters
- * searched when looking for free space on a FAT filesystem. The default is
- * 65536 (0x10000) clusters.
+ * Setting CONFIG_FAT_MAX_SEARCHABLE_CLUSTERS limits the clusters the
+ * filesystem allocates to the first CONFIG_FAT_MAX_SEARCHABLE_CLUSTERS data
+ * clusters of the volume. The default is 65536 (0x10000) clusters.
  *
- * This limit prevents timeout on large filesystems by capping the search
- * range. Should be tunable based on filesystem size, performance needs, and
- * real-time constraints.
+ * Whenever the filesystem needs a new cluster, for file data or to create or
+ * grow a directory, it reads the FAT from a starting cluster onwards,
+ * wrapping around, until it finds a free cluster, but it searches only these
+ * clusters. On a volume with more clusters the others are never used: once
+ * the searched ones are full, allocations fail although the volume still has
+ * free space. A search that finds nothing reads one FAT sector for every 128
+ * clusters (with 512-byte sectors), so a lower value bounds the time an
+ * allocation can take on a nearly full volume. The default volume written by
+ * xFSFormat() has only 188 clusters, so the limit does not affect it.
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
  * (e.g., 0x10000u for 65536 clusters).
  *
- * @note Larger values provide more thorough free space search but may cause
- * longer allocation times. Smaller values improve responsiveness but may fail
- * to find free space on fragmented filesystems.
- *
- * @sa __FindFreeCluster()
+ * @sa xFileWrite()
+ * @sa CONFIG_FS_VOL_INFO_CLUSTER_LIMIT
  *
  */
   #if !defined(CONFIG_FAT_MAX_SEARCHABLE_CLUSTERS)
@@ -1204,18 +1219,17 @@
 /**
  * @brief Define the bytes per sector for filesystem formatting
  *
- * Setting CONFIG_FS_FORMAT_BYTES_PER_SECTOR specifies the sector size to use
- * when formatting a new FAT filesystem. The default is 512 bytes (0x200u).
+ * Setting CONFIG_FS_FORMAT_BYTES_PER_SECTOR specifies the sector size of the
+ * volume that xFSFormat() writes. The default is 512 bytes (0x200u).
  *
- * This parameter controls the sector size written to the boot sector during
- * filesystem format operations. It should typically match
- * CONFIG_DEFAULT_SECTOR_SIZE.
+ * It must be a power of two from 512 to 4096, or xFSMount() refuses the
+ * volume, and it must equal the block size of the device
+ * CONFIG_FS_BLOCK_DEVICE_UID (for BLOCKDEV, the blockSize of its
+ * BLOCK_CMD_CONFIG request). A mounted volume uses the sector size recorded
+ * in its boot sector, not this setting.
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
  * (e.g., 0x200u for 512 bytes).
- *
- * @note This is a format-time parameter and does not affect mounted
- * filesystems.
  *
  * @sa CONFIG_DEFAULT_SECTOR_SIZE
  * @sa xFSFormat()
@@ -1229,20 +1243,18 @@
 /**
  * @brief Define the sectors per cluster for filesystem formatting
  *
- * Setting CONFIG_FS_FORMAT_SECTORS_PER_CLUSTER specifies how many sectors
- * make up one cluster when formatting a new FAT filesystem. The default is 8
- * sectors.
+ * Setting CONFIG_FS_FORMAT_SECTORS_PER_CLUSTER specifies the number of
+ * sectors per cluster of the volume that xFSFormat() writes. The default is
+ * 8 sectors, which with 512-byte sectors makes 4096-byte clusters.
  *
- * With 512-byte sectors, 8 sectors per cluster = 4KB clusters. Cluster size
- * affects storage efficiency and FAT table size. Small clusters reduce wasted
- * space but increase FAT size; large clusters reduce FAT size but waste more
- * space on small files.
+ * It must be a power of two from 1 to 128, or xFSMount() refuses the volume.
+ * Space is allocated in clusters: a file that is not empty takes at least one
+ * cluster, and so does every directory. Smaller clusters waste less space on
+ * small files, but give the volume more clusters, which need larger FATs
+ * (see CONFIG_FS_FORMAT_SECTORS_PER_FAT).
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
  * (e.g., 0x8u for 8 sectors).
- *
- * @note This is a format-time parameter. Adjust based on typical file sizes
- * and storage device size.
  *
  * @sa CONFIG_FS_FORMAT_BYTES_PER_SECTOR
  * @sa xFSFormat()
@@ -1257,17 +1269,18 @@
  * @brief Define the number of reserved sectors for filesystem formatting
  *
  * Setting CONFIG_FS_FORMAT_RESERVED_SECTORS specifies the number of reserved
- * sectors (including the boot sector) when formatting a new FAT filesystem.
- * The default is 32 sectors (0x20u).
+ * sectors, the boot sector included, at the start of the volume that
+ * xFSFormat() writes; the FATs follow them. The default is 32 sectors
+ * (0x20u), the usual value for FAT32.
  *
- * Reserved sectors appear before the FAT tables and include the boot sector,
- * FSInfo sector, and backup boot sector. FAT32 typically uses 32 reserved
- * sectors.
+ * xFSFormat() writes the boot sector to sector 0, the FSInfo sector to
+ * sector 1 and their backups to sectors 6 and 7, and leaves the other
+ * reserved sectors as they are. The value must be at least 8, or the FATs
+ * overwrite the backups; it must not be zero, or xFSMount() refuses the
+ * volume.
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
  * (e.g., 0x20u for 32 sectors).
- *
- * @note This is a format-time parameter following FAT32 specifications.
  *
  * @sa xFSFormat()
  *
@@ -1280,19 +1293,20 @@
 /**
  * @brief Define the number of FAT copies for filesystem formatting
  *
- * Setting CONFIG_FS_FORMAT_NUM_FATS specifies how many copies of the File
- * Allocation Table to create when formatting. The default is 2.
+ * Setting CONFIG_FS_FORMAT_NUM_FATS specifies the number of copies of the
+ * File Allocation Table on the volume that xFSFormat() writes. The default is
+ * 2, the usual value.
  *
- * Multiple FAT copies provide redundancy for data recovery if one copy becomes
- * corrupted. Standard practice is 2 copies, though 1 copy saves space at the
- * cost of reliability.
+ * The filesystem writes every change to all copies and reads only the first.
+ * A second copy lets a repair tool on another system recover from a damaged
+ * first copy, but every copy takes CONFIG_FS_FORMAT_SECTORS_PER_FAT sectors
+ * and adds a sector write to every change of the FAT. It must not be zero, or
+ * xFSMount() refuses the volume.
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
  * (e.g., 0x2u for 2 FAT copies).
  *
- * @note This is a format-time parameter. More copies increase reliability but
- * consume more storage space.
- *
+ * @sa CONFIG_FS_FORMAT_SECTORS_PER_FAT
  * @sa xFSFormat()
  *
  */
@@ -1304,20 +1318,25 @@
 /**
  * @brief Define the sectors per FAT for filesystem formatting
  *
- * Setting CONFIG_FS_FORMAT_SECTORS_PER_FAT specifies the size of each File
- * Allocation Table in sectors when formatting. The default is 256 sectors
+ * Setting CONFIG_FS_FORMAT_SECTORS_PER_FAT specifies the size in sectors of
+ * each FAT on the volume that xFSFormat() writes. The default is 256 sectors
  * (0x100u).
  *
- * The FAT size must be large enough to contain entries for all clusters on the
- * volume. This value should be calculated based on total volume size and
- * cluster size.
+ * xFSFormat() does not compute it. Each FAT needs a 4-byte entry for every
+ * cluster plus two, and it must be smaller than the sectors after the
+ * reserved ones divided by CONFIG_FS_FORMAT_NUM_FATS; otherwise xFSMount()
+ * refuses the volume. The clusters are the sectors left after the reserved
+ * sectors and the FATs, divided by CONFIG_FS_FORMAT_SECTORS_PER_CLUSTER, so a
+ * larger FAT leaves fewer clusters. The default is far more than the default
+ * volume needs: its two FATs take 512 of its 2048 sectors and have room for
+ * 32768 clusters, but the volume has 188. With the other settings at their
+ * defaults, 2 sectors per FAT would be enough and would leave 251 clusters.
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
  * (e.g., 0x100u for 256 sectors).
  *
- * @note This is a format-time parameter. Must be large enough for the number
- * of clusters on the volume.
- *
+ * @sa CONFIG_FS_FORMAT_NUM_FATS
+ * @sa CONFIG_FAT_DEFAULT_TOTAL_SECTORS
  * @sa xFSFormat()
  *
  */
@@ -1329,18 +1348,16 @@
 /**
  * @brief Define the root directory cluster for filesystem formatting
  *
- * Setting CONFIG_FS_FORMAT_ROOT_CLUSTER specifies the cluster number where the
- * root directory starts when formatting a new FAT32 filesystem. The default is
- * cluster 2 (0x2u).
+ * Setting CONFIG_FS_FORMAT_ROOT_CLUSTER specifies the cluster that holds the
+ * root directory of the volume that xFSFormat() writes. The default is
+ * cluster 2 (0x2u), the first data cluster and the usual choice.
  *
- * In FAT32, the root directory is not in a fixed location but is stored in the
- * data area starting at this cluster. Cluster 2 is the first valid data
- * cluster and is standard for the root directory.
+ * It must be a cluster of the volume, from 2 to the number of clusters plus
+ * 1, or xFSMount() refuses the volume. The root directory starts as one
+ * cluster and grows like any other directory.
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
  * (e.g., 0x2u for cluster 2).
- *
- * @note This is a format-time parameter following FAT32 specifications.
  *
  * @sa xFSFormat()
  *
@@ -1351,21 +1368,28 @@
 
 
 /**
- * @brief Define the total number of sectors for default filesystem
+ * @brief Define the total number of sectors of a formatted volume
  *
- * Setting CONFIG_FAT_DEFAULT_TOTAL_SECTORS specifies the total size of the
- * filesystem in sectors when formatting with default parameters. The default
- * is 2048 sectors (0x800u), which equals 1MB with 512-byte sectors.
+ * Setting CONFIG_FAT_DEFAULT_TOTAL_SECTORS specifies the size in sectors of
+ * the volume that xFSFormat() writes. The default is 2048 sectors (0x800u),
+ * 1 MB with 512-byte sectors, the size of the default RAM disk
+ * (CONFIG_RAMDISK_SIZE_BYTES).
  *
- * This parameter determines the overall size of the formatted filesystem. The
- * value must not exceed the physical storage device capacity.
+ * xFSFormat() does not ask the device for its size, so the value must not
+ * exceed the number of blocks of the device CONFIG_FS_BLOCK_DEVICE_UID.
+ * Neither xFSFormat() nor xFSMount() would notice; reads and writes past the
+ * end of the device would fail later.
+ *
+ * With the default settings the volume has 188 clusters of 4096 bytes. The
+ * FAT32 specification requires at least 65525 clusters, so the volume is
+ * FAT32 in layout only: operating systems that follow the specification,
+ * Windows among them, will not recognize it as FAT32.
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
  * (e.g., 0x800u for 2048 sectors).
  *
- * @note With 512-byte sectors, 0x800u = 2048 sectors = 1MB total size.
- *
  * @sa xFSFormat()
+ * @sa CONFIG_FS_FORMAT_SECTORS_PER_FAT
  *
  */
   #if !defined(CONFIG_FAT_DEFAULT_TOTAL_SECTORS)
@@ -1374,19 +1398,15 @@
 
 
 /**
- * @brief Define the default volume ID for filesystem formatting
+ * @brief Define the volume serial number for filesystem formatting
  *
  * Setting CONFIG_FAT_DEFAULT_VOLUME_ID specifies the 32-bit volume serial
- * number assigned when formatting a new filesystem. The default is 0x12345678u.
- *
- * The volume ID is a unique identifier for the filesystem volume. It is
- * typically generated randomly or from a timestamp, but this default value is
- * used for deterministic formatting.
+ * number that xFSFormat() writes to the boot sector. The default is
+ * 0x12345678u. Every volume xFSFormat() writes gets the same number. Other
+ * systems may use it to tell volumes apart; HeliOS never reads it.
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
- * (e.g., 0x12345678u).
- *
- * @note This is a format-time parameter. Can be any 32-bit value.
+ * (e.g., 0x12345678u). Any 32-bit value is allowed.
  *
  * @sa xFSFormat()
  *
@@ -1399,22 +1419,22 @@
 /**
  * @brief Define the cluster limit for filesystem volume info operations
  *
- * Setting CONFIG_FS_VOL_INFO_CLUSTER_LIMIT specifies the maximum number of
- * clusters to scan when gathering volume information such as free space. The
- * default is 4096 clusters (0x1000u).
+ * Setting CONFIG_FS_VOL_INFO_CLUSTER_LIMIT specifies how many data clusters,
+ * counting from the first, xFSGetVolumeInfo() examines when it counts the
+ * free clusters. The default is 4096 clusters (0x1000u).
  *
- * This limit prevents volume information operations from blocking for extended
- * periods on large filesystems. Larger filesystems may need higher limits for
- * accurate free space reporting; time-constrained systems may want lower
- * limits.
+ * The count reads one FAT sector for every 128 clusters (with 512-byte
+ * sectors), so the limit bounds the time xFSGetVolumeInfo() takes. On a
+ * volume with more clusters than the limit, the clusters after it are not
+ * counted, so freeClusters and freeBytes in VolumeInfo_t are too low;
+ * totalClusters is not affected. The default volume written by xFSFormat()
+ * has 188 clusters, so its count is exact.
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
  * (e.g., 0x1000u for 4096 clusters).
  *
- * @note This is a trade-off between accuracy and execution time for volume
- * information queries.
- *
  * @sa xFSGetVolumeInfo()
+ * @sa VolumeInfo_t
  *
  */
   #if !defined(CONFIG_FS_VOL_INFO_CLUSTER_LIMIT)
