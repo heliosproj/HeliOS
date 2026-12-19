@@ -2862,2601 +2862,898 @@
 
 
   /**
-   * @brief Create a message queue for inter-task communication
+   * @brief Create a message queue
    *
-   * Creates a message queue that enables tasks to exchange data safely in a
-   * producer-consumer pattern. Queues provide a First-In-First-Out (FIFO)
-   * mechanism for passing messages between tasks, making them ideal for
-   * decoupling tasks and implementing asynchronous communication.
+   * Creates an empty message queue in kernel memory and returns its handle. A
+   * queue holds up to limit_ messages in FIFO order. Each message is a copy of
+   * 1 to CONFIG_MESSAGE_VALUE_BYTES (default 8) bytes, so the messages in one
+   * queue may have different sizes. Messages are added with xQueueSend() and
+   * taken with xQueueReceive(), xQueuePeek() and xQueueDropMessage().
    *
-   * Message queues in HeliOS store variable-length byte arrays, allowing
-   * flexible message formats. Each queue has a configurable maximum capacity
-   * (limit), and operations fail gracefully when the queue is full or empty.
+   * Creating a queue allocates only the queue itself; the limit reserves no
+   * memory. Each message is allocated from kernel memory when it is sent and
+   * freed when it is received or dropped, so xQueueSend() can fail because
+   * kernel memory is full even when the queue is below its limit.
    *
-   * Queue Characteristics:
-   * - FIFO ordering: Messages are retrieved in the order they were sent
-   * - Bounded capacity: Queue has a maximum message limit
-   * - Non-blocking: Send and receive operations return immediately
-   * - Thread-safe: Can be safely accessed from multiple tasks
-   * - Variable message size: Each message can be a different size
+   * A valid queue handle is one returned by xQueueCreate() and not yet passed
+   * to xQueueDelete(). Every queue syscall checks its handle: null, a deleted
+   * queue, a handle of another kind (for example a stream buffer, timer or
+   * task) or a pointer to any other memory is rejected with ReturnError, and
+   * nothing is changed.
    *
-   * Common Use Cases:
-   * - Passing sensor data from interrupt handlers to processing tasks
-   * - Command queues for serial communication
-   * - Event queues for state machines
-   * - Data buffering between producer and consumer tasks
-   * - Decoupling hardware drivers from application logic
+   * No queue syscall blocks; each one returns at once. HeliOS tasks are
+   * cooperative and never preempt each other, so tasks can share a queue
+   * without further locking. The queue syscalls do not disable interrupts while
+   * they change a queue, so do not call them from an interrupt handler.
    *
-   * Queue Operation Flow:
-   * 1. Producer task sends message with xQueueSend()
-   * 2. Message is stored in queue if space available
-   * 3. Consumer task receives message with xQueueReceive()
-   * 4. Message is removed from queue
-   *
-   * @note The limit parameter must be at least CONFIG_QUEUE_MINIMUM_LIMIT
-   * (default 5). This ensures reasonable queue capacity and prevents overly
-   * small queues that could cause frequent overflow conditions.
-   *
-   * @note Messages are copied into the queue, so the original data buffer can
-   * be reused or freed after calling xQueueSend(). Similarly, xQueueReceive()
-   * provides a copy of the message.
-   *
-   * @note Queues can be locked with xQueueLockQueue() to prevent modifications
-   * during critical operations, then unlocked with xQueueUnLockQueue().
-   *
-   * Example Usage:
    * @code
-   * Queue_t *sensorDataQueue;
-   * Queue_t *commandQueue;
+   * Queue_t *queue = null;
+   * Word_t overruns = 0x0u;
    *
-   * // Create a queue that can hold up to 10 messages
-   * if (OK(xQueueCreate(&sensorDataQueue, 10))) {
-   *   // Queue created successfully
+   * void producerTask(Task_t *task_, TaskParm_t *parm_) {
+   *   Byte_t value = readSensor();
    *
-   *   // Producer task: Send sensor readings
-   *   void sensorTask(Task_t *task, TaskParm_t *parm) {
-   *     uint8_t sensorData[4];
-   *     readSensor(sensorData, sizeof(sensorData));
-   *
-   *     // Send to queue
-   *     Size_t dataSize = sizeof(sensorData);
-   *     if (OK(xQueueSend(sensorDataQueue, dataSize, sensorData))) {
-   *       // Data queued successfully
-   *     } else {
-   *       // Queue full - handle overflow
-   *     }
-   *   }
-   *
-   *   // Consumer task: Process sensor readings
-   *   void processingTask(Task_t *task, TaskParm_t *parm) {
-   *     QueueMessage_t *message;
-   *
-   *     // Check if messages available
-   *     Base_t messagesWaiting;
-   *     if (OK(xQueueMessagesWaiting(sensorDataQueue, &messagesWaiting))) {
-   *       if (messagesWaiting > 0) {
-   *         // Receive message
-   *         if (OK(xQueueReceive(sensorDataQueue, &message))) {
-   *           // Process the data
-   *           processSensorData(message->messageValue, message->messageBytes);
-   *         }
-   *       }
-   *     }
+   *   if (ERROR(xQueueSend(queue, 0x1u, &value))) {
+   *     overruns++;
    *   }
    * }
    *
-   * // Create a command queue
-   * if (OK(xQueueCreate(&commandQueue, 5))) {
-   *   // Use queue for command processing...
+   * void consumerTask(Task_t *task_, TaskParm_t *parm_) {
+   *   QueueMessage_t *message = null;
    *
-   *   // Clean up when done
-   *   xQueueDelete(commandQueue);
+   *   if (OK(xQueueReceive(queue, &message))) {
+   *     useSensorValue(message->messageValue[0]);
+   *     xMemFree(message);
+   *   }
+   * }
+   *
+   * int main(void) {
+   *   Task_t *producer = null;
+   *   Task_t *consumer = null;
+   *
+   *   if (OK(xSystemInit()) && OK(xQueueCreate(&queue, 0x8u)) &&
+   *       OK(xTaskCreate(&producer, (const Byte_t *) "PRODUCER", producerTask,
+   *                      null)) &&
+   *       OK(xTaskCreate(&consumer, (const Byte_t *) "CONSUMER", consumerTask,
+   *                      null)) &&
+   *       OK(xTaskResume(producer)) && OK(xTaskResume(consumer))) {
+   *     xTaskStartScheduler();
+   *   }
+   *
+   *   xSystemHalt();
+   *
+   *   return 0;
    * }
    * @endcode
    *
-   * @param[out] queue_ Pointer to Queue_t *variable that will receive the queue
-   *                    handle. This handle is used in subsequent queue
-   *                    operations.
+   * @param[out] queue_ Address of a Queue_t pointer that receives the handle of
+   *                    the new queue. Not changed if the call fails.
    * @param[in]  limit_ Maximum number of messages the queue can hold. Must be
-   *                    at least CONFIG_QUEUE_MINIMUM_LIMIT (default 5). When
-   *                    this limit is reached, the queue is full and
-   *                    xQueueSend() will fail.
+   *                    at least CONFIG_QUEUE_MINIMUM_LIMIT (default 5); a
+   *                    smaller limit is rejected, not rounded up. The largest
+   *                    limit is the largest Base_t value (255 with the default
+   *                    8-bit Base_t).
    *
-   * @return            ReturnOK if the queue was successfully created,
-   *                    ReturnError if creation failed (out of memory, invalid
-   *                    limit, or system error).
+   * @return ReturnOK if the queue was created. ReturnError if queue_ is null,
+   *         limit_ is less than CONFIG_QUEUE_MINIMUM_LIMIT, or kernel memory
+   *         for the queue could not be allocated.
    *
-   * @sa xQueueDelete() - Delete a queue and free its resources
-   * @sa xQueueSend() - Send a message to a queue
-   * @sa xQueueReceive() - Receive a message from a queue
-   * @sa xQueuePeek() - Examine next message without removing it
-   * @sa xQueueMessagesWaiting() - Get number of messages in queue
-   * @sa xQueueIsQueueFull() - Check if queue is at capacity
-   * @sa xQueueIsQueueEmpty() - Check if queue has no messages
-   * @sa xQueueLockQueue() - Lock queue to prevent modifications
-   * @sa CONFIG_QUEUE_MINIMUM_LIMIT - Minimum queue capacity configuration
+   * @sa xQueueDelete()
+   * @sa xQueueSend()
+   * @sa xQueueReceive()
+   * @sa CONFIG_QUEUE_MINIMUM_LIMIT
+   * @sa CONFIG_MESSAGE_VALUE_BYTES
    */
   Return_t xQueueCreate(Queue_t **queue_, const Base_t limit_);
 
 
   /**
-   * @brief Delete a message queue and free its resources
+   * @brief Delete a message queue
    *
-   * Permanently removes a message queue and releases all associated kernel
-   * resources, including all queued messages. After deletion, the queue handle
-   * becomes invalid and must not be used in any subsequent queue operations.
-   * This operation is typically performed during cleanup, reconfiguration, or
-   * when a communication channel is no longer needed.
+   * Frees every message still waiting in the queue, then frees the queue. The
+   * waiting messages are lost; to keep them, receive them first. The handle is
+   * invalid afterwards, and passing it to any queue syscall returns
+   * ReturnError. A locked queue can be deleted without unlocking it first.
+   * Copies already returned by xQueuePeek() or xQueueReceive() are not
+   * affected; the caller still frees them with xMemFree().
    *
-   * xQueueDelete() immediately removes the queue and all its messages from the
-   * kernel, freeing both the queue structure and all message memory. Any
-   * messages that were waiting in the queue are lost—there is no mechanism to
-   * retrieve them after deletion. Tasks attempting to send or receive on a
-   * deleted queue will receive ReturnError.
-   *
-   * Key characteristics:
-   * - **Immediate deletion**: Queue and all messages removed immediately
-   * - **Message loss**: All pending messages are discarded
-   * - **Resource cleanup**: All kernel memory associated with queue is freed
-   * - **Handle invalidation**: Queue handle cannot be reused after deletion
-   * - **Non-blocking**: Returns immediately after cleanup completes
-   *
-   * Common deletion scenarios:
-   * - **Task cleanup**: Remove queues during task shutdown
-   * - **Dynamic reconfiguration**: Delete and recreate queues with different
-   * limits
-   * - **Resource reclamation**: Free unused queues to reduce memory usage
-   * - **Error recovery**: Clean up queues after initialization failures
-   *
-   * Example 1: Queue lifecycle management
    * @code
-   * Queue_t *commandQueue;
+   * Queue_t *queue = null;
    *
-   * void initCommandQueue(void) {
-   *   if (OK(xQueueCreate(&commandQueue, 10))) {
-   *     // Use queue for communication
-   *   }
-   * }
-   *
-   * void shutdownCommandQueue(void) {
-   *   // Delete queue when no longer needed
-   *   if (OK(xQueueDelete(commandQueue))) {
-   *     // Queue and all messages freed
+   * void closeQueue(void) {
+   *   if (OK(xQueueDelete(queue))) {
+   *     queue = null;
    *   }
    * }
    * @endcode
    *
-   * Example 2: Dynamic queue reconfiguration
-   * @code
-   * Queue_t *dataQueue;
+   * @param[in] queue_ Handle of the queue to delete. Must be a valid queue
+   *                   handle (see xQueueCreate()).
    *
-   * void resizeQueue(Base_t newLimit) {
-   *   // Delete existing queue
-   *   if (dataQueue != null) {
-   *     xQueueDelete(dataQueue);
-   *   }
+   * @return ReturnOK if the queue and its messages were freed. ReturnError if
+   *         queue_ is not a valid queue handle, in which case nothing is
+   *         changed.
    *
-   *   // Create new queue with different limit
-   *   if (OK(xQueueCreate(&dataQueue, newLimit))) {
-   *     // New queue ready
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Multiple queue cleanup
-   * @code
-   * Queue_t *queues[MAX_CHANNELS];
-   * Base_t queueCount = 0;
-   *
-   * void initQueues(void) {
-   *   for (Base_t i = 0; i < MAX_CHANNELS; i++) {
-   *     if (OK(xQueueCreate(&queues[i], 5))) {
-   *       queueCount++;
-   *     }
-   *   }
-   * }
-   *
-   * void shutdownQueues(void) {
-   *   for (Base_t i = 0; i < queueCount; i++) {
-   *     xQueueDelete(queues[i]);
-   *   }
-   *   queueCount = 0;
-   * }
-   * @endcode
-   *
-   * Example 4: Conditional queue cleanup
-   * @code
-   * Queue_t *eventQueue;
-   * Base_t queueActive = 0;
-   *
-   * void disableEvents(void) {
-   *   if (queueActive) {
-   *     xQueueDelete(eventQueue);
-   *     queueActive = 0;
-   *   }
-   * }
-   *
-   * void enableEvents(void) {
-   *   if (!queueActive) {
-   *     if (OK(xQueueCreate(&eventQueue, 8))) {
-   *       queueActive = 1;
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] queue_ Handle to the queue to delete. Must be a valid queue
-   *                   created with xQueueCreate(). After deletion, this handle
-   *                   becomes invalid.
-   *
-   * @return           ReturnOK if queue deleted successfully, ReturnError if
-   *                   deletion failed due to invalid queue handle or queue not
-   *                   found.
-   *
-   * @warning All messages pending in the queue are permanently lost when the
-   * queue is deleted. If you need to preserve messages, drain the queue with
-   * xQueueReceive() before calling xQueueDelete().
-   *
-   * @warning After xQueueDelete() returns successfully, the queue handle is
-   * invalid and must not be used in any subsequent operations. Using a deleted
-   * queue handle will result in ReturnError.
-   *
-   * @warning Deleting a queue that is actively used by multiple tasks can lead
-   * to errors if those tasks attempt to access the queue after deletion.
-   * Coordinate queue deletion across all tasks using the queue.
-   *
-   * @note xQueueDelete() frees all memory associated with the queue, including
-   * the queue structure and all message memory. This is the only way to reclaim
-   * kernel memory allocated for a queue.
-   *
-   * @note Unlike stopping a timer, which preserves the timer for reuse,
-   * deleting a queue permanently removes it. To reuse queue functionality,
-   * create a new queue with xQueueCreate().
-   *
-   * @sa xQueueCreate() - Create a message queue
-   * @sa xQueueReceive() - Receive messages before deletion
-   * @sa xQueueMessagesWaiting() - Check for pending messages
-   * @sa xTaskDelete() - Delete a task (similar resource cleanup pattern)
-   * @sa xTimerDelete() - Delete a timer (similar resource cleanup pattern)
+   * @sa xQueueCreate()
+   * @sa xQueueReceive()
    */
   Return_t xQueueDelete(Queue_t *queue_);
 
 
   /**
-   * @brief Query the maximum message capacity of a queue
+   * @brief Get the number of messages waiting in a queue
    *
-   * Retrieves the maximum number of messages (limit) that a queue can hold, as
-   * configured during queue creation with xQueueCreate(). This non-destructive
-   * query returns the queue's capacity, not the number of messages currently
-   * waiting. The limit represents the upper bound on how many messages can be
-   * queued before xQueueSend() returns ReturnError due to queue full.
+   * Sets res_ to the number of messages currently waiting in the queue, from 0
+   * up to the queue's limit. Despite its name, this syscall does not return the
+   * limit passed to xQueueCreate(). The queue is not changed.
    *
-   * Note: Despite the name "GetLength", this function returns the queue's
-   * maximum capacity (limit), not the current message count. To get the number
-   * of messages currently waiting, use xQueueMessagesWaiting().
-   *
-   * Common use cases:
-   * - **Capacity validation**: Verify queue created with expected limit
-   * - **Flow control**: Calculate available space before bulk sends
-   * - **Diagnostics**: Report queue configuration for debugging
-   * - **Dynamic adjustment**: Determine if queue needs resizing
-   *
-   * Example 1: Validate queue configuration
    * @code
-   * Queue_t *dataQueue;
-   * Base_t expectedLimit = 10;
+   * Queue_t *queue = null;
    *
-   * if (OK(xQueueCreate(&dataQueue, expectedLimit))) {
-   *   Base_t actualLimit;
-   *   if (OK(xQueueGetLength(dataQueue, &actualLimit))) {
-   *     if (actualLimit == expectedLimit) {
-   *       // Queue configured correctly
-   *     }
+   * Base_t queuedMessages(void) {
+   *   Base_t length = 0x0u;
+   *
+   *   if (ERROR(xQueueGetLength(queue, &length))) {
+   *     length = 0x0u;
    *   }
+   *
+   *   return length;
    * }
    * @endcode
    *
-   * Example 2: Calculate available queue space
-   * @code
-   * Queue_t *commandQueue;
+   * @param[in]  queue_ Handle of the queue. Must be a valid queue handle (see
+   *                    xQueueCreate()).
+   * @param[out] res_   Receives the number of messages in the queue.
    *
-   * Base_t getAvailableSpace(void) {
-   *   Base_t limit, waiting;
+   * @return ReturnOK on success. ReturnError if queue_ is not a valid queue
+   *         handle or res_ is null.
    *
-   *   if (OK(xQueueGetLength(commandQueue, &limit)) &&
-   *       OK(xQueueMessagesWaiting(commandQueue, &waiting))) {
-   *     return limit - waiting;
-   *   }
-   *   return 0;
-   * }
-   * @endcode
-   *
-   * Example 3: Queue utilization monitoring
-   * @code
-   * Queue_t *eventQueue;
-   *
-   * void reportQueueStatus(void) {
-   *   Base_t limit, waiting;
-   *
-   *   if (OK(xQueueGetLength(eventQueue, &limit)) &&
-   *       OK(xQueueMessagesWaiting(eventQueue, &waiting))) {
-   *     Base_t utilization = (waiting * 100) / limit;
-   *     printf("Queue: %d/%d messages (%d%% full)\n",
-   *            waiting, limit, utilization);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in]  queue_ Handle to the queue to query. Must be a valid queue
-   *                    created with xQueueCreate().
-   * @param[out] res_   Pointer to variable receiving the queue limit (maximum
-   *                    capacity). On success, contains the limit value
-   *                    specified during xQueueCreate().
-   *
-   * @return            ReturnOK if query succeeded, ReturnError if query failed
-   *                    due to invalid queue handle or queue not found.
-   *
-   * @warning This function returns the queue's maximum capacity (limit), NOT
-   * the current number of messages. Use xQueueMessagesWaiting() to get the
-   * current message count.
-   *
-   * @note The returned limit is constant for the lifetime of the queue—it
-   * cannot be changed after creation. To change capacity, delete and recreate
-   * the queue.
-   *
-   * @sa xQueueMessagesWaiting() - Get current message count
-   * @sa xQueueIsQueueFull() - Check if queue is at capacity
-   * @sa xQueueIsQueueEmpty() - Check if queue has no messages
-   * @sa xQueueCreate() - Create queue with specified limit
+   * @sa xQueueIsQueueEmpty()
+   * @sa xQueueIsQueueFull()
+   * @sa xQueueMessagesWaiting()
    */
   Return_t xQueueGetLength(const Queue_t *queue_, Base_t *res_);
 
 
   /**
-   * @brief Check if a message queue has no messages waiting
+   * @brief Check whether a queue is empty
    *
-   * Queries whether a message queue is empty (contains zero messages). This
-   * non-destructive check allows tasks to determine if messages are available
-   * before attempting to receive, enabling conditional receive logic and
-   * avoiding unnecessary xQueueReceive() calls on empty queues. A queue is
-   * considered empty when it contains no messages, regardless of its maximum
-   * capacity.
+   * Sets res_ to true if no message is waiting in the queue and to false if at
+   * least one is. The queue is not changed. xQueueMessagesWaiting() gives the
+   * opposite answer.
    *
-   * Common use cases:
-   * - **Conditional receive**: Only call xQueueReceive() if messages available
-   * - **Flow control**: Check for messages before processing
-   * - **Diagnostics**: Monitor queue activity
-   * - **Polling loops**: Detect when queue has been drained
-   *
-   * Example 1: Conditional message processing
    * @code
-   * Queue_t *eventQueue;
+   * Queue_t *queue = null;
    *
-   * void processEvents(void) {
-   *   Base_t isEmpty;
+   * void discardAll(void) {
+   *   Base_t empty = false;
    *
-   *   if (OK(xQueueIsQueueEmpty(eventQueue, &isEmpty)) && !isEmpty) {
-   *     // Queue has messages - process them
-   *     QueueMessage_t *msg;
-   *     while (OK(xQueueReceive(eventQueue, &msg))) {
-   *       handleEvent(msg);
-   *       xMemFree((Addr_t *)msg);
+   *   while (OK(xQueueIsQueueEmpty(queue, &empty)) && !empty) {
+   *     if (ERROR(xQueueDropMessage(queue))) {
+   *       break;
    *     }
    *   }
    * }
    * @endcode
    *
-   * Example 2: Wait for messages
-   * @code
-   * Queue_t *dataQueue;
+   * @param[in]  queue_ Handle of the queue. Must be a valid queue handle (see
+   *                    xQueueCreate()).
+   * @param[out] res_   Receives true if the queue is empty, false otherwise.
    *
-   * // HeliOS tasks cannot block, so return and check again the next time the task runs
-   * void dataTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t isEmpty;
+   * @return ReturnOK on success. ReturnError if queue_ is not a valid queue
+   *         handle or res_ is null.
    *
-   *   if (OK(xQueueIsQueueEmpty(dataQueue, &isEmpty)) && !isEmpty) {
-   *     // Message available - process it
-   *     QueueMessage_t *msg;
-   *     if (OK(xQueueReceive(dataQueue, &msg))) {
-   *       processData(msg);
-   *       xMemFree((Addr_t *)msg);
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Drain queue completely
-   * @code
-   * Queue_t *commandQueue;
-   *
-   * void drainQueue(void) {
-   *   Base_t isEmpty;
-   *
-   *   if (OK(xQueueIsQueueEmpty(commandQueue, &isEmpty))) {
-   *     while (!isEmpty) {
-   *       QueueMessage_t *msg;
-   *       if (OK(xQueueReceive(commandQueue, &msg))) {
-   *         xMemFree((Addr_t *)msg);
-   *       }
-   *       xQueueIsQueueEmpty(commandQueue, &isEmpty);
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in]  queue_ Handle to the queue to query. Must be a valid queue
-   *                    created with xQueueCreate().
-   * @param[out] res_   Pointer to variable receiving the empty status. Set to
-   *                    non-zero (true) if queue is empty, zero (false) if queue
-   *                    contains one or more messages.
-   *
-   * @return            ReturnOK if query succeeded, ReturnError if query failed
-   *                    due to invalid queue handle or queue not found.
-   *
-   * @note This is a snapshot query—in multitasking environments, the queue
-   * state may change immediately after the check if other tasks send messages.
-   *
-   * @note xQueueIsQueueEmpty() is equivalent to checking if
-   * xQueueMessagesWaiting() returns 0, but provides a more readable API for
-   * empty checks.
-   *
-   * @sa xQueueMessagesWaiting() - Get exact message count
-   * @sa xQueueIsQueueFull() - Check if queue is at capacity
-   * @sa xQueueReceive() - Receive message from queue
-   * @sa xQueuePeek() - Check message without removing it
+   * @sa xQueueMessagesWaiting()
+   * @sa xQueueGetLength()
+   * @sa xQueueIsQueueFull()
    */
   Return_t xQueueIsQueueEmpty(const Queue_t *queue_, Base_t *res_);
 
 
   /**
-   * @brief Check if a message queue is at maximum capacity
+   * @brief Check whether a queue is full
    *
-   * Queries whether a message queue is full (at maximum capacity). This check
-   * allows tasks to determine if there is space available before attempting to
-   * send, enabling flow control and preventing message loss. A queue is
-   * considered full when the number of waiting messages equals the limit
-   * specified during xQueueCreate(). When full, xQueueSend() will return
-   * ReturnError.
+   * Sets res_ to true if the number of messages waiting in the queue has
+   * reached the limit passed to xQueueCreate() and to false otherwise. The
+   * queue is not changed. xQueueSend() fails on a full queue; it can also fail
+   * on a queue that is not full, if the queue is locked or kernel memory is
+   * exhausted.
    *
-   * Common use cases:
-   * - **Conditional send**: Only send if space available
-   * - **Flow control**: Back off when queue approaches capacity
-   * - **Overflow prevention**: Detect and handle full queue conditions
-   * - **Diagnostics**: Monitor queue utilization and congestion
+   * In this example the producer skips reading the sensor while the queue has
+   * no room for the reading.
    *
-   * Example 1: Conditional message send
    * @code
-   * Queue_t *commandQueue;
+   * Queue_t *queue = null;
+   * Word_t overruns = 0x0u;
    *
-   * Return_t sendCommand(Byte_t *cmd, Base_t size) {
-   *   Base_t isFull;
+   * void producerTask(Task_t *task_, TaskParm_t *parm_) {
+   *   Base_t full = true;
+   *   Byte_t value;
    *
-   *   if (OK(xQueueIsQueueFull(commandQueue, &isFull))) {
-   *     if (isFull) {
-   *       logWarning("Command queue full - dropping command");
-   *       return ReturnError;
-   *     }
+   *   if (OK(xQueueIsQueueFull(queue, &full)) && !full) {
+   *     value = readSensor();
    *
-   *     // Space available - send message
-   *     return xQueueSend(commandQueue, size, cmd);
-   *   }
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * Example 2: Flow control with backoff
-   * @code
-   * Queue_t *dataQueue;
-   *
-   * // HeliOS tasks cannot block, so leave the data pending and retry the next time the task runs
-   * Return_t sendDataWithBackoff(Byte_t *data, Base_t size) {
-   *   static Base_t retries = 0;
-   *   Base_t isFull;
-   *
-   *   if (OK(xQueueIsQueueFull(dataQueue, &isFull)) && !isFull) {
-   *     // Space available - send now
-   *     if (OK(xQueueSend(dataQueue, size, data))) {
-   *       retries = 0;
-   *       return ReturnOK;
-   *     }
-   *   }
-   *
-   *   // Queue full - give up after 10 attempts
-   *   if (++retries >= 10) {
-   *     logError("Failed to send data - queue full");
-   *     retries = 0;
-   *   }
-   *
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * Example 3: Monitor queue pressure
-   * @code
-   * Queue_t *eventQueue;
-   *
-   * void monitorQueuePressure(void) {
-   *   Base_t isFull, waiting;
-   *
-   *   if (OK(xQueueIsQueueFull(eventQueue, &isFull)) && isFull) {
-   *     logWarning("Event queue at capacity");
-   *   } else if (OK(xQueueMessagesWaiting(eventQueue, &waiting))) {
-   *     Base_t limit;
-   *     if (OK(xQueueGetLength(eventQueue, &limit))) {
-   *       if (waiting > (limit * 80) / 100) {
-   *         logWarning("Event queue nearly full: %d/%d", waiting, limit);
-   *       }
+   *     if (ERROR(xQueueSend(queue, 0x1u, &value))) {
+   *       overruns++;
    *     }
    *   }
    * }
    * @endcode
    *
-   * @param[in]  queue_ Handle to the queue to query. Must be a valid queue
-   *                    created with xQueueCreate().
-   * @param[out] res_   Pointer to variable receiving the full status. Set to
-   *                    non-zero (true) if queue is full, zero (false) if queue
-   *                    has space for more messages.
+   * @param[in]  queue_ Handle of the queue. Must be a valid queue handle (see
+   *                    xQueueCreate()).
+   * @param[out] res_   Receives true if the queue is full, false otherwise.
    *
-   * @return            ReturnOK if query succeeded, ReturnError if query failed
-   *                    due to invalid queue handle or queue not found.
+   * @return ReturnOK on success. ReturnError if queue_ is not a valid queue
+   *         handle or res_ is null.
    *
-   * @note This is a snapshot query—in multitasking environments, the queue
-   * state may change immediately after the check if other tasks receive
-   * messages.
-   *
-   * @note xQueueIsQueueFull() checks if message count equals the limit. To
-   * check for nearly-full conditions, use xQueueMessagesWaiting() and compare
-   * to xQueueGetLength().
-   *
-   * @sa xQueueMessagesWaiting() - Get exact message count
-   * @sa xQueueIsQueueEmpty() - Check if queue has no messages
-   * @sa xQueueGetLength() - Get queue capacity
-   * @sa xQueueSend() - Send message (fails when queue is full)
+   * @sa xQueueIsQueueEmpty()
+   * @sa xQueueGetLength()
+   * @sa xQueueSend()
    */
   Return_t xQueueIsQueueFull(const Queue_t *queue_, Base_t *res_);
 
 
   /**
-   * @brief Query the number of messages currently in a queue
+   * @brief Check whether any message is waiting in a queue
    *
-   * Retrieves the count of messages currently waiting in a queue. This
-   * non-destructive query provides precise queue occupancy information,
-   * allowing tasks to make informed decisions about message processing, flow
-   * control, and resource allocation. The count represents messages
-   * successfully sent with xQueueSend() but not yet received with
-   * xQueueReceive().
+   * Sets res_ to true if at least one message is waiting in the queue and to
+   * false if the queue is empty. This is a yes-or-no answer, not a count: use
+   * xQueueGetLength() for the number of messages. The queue is not changed.
+   * xQueueIsQueueEmpty() gives the opposite answer.
    *
-   * Common use cases:
-   * - **Batch processing**: Process multiple messages when threshold reached
-   * - **Queue utilization**: Monitor queue load and congestion
-   * - **Flow control**: Throttle senders based on queue depth
-   * - **Diagnostics**: Report queue activity for debugging
-   *
-   * Example 1: Batch message processing
    * @code
-   * Queue_t *eventQueue;
+   * Queue_t *queue = null;
    *
-   * #define BATCH_THRESHOLD 5
+   * void consumerTask(Task_t *task_, TaskParm_t *parm_) {
+   *   Base_t waiting = false;
+   *   QueueMessage_t *message = null;
    *
-   * void processBatchEvents(void) {
-   *   Base_t waiting;
-   *
-   *   if (OK(xQueueMessagesWaiting(eventQueue, &waiting))) {
-   *     if (waiting >= BATCH_THRESHOLD) {
-   *       // Process messages in batch for efficiency
-   *       for (Base_t i = 0; i < waiting; i++) {
-   *         QueueMessage_t *msg;
-   *         if (OK(xQueueReceive(eventQueue, &msg))) {
-   *           handleEvent(msg);
-   *           xMemFree((Addr_t *)msg);
-   *         }
-   *       }
+   *   if (OK(xQueueMessagesWaiting(queue, &waiting)) && waiting) {
+   *     if (OK(xQueueReceive(queue, &message))) {
+   *       handleMessage(message->messageValue, message->messageBytes);
+   *       xMemFree(message);
    *     }
    *   }
    * }
    * @endcode
    *
-   * Example 2: Queue utilization monitoring
-   * @code
-   * Queue_t *commandQueue;
+   * @param[in]  queue_ Handle of the queue. Must be a valid queue handle (see
+   *                    xQueueCreate()).
+   * @param[out] res_   Receives true if the queue holds at least one message,
+   *                    false if it is empty.
    *
-   * void reportQueueStats(void) {
-   *   Base_t waiting, limit;
+   * @return ReturnOK on success. ReturnError if queue_ is not a valid queue
+   *         handle or res_ is null.
    *
-   *   if (OK(xQueueMessagesWaiting(commandQueue, &waiting)) &&
-   *       OK(xQueueGetLength(commandQueue, &limit))) {
-   *     Base_t utilization = (waiting * 100) / limit;
-   *     printf("Queue: %d/%d messages (%d%% full)\n",
-   *            waiting, limit, utilization);
-   *
-   *     if (utilization > 90) {
-   *       logWarning("Queue nearly full - consider increasing capacity");
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Producer flow control
-   * @code
-   * Queue_t *dataQueue;
-   *
-   * #define HIGH_WATER_MARK 8
-   * #define LOW_WATER_MARK 3
-   *
-   * static Base_t producerThrottled = 0;
-   *
-   * void produceData(Byte_t *data, Base_t size) {
-   *   Base_t waiting;
-   *
-   *   if (OK(xQueueMessagesWaiting(dataQueue, &waiting))) {
-   *     // Implement hysteresis for flow control
-   *     if (waiting >= HIGH_WATER_MARK) {
-   *       producerThrottled = 1;
-   *       logInfo("Producer throttled - queue depth: %d", waiting);
-   *     } else if (waiting <= LOW_WATER_MARK) {
-   *       producerThrottled = 0;
-   *     }
-   *
-   *     if (!producerThrottled) {
-   *       xQueueSend(dataQueue, size, data);
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in]  queue_ Handle to the queue to query. Must be a valid queue
-   *                    created with xQueueCreate().
-   * @param[out] res_   Pointer to variable receiving the message count. On
-   *                    success, contains the number of messages currently
-   *                    waiting (0 to limit).
-   *
-   * @return            ReturnOK if query succeeded, ReturnError if query failed
-   *                    due to invalid queue handle or queue not found.
-   *
-   * @note This is a snapshot query—in multitasking environments, the message
-   * count may change immediately after the query if other tasks send or receive
-   * messages.
-   *
-   * @note The count includes all messages from the head to the tail of the
-   * queue. Messages accessed with xQueuePeek() are still counted as waiting.
-   *
-   * @sa xQueueIsQueueEmpty() - Check if count is zero (no messages)
-   * @sa xQueueIsQueueFull() - Check if count equals limit (at capacity)
-   * @sa xQueueGetLength() - Get queue maximum capacity
-   * @sa xQueueReceive() - Remove and receive next message
-   * @sa xQueueSend() - Add message to queue
+   * @sa xQueueIsQueueEmpty()
+   * @sa xQueueGetLength()
+   * @sa xQueueReceive()
    */
   Return_t xQueueMessagesWaiting(const Queue_t *queue_, Base_t *res_);
 
 
   /**
-   * @brief Send a message to a queue (producer operation)
+   * @brief Send a message to a queue
    *
-   * Adds a message to the specified queue, copying the provided data into the
-   * queue's internal storage. This is the primary mechanism for tasks to send
-   * data to other tasks in a producer-consumer pattern. The operation is
-   * non-blocking and returns immediately whether successful or not.
+   * Copies bytes_ bytes from value_ into a new message and adds it to the end
+   * of the queue. Exactly bytes_ bytes are read from value_; the rest of the
+   * message's CONFIG_MESSAGE_VALUE_BYTES-byte value is set to zero. The caller
+   * may reuse value_ as soon as the call returns. The message is allocated from
+   * kernel memory and freed when it is received or dropped.
    *
-   * Messages are stored in FIFO order and will be retrieved by xQueueReceive()
-   * in the same order they were sent. Each message is a byte array up to
-   * CONFIG_MESSAGE_VALUE_BYTES (default 8) bytes, allowing flexible message
-   * formats including structures, commands, sensor readings, or any other data
-   * that fits within the size limit.
+   * The call does not block. It fails, and leaves the queue unchanged, if the
+   * queue is full, if it is locked with xQueueLockQueue(), or if kernel memory
+   * for the message cannot be allocated. To send more than
+   * CONFIG_MESSAGE_VALUE_BYTES bytes, split the data over several messages or
+   * raise CONFIG_MESSAGE_VALUE_BYTES.
    *
-   * Message Sending Process:
-   * 1. Check if queue has space (not full)
-   * 2. Copy message data into queue storage
-   * 3. Increment queue message count
-   * 4. Return success or failure immediately (non-blocking)
-   *
-   * Common Message Patterns:
-   * - **Commands**: Single byte command codes (e.g., 0x01 = START, 0x02 = STOP)
-   * - **Sensor data**: Multi-byte readings packed into message
-   * - **Events**: Event type and optional data
-   * - **Pointers**: Address of larger data structure (use with caution)
-   * - **Structures**: Small structs that fit within byte limit
-   *
-   * @warning Messages are limited to CONFIG_MESSAGE_VALUE_BYTES bytes (default
-   * 8). Attempting to send larger messages will fail. For larger data, consider
-   * sending a pointer to heap-allocated data or using multiple messages.
-   *
-   * @warning The message data is COPIED into the queue. The original buffer can
-   * be reused or freed immediately after xQueueSend() returns. The queue
-   * maintains its own copy.
-   *
-   * @note If the queue is full, xQueueSend() returns ReturnError immediately
-   * without blocking. Check queue status with xQueueIsQueueFull() before
-   * sending if needed, or handle send failures appropriately.
-   *
-   * @note Messages are copied, not moved. This ensures the sender retains
-   * control of its data and prevents aliasing issues.
-   *
-   * Example Usage:
    * @code
-   * Queue_t *dataQueue;
-   * xQueueCreate(&dataQueue, 10);
+   * Queue_t *queue = null;
+   * Word_t dropped = 0x0u;
    *
-   * // Send a simple command byte
-   * uint8_t command = 0x42;
-   * if (OK(xQueueSend(dataQueue, 1, &command))) {
-   *   // Command queued successfully
-   * }
+   * void senderTask(Task_t *task_, TaskParm_t *parm_) {
+   *   Byte_t command = 0x42u;
+   *   Byte_t reading[2];
    *
-   * // Send sensor reading (multi-byte)
-   * typedef struct {
-   *   uint16_t temperature;
-   *   uint16_t humidity;
-   * } SensorReading_t;
+   *   reading[0] = 0x12u;
+   *   reading[1] = 0x34u;
    *
-   * SensorReading_t reading;
-   * reading.temperature = 2350;  // 23.50°C
-   * reading.humidity = 6500;     // 65.00%
-   *
-   * if (OK(xQueueSend(dataQueue, sizeof(SensorReading_t), (Byte_t *)&reading))) {
-   *   // Sensor data queued
-   * } else {
-   *   // Queue full - handle overflow
-   *   handleQueueOverflow();
-   * }
-   *
-   * // Producer task example
-   * void sensorTask(Task_t *task, TaskParm_t *parm) {
-   *   uint8_t sensorData[4];
-   *
-   *   readSensors(sensorData);
-   *
-   *   // Try to send, handle failure
-   *   if (ERROR(xQueueSend(dataQueue, sizeof(sensorData), sensorData))) {
-   *     // Queue full - either drop data or wait
-   *     dataSamplesDropped++;
+   *   if (ERROR(xQueueSend(queue, 0x1u, &command))) {
+   *     dropped++;
    *   }
-   * }
    *
-   * // Check queue space before sending
-   * Base_t isFull;
-   * if (OK(xQueueIsQueueFull(dataQueue, &isFull)) && !isFull) {
-   *   // Safe to send
-   *   xQueueSend(dataQueue, msgSize, msgData);
+   *   if (ERROR(xQueueSend(queue, (Base_t) sizeof(reading), reading))) {
+   *     dropped++;
+   *   }
    * }
    * @endcode
    *
-   * @param[in] queue_ Handle of the queue to send to. Must be a valid queue
-   *                   handle previously returned by xQueueCreate().
-   * @param[in] bytes_ Size of the message in bytes. Must be greater than 0 and
-   *                   not exceed CONFIG_MESSAGE_VALUE_BYTES (default 8).
-   * @param[in] value_ Pointer to the message data to send. The data will be
-   *                   copied into the queue, so this buffer can be reused after
-   *                   the call.
+   * @param[in] queue_ Handle of the queue. Must be a valid queue handle (see
+   *                   xQueueCreate()).
+   * @param[in] bytes_ Number of bytes to send, from 1 to
+   *                   CONFIG_MESSAGE_VALUE_BYTES (default 8).
+   * @param[in] value_ The bytes to send. Must point to at least bytes_ readable
+   *                   bytes.
    *
-   * @return           ReturnOK if the message was successfully added to the
-   *                   queue, ReturnError if the send failed (queue full,
-   *                   invalid queue handle, invalid size, or null value
-   *                   pointer).
+   * @return ReturnOK if the message was added to the queue. ReturnError if
+   *         queue_ is not a valid queue handle, bytes_ is 0 or greater than
+   *         CONFIG_MESSAGE_VALUE_BYTES, value_ is null, the queue is full or
+   *         locked, or kernel memory for the message could not be allocated.
    *
-   * @sa xQueueReceive() - Receive a message from the queue (consumer operation)
-   * @sa xQueuePeek() - Examine next message without removing it
-   * @sa xQueueIsQueueFull() - Check if queue is at capacity
-   * @sa xQueueMessagesWaiting() - Get number of messages in queue
-   * @sa xQueueCreate() - Create a new message queue
-   * @sa xQueueLockQueue() - Lock queue during critical operations
-   * @sa CONFIG_MESSAGE_VALUE_BYTES - Maximum message size configuration
+   * @sa xQueueReceive()
+   * @sa xQueueIsQueueFull()
+   * @sa xQueueLockQueue()
+   * @sa CONFIG_MESSAGE_VALUE_BYTES
    */
   Return_t xQueueSend(Queue_t *queue_, const Base_t bytes_, const Byte_t *value_);
 
 
   /**
-   * @brief Examine the next queue message without removing it
+   * @brief Copy the oldest message in a queue without removing it
    *
-   * Retrieves a copy of the oldest message from the queue without removing it,
-   * allowing inspection of queue contents without consuming messages. Unlike
-   * xQueueReceive(), which removes the message, xQueuePeek() leaves the queue
-   * unchanged—the message remains available for subsequent peek or receive
-   * operations. This enables conditional message processing and queue
-   * inspection.
+   * Allocates a QueueMessage_t from the heap, copies the oldest message in the
+   * queue into it and returns its address in message_. The message stays in
+   * the queue, so repeated calls return copies of the same message until it is
+   * removed with xQueueReceive() or xQueueDropMessage(). In the copy,
+   * messageBytes is the size passed to xQueueSend(), messageValue[0] to
+   * messageValue[messageBytes - 1] hold the message, and any remaining bytes of
+   * messageValue are zero.
    *
-   * The peeked message is allocated from the heap as a copy—the original
-   * message stays in the queue. The caller must free the peeked message copy
-   * with xMemFree() after use. Multiple peek calls return the same message
-   * until it is removed with xQueueReceive() or xQueueDropMessage().
+   * The caller owns the copy and must free it with xMemFree(). If the queue is
+   * empty, the call returns ReturnError and allocates nothing.
    *
-   * Common use cases:
-   * - **Conditional processing**: Inspect message before deciding to receive
-   * - **Message filtering**: Check message type/priority before consuming
-   * - **Queue monitoring**: Examine next message without affecting queue state
-   * - **Priority handling**: Process high-priority messages first
-   *
-   * Example 1: Priority message handling
    * @code
-   * Queue_t *eventQueue;
+   * Queue_t *queue = null;
    *
-   * #define MSG_PRIORITY_HIGH 1
-   * #define MSG_PRIORITY_NORMAL 0
+   * Base_t nextIsUrgent(void) {
+   *   QueueMessage_t *message = null;
+   *   Base_t urgent = false;
    *
-   * void processEvents(void) {
-   *   QueueMessage_t *msg;
-   *
-   *   // Peek at next message
-   *   if (OK(xQueuePeek(eventQueue, &msg))) {
-   *     Byte_t priority = msg->messageValue[0];  // Assume first byte is priority
-   *
-   *     if (priority == MSG_PRIORITY_HIGH) {
-   *       // High priority - receive and process immediately
-   *       xMemFree((Addr_t *)msg); // Free peek copy
-   *       xQueueReceive(eventQueue, &msg);
-   *       handleHighPriority(msg);
-   *       xMemFree((Addr_t *)msg);
-   *     } else {
-   *       // Normal priority - skip for now
-   *       xMemFree((Addr_t *)msg); // Free peek copy
+   *   if (OK(xQueuePeek(queue, &message))) {
+   *     if (0x01u == message->messageValue[0]) {
+   *       urgent = true;
    *     }
+   *
+   *     xMemFree(message);
    *   }
+   *
+   *   return urgent;
    * }
    * @endcode
    *
-   * Example 2: Message type filtering
-   * @code
-   * Queue_t *commandQueue;
+   * @param[in]  queue_   Handle of the queue. Must be a valid queue handle (see
+   *                      xQueueCreate()).
+   * @param[out] message_ Receives the address of the heap copy of the message.
+   *                      Use it only if the call returns ReturnOK.
    *
-   * Base_t hasCommandType(Byte_t type) {
-   *   QueueMessage_t *msg;
+   * @return ReturnOK if a copy was returned. ReturnError if queue_ is not a
+   *         valid queue handle, message_ is null, the queue is empty, or the
+   *         heap has no room for the copy. The queue is never changed.
    *
-   *   // Peek without consuming
-   *   if (OK(xQueuePeek(commandQueue, &msg))) {
-   *     Byte_t cmdType = msg->messageValue[0];
-   *     xMemFree((Addr_t *)msg);
-   *     return (cmdType == type);
-   *   }
-   *   return 0;
-   * }
-   * @endcode
-   *
-   * @param[in]  queue_   Handle to the queue to peek. Must be a valid queue
-   *                      created with xQueueCreate().
-   * @param[out] message_ Pointer to QueueMessage_t *structure receiving a copy
-   *                      of the message. Memory is allocated for message->value
-   *                      and must be freed with xMemFree() after use.
-   *
-   * @return              ReturnOK if message peeked successfully, ReturnError
-   *                      if peek failed due to empty queue, invalid queue
-   *                      handle, or memory allocation failure.
-   *
-   * @warning The peeked message is a heap-allocated COPY. You must free it with
-   * xMemFree() even though the original message remains in the queue.
-   *
-   * @warning Multiple peeks return the SAME message until it is removed. If you
-   * peek, then another task receives the message, subsequent peeks will return
-   * the next message in the queue.
-   *
-   * @note xQueuePeek() does not modify the queue state—message count and queue
-   * position remain unchanged.
-   *
-   * @sa xQueueReceive() - Receive and remove message
-   * @sa xQueueDropMessage() - Remove message without retrieving
-   * @sa xQueueMessagesWaiting() - Check if messages available before peeking
-   * @sa xMemFree() - Free peeked message copy
+   * @sa xQueueReceive()
+   * @sa xQueueDropMessage()
+   * @sa QueueMessage_t
+   * @sa xMemFree()
    */
   Return_t xQueuePeek(const Queue_t *queue_, QueueMessage_t **message_);
 
 
   /**
-   * @brief Remove the next message from queue without retrieving it
+   * @brief Remove the oldest message from a queue without reading it
    *
-   * Removes and discards the oldest message from the queue without retrieving
-   * its contents. This operation decrements the message count and frees the
-   * message memory, but does not return the message data to the caller. Use
-   * this when you want to skip or discard messages without processing them.
+   * Removes the oldest message from the queue and frees it. Nothing is copied
+   * or allocated, so this is the cheapest way to discard a message, for example
+   * after inspecting it with xQueuePeek(). It works on a locked queue.
    *
-   * Unlike xQueueReceive() which allocates and returns the message,
-   * xQueueDropMessage() simply removes the message and frees its memory
-   * immediately. This is more efficient when message content is not needed—for
-   * example, when clearing stale messages, handling overflow conditions, or
-   * implementing message filtering.
-   *
-   * Common use cases:
-   * - **Queue clearing**: Discard all messages when resetting state
-   * - **Message filtering**: Skip unwanted messages after peeking
-   * - **Overflow handling**: Drop old messages when queue backs up
-   * - **Selective processing**: Discard messages based on peek inspection
-   *
-   * Example 1: Clear all messages from queue
    * @code
-   * Queue_t *eventQueue;
+   * Queue_t *queue = null;
    *
-   * void clearQueue(void) {
-   *   Base_t isEmpty;
+   * void keepNewestOnly(void) {
+   *   Base_t length = 0x0u;
    *
-   *   if (OK(xQueueIsQueueEmpty(eventQueue, &isEmpty))) {
-   *     while (!isEmpty) {
-   *       xQueueDropMessage(eventQueue);
-   *       xQueueIsQueueEmpty(eventQueue, &isEmpty);
+   *   while (OK(xQueueGetLength(queue, &length)) && (0x1u < length)) {
+   *     if (ERROR(xQueueDropMessage(queue))) {
+   *       break;
    *     }
    *   }
    * }
    * @endcode
    *
-   * Example 2: Selective message processing with peek and drop
-   * @code
-   * Queue_t *dataQueue;
+   * @param[in] queue_ Handle of the queue. Must be a valid queue handle (see
+   *                   xQueueCreate()).
    *
-   * void processOnlyValidMessages(void) {
-   *   Base_t waiting;
+   * @return ReturnOK if a message was removed. ReturnError if queue_ is not a
+   *         valid queue handle or the queue is empty.
    *
-   *   if (OK(xQueueMessagesWaiting(dataQueue, &waiting))) {
-   *     for (Base_t i = 0; i < waiting; i++) {
-   *       QueueMessage_t *msg;
-   *
-   *       if (OK(xQueuePeek(dataQueue, &msg))) {
-   *         Byte_t msgType = msg->messageValue[0];
-   *         xMemFree((Addr_t *)msg);  // Free peek copy
-   *
-   *         if (isValidMessageType(msgType)) {
-   *           // Valid - receive and process
-   *           if (OK(xQueueReceive(dataQueue, &msg))) {
-   *             processMessage(msg);
-   *             xMemFree((Addr_t *)msg);
-   *           }
-   *         } else {
-   *           // Invalid - drop without retrieving
-   *           xQueueDropMessage(dataQueue);
-   *         }
-   *       }
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Drop stale messages on timeout
-   * @code
-   * Queue_t *timeStampedQueue;
-   * Timer_t *timeoutTimer;
-   *
-   * void dropStaleMessages(void) {
-   *   Base_t expired;
-   *
-   *   if (OK(xTimerHasTimerExpired(timeoutTimer, &expired)) && expired) {
-   *     // Timeout elapsed - drop oldest message
-   *     xQueueDropMessage(timeStampedQueue);
-   *     xTimerReset(timeoutTimer);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] queue_ Handle to the queue from which to drop a message. Must be
-   *                   a valid queue created with xQueueCreate().
-   *
-   * @return           ReturnOK if message dropped successfully, ReturnError if
-   *                   operation failed due to empty queue or invalid queue
-   *                   handle.
-   *
-   * @warning The dropped message is permanently lost—there is no way to
-   * retrieve it after calling xQueueDropMessage(). If you need the message
-   * content, use xQueueReceive() instead.
-   *
-   * @note xQueueDropMessage() is more efficient than xQueueReceive() followed
-   * by xMemFree() because it avoids allocating memory for the message copy.
-   *
-   * @note If the queue is empty, xQueueDropMessage() returns ReturnError
-   * immediately.
-   *
-   * @sa xQueueReceive() - Receive and retrieve message
-   * @sa xQueuePeek() - Examine message without removing it
-   * @sa xQueueMessagesWaiting() - Check message count before dropping
-   * @sa xQueueIsQueueEmpty() - Check if queue has messages
+   * @sa xQueuePeek()
+   * @sa xQueueReceive()
    */
   Return_t xQueueDropMessage(Queue_t *queue_);
 
 
   /**
-   * @brief Receive and remove a message from a queue (consumer operation)
+   * @brief Receive the oldest message from a queue and remove it
    *
-   * Retrieves the oldest message from the specified queue and removes it,
-   * making space for new messages. This is the primary mechanism for tasks to
-   * receive data from other tasks in a producer-consumer pattern. The operation
-   * is non-blocking and returns immediately whether a message is available or
-   * not.
+   * Allocates a QueueMessage_t from the heap, copies the oldest message in the
+   * queue into it, returns its address in message_ and then removes the
+   * message from the queue. In the copy, messageBytes is the size passed to
+   * xQueueSend(), messageValue[0] to messageValue[messageBytes - 1] hold the
+   * message, and any remaining bytes of messageValue are zero.
    *
-   * This function combines the operations of xQueuePeek() (examine message) and
-   * xQueueDropMessage() (remove message) into a single atomic operation,
-   * ensuring thread-safe message retrieval even with multiple consumers.
+   * The caller owns the copy and must free it with xMemFree(). The call does
+   * not block: if the queue is empty it returns ReturnError and allocates
+   * nothing. If the heap has no room for the copy, the call fails and the
+   * message stays in the queue. It works on a locked queue.
    *
-   * The received message is allocated from the heap and must be freed by the
-   * caller using xMemFree() after processing. This heap allocation is necessary
-   * because message size is variable.
+   * @note messageValue is a byte array with no particular alignment. Copy a
+   * multi-byte value out of it with memcpy() rather than casting the pointer.
    *
-   * Message Receiving Process:
-   * 1. Check if queue has messages (not empty)
-   * 2. Allocate QueueMessage_t * structure from heap
-   * 3. Copy oldest message data into structure
-   * 4. Remove message from queue
-   * 5. Return message structure to caller
-   * 6. Caller processes message then frees with xMemFree()
-   *
-   * Typical Consumer Pattern:
-   * 1. Check if messages are waiting (optional optimization)
-   * 2. Call xQueueReceive() to get message
-   * 3. Check return value - success means message received
-   * 4. Process message->message bytes (size is in message->size)
-   * 5. Free message structure with xMemFree()
-   *
-   * @warning The returned message structure is allocated from the heap and MUST
-   * be freed by the caller using xMemFree(). Failing to free messages will
-   * cause memory leaks and eventually exhaust available heap memory.
-   *
-   * @note If the queue is empty, xQueueReceive() returns ReturnError
-   * immediately without blocking. Check queue status with xQueueIsQueueEmpty()
-   * or xQueueMessagesWaiting() before receiving if needed.
-   *
-   * @note The QueueMessage_t *structure contains:
-   *       - message->size: Number of bytes in the message
-   *       - message->message: Pointer to the message data bytes
-   *
-   * @note Unlike xQueuePeek() which leaves the message in the queue,
-   * xQueueReceive() removes the message, allowing the next message to be
-   * retrieved on the next call.
-   *
-   * Example Usage:
    * @code
-   * Queue_t *commandQueue;
-   * xQueueCreate(&commandQueue, 10);
+   * Queue_t *queue = null;
    *
-   * // Consumer task: Process commands from queue
-   * void commandProcessorTask(Task_t *task, TaskParm_t *parm) {
-   *   QueueMessage_t *msg = null;
+   * void consumerTask(Task_t *task_, TaskParm_t *parm_) {
+   *   QueueMessage_t *message = null;
    *
-   *   // Try to receive a message
-   *   if (OK(xQueueReceive(commandQueue, &msg))) {
-   *     // Message received successfully
-   *
-   *     // Process based on message size and content
-   *     if (msg->messageBytes == 1) {
-   *       // Single byte command
-   *       uint8_t cmd = msg->messageValue[0];
-   *       handleCommand(cmd);
-   *     } else if (msg->messageBytes == sizeof(SensorData_t)) {
-   *       // Structure message
-   *       SensorData_t *data = (SensorData_t *)msg->messageValue;
-   *       processSensorData(data);
-   *     }
-   *
-   *     // IMPORTANT: Free the message structure
-   *     xMemFree((Addr_t *)msg);
-   *   } else {
-   *     // No messages available - queue empty
-   *   }
-   * }
-   *
-   * // Complete producer-consumer example
-   * Queue_t *dataQueue;
-   *
-   * // Producer
-   * void producerTask(Task_t *task, TaskParm_t *parm) {
-   *   uint8_t data[4] = {0x01, 0x02, 0x03, 0x04};
-   *   xQueueSend(dataQueue, sizeof(data), data);
-   * }
-   *
-   * // Consumer
-   * void consumerTask(Task_t *task, TaskParm_t *parm) {
-   *   QueueMessage_t *msg = null;
-   *
-   *   // Check for messages first (optional optimization)
-   *   Base_t numMessages;
-   *   if (OK(xQueueMessagesWaiting(dataQueue, &numMessages))) {
-   *     if (numMessages > 0) {
-   *       // Messages available, receive one
-   *       if (OK(xQueueReceive(dataQueue, &msg))) {
-   *         // Process msg->messageValue[0] through msg->messageValue[msg->messageBytes-1]
-   *         processData(msg->messageValue, msg->messageBytes);
-   *         xMemFree((Addr_t *)msg);
-   *       }
-   *     }
-   *   }
-   * }
-   *
-   * // Process all pending messages
-   * Base_t isEmpty;
-   * while (OK(xQueueIsQueueEmpty(dataQueue, &isEmpty)) && !isEmpty) {
-   *   QueueMessage_t *msg = null;
-   *   if (OK(xQueueReceive(dataQueue, &msg))) {
-   *     processMessage(msg);
-   *     xMemFree((Addr_t *)msg);
+   *   while (OK(xQueueReceive(queue, &message))) {
+   *     handleMessage(message->messageValue, message->messageBytes);
+   *     xMemFree(message);
    *   }
    * }
    * @endcode
    *
-   * @param[in]  queue_   Handle of the queue to receive from. Must be a valid
-   *                      queue handle previously returned by xQueueCreate().
-   * @param[out] message_ Pointer to QueueMessage_t *pointer variable. On
-   *                      success, receives a pointer to the message structure
-   *                      containing the message data and size. Caller MUST free
-   *                      this with xMemFree().
+   * @param[in]  queue_   Handle of the queue. Must be a valid queue handle (see
+   *                      xQueueCreate()).
+   * @param[out] message_ Receives the address of the heap copy of the message.
+   *                      Use it only if the call returns ReturnOK.
    *
-   * @return              ReturnOK if a message was successfully received and
-   *                      removed from the queue, ReturnError if the receive
-   *                      failed (queue empty, invalid queue handle, memory
-   *                      allocation failed, or null message pointer).
+   * @return ReturnOK if a message was received and removed from the queue.
+   *         ReturnError if queue_ is not a valid queue handle, message_ is
+   *         null, the queue is empty, or the heap has no room for the copy; in
+   *         these cases the queue is not changed.
    *
-   * @sa xQueueSend() - Send a message to the queue (producer operation)
-   * @sa xQueuePeek() - Examine next message without removing it
-   * @sa xQueueDropMessage() - Remove message after peeking
-   * @sa xQueueIsQueueEmpty() - Check if queue has no messages
-   * @sa xQueueMessagesWaiting() - Get number of messages in queue
-   * @sa xQueueCreate() - Create a new message queue
-   * @sa xMemFree() - Free the message structure (REQUIRED!)
+   * @sa xQueueSend()
+   * @sa xQueuePeek()
+   * @sa xQueueDropMessage()
+   * @sa QueueMessage_t
+   * @sa xMemFree()
    */
   Return_t xQueueReceive(Queue_t *queue_, QueueMessage_t **message_);
 
 
   /**
-   * @brief Lock a queue to prevent new messages from being sent
+   * @brief Lock a queue so that it accepts no new messages
    *
-   * Places a queue in locked state, preventing tasks from sending new messages
-   * with xQueueSend(). While locked, send operations return ReturnError
-   * immediately. However, locked queues still allow receiving, peeking, and
-   * dropping messages—
-   * only send operations are blocked. This enables controlled queue drainage
-   * and prevents queue overflow during critical processing.
+   * While a queue is locked, xQueueSend() returns ReturnError and does not
+   * change the queue. The lock affects nothing else: xQueueReceive(),
+   * xQueuePeek(), xQueueDropMessage(), xQueueGetLength(), xQueueIsQueueEmpty(),
+   * xQueueIsQueueFull(), xQueueMessagesWaiting() and xQueueDelete() work as
+   * usual, so a consumer can drain a locked queue. The queue stays locked until
+   * xQueueUnLockQueue() is called. Locks are not counted: locking a queue that
+   * is already locked returns ReturnOK and changes nothing, and one call to
+   * xQueueUnLockQueue() unlocks it.
    *
-   * Queue locking is useful for implementing flow control, preventing message
-   * accumulation during batch processing, or ensuring a queue is drained before
-   * reconfiguration. Locks must be explicitly released with xQueueUnLockQueue()
-   * to resume normal operation—they do not timeout or automatically unlock.
+   * In this example a producer sends a batch of bytes and then locks the queue,
+   * so that no task can add to the queue until the consumer has taken the whole
+   * batch and unlocked it (see xQueueUnLockQueue()).
    *
-   * Common use cases:
-   * - **Batch processing**: Lock queue while processing all pending messages
-   * - **Flow control**: Prevent producer overrun during high processing load
-   * - **Queue drainage**: Ensure queue is empty before shutdown or
-   * reconfiguration
-   * - **Critical sections**: Prevent message accumulation during critical
-   * operations
-   *
-   * Example 1: Batch processing with lock
    * @code
-   * Queue_t *eventQueue;
+   * Queue_t *queue = null;
    *
-   * void processBatch(void) {
-   *   // Lock to prevent new messages during batch
-   *   xQueueLockQueue(eventQueue);
+   * void sendBatch(const Byte_t *data_, Base_t count_) {
+   *   Base_t i;
    *
-   *   // Process all current messages
-   *   Base_t isEmpty;
-   *   if (OK(xQueueIsQueueEmpty(eventQueue, &isEmpty))) {
-   *     while (!isEmpty) {
-   *       QueueMessage_t *msg;
-   *       if (OK(xQueueReceive(eventQueue, &msg))) {
-   *         handleEvent(msg);
-   *         xMemFree((Addr_t *)msg);
-   *       }
-   *       xQueueIsQueueEmpty(eventQueue, &isEmpty);
+   *   for (i = 0x0u; i < count_; i++) {
+   *     if (ERROR(xQueueSend(queue, 0x1u, &data_[i]))) {
+   *       break;
    *     }
    *   }
    *
-   *   // Unlock to resume message sending
-   *   xQueueUnLockQueue(eventQueue);
+   *   xQueueLockQueue(queue);
    * }
    * @endcode
    *
-   * Example 2: Controlled shutdown
-   * @code
-   * Queue_t *commandQueue;
+   * @param[in] queue_ Handle of the queue. Must be a valid queue handle (see
+   *                   xQueueCreate()).
    *
-   * void shutdownCommandProcessor(void) {
-   *   // Lock queue to prevent new commands
-   *   xQueueLockQueue(commandQueue);
+   * @return ReturnOK if the queue is now locked, including when it was already
+   *         locked. ReturnError if queue_ is not a valid queue handle.
    *
-   *   // Process remaining commands
-   *   QueueMessage_t *msg;
-   *   while (OK(xQueueReceive(commandQueue, &msg))) {
-   *     executeCommand(msg);
-   *     xMemFree((Addr_t *)msg);
-   *   }
-   *
-   *   // Delete queue (no need to unlock)
-   *   xQueueDelete(commandQueue);
-   * }
-   * @endcode
-   *
-   * @param[in] queue_ Handle to the queue to lock. Must be a valid queue
-   *                   created with xQueueCreate().
-   *
-   * @return           ReturnOK if queue locked successfully, ReturnError if
-   *                   operation failed due to invalid queue handle or queue not
-   *                   found.
-   *
-   * @warning Locking a queue does NOT prevent receiving, peeking, or dropping
-   * messages—only xQueueSend() is blocked. Consumers can still drain the queue
-   * while it is locked.
-   *
-   * @warning Locks must be explicitly released with xQueueUnLockQueue(). There
-   * is no automatic timeout or unlock mechanism.
-   *
-   * @note Locking an already-locked queue is safe and has no effect.
-   *
-   * @note xQueueSend() on a locked queue returns ReturnError immediately
-   * without blocking or queuing the message.
-   *
-   * @sa xQueueUnLockQueue() - Unlock queue to resume sending
-   * @sa xQueueSend() - Send message (fails on locked queue)
-   * @sa xQueueReceive() - Receive message (works on locked queue)
+   * @sa xQueueUnLockQueue()
+   * @sa xQueueSend()
    */
   Return_t xQueueLockQueue(Queue_t *queue_);
 
 
   /**
-   * @brief Unlock a queue to resume accepting new messages
+   * @brief Unlock a queue so that it accepts new messages again
    *
-   * Removes the locked state from a queue, allowing tasks to resume sending
-   * messages with xQueueSend(). After unlocking, the queue returns to normal
-   * operation where send operations succeed (if queue is not full). This
-   * function must be called to restore normal queue behavior after locking with
-   * xQueueLockQueue().
+   * Removes the lock set by xQueueLockQueue(), so that xQueueSend() can add
+   * messages again (as long as the queue is not full). Messages already in the
+   * queue are kept. Unlocking a queue that is not locked returns ReturnOK and
+   * changes nothing.
    *
-   * Unlocking affects only send operations—receive, peek, and drop operations
-   * were unaffected by the lock and continue to work normally after unlock.
+   * In this example the consumer of the batch sent in the xQueueLockQueue()
+   * example unlocks the queue once it has taken every message.
    *
-   * Common use cases:
-   * - **Resume normal operation**: Re-enable message sending after batch
-   * processing
-   * - **End critical section**: Allow producers to continue after critical
-   * operations
-   * - **Flow control**: Resume accepting messages after backpressure relieved
-   *
-   * Example 1: Lock/unlock pattern for batch processing
    * @code
-   * Queue_t *dataQueue;
+   * Queue_t *queue = null;
    *
-   * void batchProcessor(void) {
-   *   // Lock to get consistent snapshot
-   *   xQueueLockQueue(dataQueue);
+   * void consumerTask(Task_t *task_, TaskParm_t *parm_) {
+   *   QueueMessage_t *message = null;
+   *   Base_t empty = false;
    *
-   *   Base_t count;
-   *   if (OK(xQueueMessagesWaiting(dataQueue, &count))) {
-   *     // Process exactly this many messages
-   *     for (Base_t i = 0; i < count; i++) {
-   *       QueueMessage_t *msg;
-   *       if (OK(xQueueReceive(dataQueue, &msg))) {
-   *         processBatchItem(msg);
-   *         xMemFree((Addr_t *)msg);
-   *       }
-   *     }
+   *   if (OK(xQueueReceive(queue, &message))) {
+   *     handleMessage(message->messageValue, message->messageBytes);
+   *     xMemFree(message);
    *   }
    *
-   *   // Unlock to allow new messages
-   *   xQueueUnLockQueue(dataQueue);
+   *   if (OK(xQueueIsQueueEmpty(queue, &empty)) && empty) {
+   *     xQueueUnLockQueue(queue);
+   *   }
    * }
    * @endcode
    *
-   * Example 2: Conditional unlock based on processing result
-   * @code
-   * Queue_t *eventQueue;
+   * @param[in] queue_ Handle of the queue. Must be a valid queue handle (see
+   *                   xQueueCreate()).
    *
-   * Base_t processCriticalEvents(void) {
-   *   xQueueLockQueue(eventQueue);
+   * @return ReturnOK if the queue is now unlocked, including when it was not
+   *         locked. ReturnError if queue_ is not a valid queue handle.
    *
-   *   Base_t success = 1;
-   *   QueueMessage_t *msg;
-   *
-   *   while (OK(xQueueReceive(eventQueue, &msg)) && success) {
-   *     if (ERROR(handleCriticalEvent(msg))) {
-   *       success = 0;  // Processing failed
-   *     }
-   *     xMemFree((Addr_t *)msg);
-   *   }
-   *
-   *   if (success) {
-   *     // Success - resume normal operation
-   *     xQueueUnLockQueue(eventQueue);
-   *   } else {
-   *     // Failure - leave locked for manual intervention
-   *     logError("Critical event processing failed - queue locked");
-   *   }
-   *
-   *   return success;
-   * }
-   * @endcode
-   *
-   * @param[in] queue_ Handle to the queue to unlock. Must be a valid queue
-   *                   created with xQueueCreate().
-   *
-   * @return           ReturnOK if queue unlocked successfully, ReturnError if
-   *                   operation failed due to invalid queue handle or queue not
-   *                   found.
-   *
-   * @warning Unlocking an already-unlocked queue is safe and has no effect.
-   *
-   * @note Always pair xQueueLockQueue() with xQueueUnLockQueue() to avoid
-   * leaving queues permanently locked, which would prevent all future message
-   * sending.
-   *
-   * @note If you delete a locked queue with xQueueDelete(), you do not need to
-   * unlock it first—the deletion frees all queue resources including lock
-   * state.
-   *
-   * @sa xQueueLockQueue() - Lock queue to prevent sending
-   * @sa xQueueSend() - Send message (enabled after unlock)
-   * @sa xQueueReceive() - Receive message (always works)
+   * @sa xQueueLockQueue()
+   * @sa xQueueSend()
    */
   Return_t xQueueUnLockQueue(Queue_t *queue_);
 
 
   /**
-   * @brief Create a byte-oriented stream buffer for inter-task communication
+   * @brief Create a stream buffer
    *
-   * Creates a new stream buffer for byte-by-byte data transfer between tasks.
-   * Stream buffers provide a lightweight alternative to message queues when
-   * communicating variable-length byte sequences or continuous data streams.
-   * Unlike queues which handle discrete messages, streams accept individual
-   * bytes that accumulate in a circular buffer until consumed by a receiver.
+   * Creates an empty stream buffer in kernel memory and returns its handle. A
+   * stream buffer is a byte buffer of fixed size CONFIG_STREAM_BUFFER_BYTES
+   * (default 32). xStreamSend() adds one byte at a time to the end, and
+   * xStreamReceive() takes every waiting byte at once, oldest first, and leaves
+   * the stream empty. Bytes carry no message boundaries: bytes sent by separate
+   * calls come back as one sequence, so add your own framing if you need it.
+   * Use a message queue (xQueueCreate()) to pass separate messages.
    *
-   * Stream buffers are ideal for:
-   * - **Serial/UART data**: Buffering incoming bytes from serial ports
-   * - **Protocol parsing**: Accumulating bytes until a complete frame is ready
-   * - **Sensor streaming**: Continuous data collection from sensors
-   * - **Character-based I/O**: Terminal or text-based interfaces
-   * - **Variable-length data**: When message size isn't known in advance
+   * The whole buffer is allocated when the stream is created, so xStreamSend()
+   * and xStreamReset() never allocate memory. xStreamReceive() allocates its
+   * result from the heap.
    *
-   * Key characteristics:
-   * - Fixed capacity: CONFIG_STREAM_BUFFER_BYTES (default 32 bytes)
-   * - FIFO ordering: Bytes are retrieved in the order they were sent
-   * - Byte-level granularity: Send and receive one byte at a time
-   * - No message boundaries: Unlike queues, streams don't preserve message
-   * structure
-   * - Lightweight: Lower overhead than message queues for byte-oriented data
+   * A valid stream handle is one returned by xStreamCreate() and not yet passed
+   * to xStreamDelete(). Every stream syscall checks its handle: null, a deleted
+   * stream, a handle of another kind (for example a queue, timer or task) or a
+   * pointer to any other memory is rejected with ReturnError, and nothing is
+   * changed.
    *
-   * Stream Lifecycle:
-   * 1. Create stream with xStreamCreate() (allocates kernel resources)
-   * 2. Producer tasks send bytes with xStreamSend()
-   * 3. Consumer tasks receive bytes with xStreamReceive()
-   * 4. Optionally query status with xStreamBytesAvailable(), xStreamIsEmpty(), xStreamIsFull()
-   * 5. Optionally clear stream with xStreamReset()
-   * 6. Delete stream with xStreamDelete() when no longer needed
+   * No stream syscall blocks; each one returns at once. HeliOS tasks are
+   * cooperative and never preempt each other, so tasks can share a stream
+   * without further locking. The stream syscalls do not disable interrupts
+   * while they change a stream, so do not call them from an interrupt handler.
    *
-   * Example 1: UART receive buffer
    * @code
-   * StreamBuffer_t *uartRxStream;
+   * StreamBuffer_t *stream = null;
+   * Word_t overruns = 0x0u;
    *
-   * // Create stream during initialization
-   * if (OK(xStreamCreate(&uartRxStream))) {
-   *   // Stream ready for use
-   * }
-   *
-   * // ISR or receive task sends bytes as they arrive
-   * void uartISR(void) {
-   *   Byte_t rxByte = UART_DATA_REG;
-   *   xStreamSend(uartRxStream, rxByte);
-   * }
-   *
-   * // Processing task receives accumulated data
-   * void processUART(Task_t *task, TaskParm_t *parm) {
-   *   HalfWord_t count;
-   *   Byte_t *data;
-   *
-   *   if (OK(xStreamReceive(uartRxStream, &count, &data))) {
-   *     if (count > 0) {
-   *       processReceivedData(data, count);
-   *       xMemFree((Addr_t *)data);  // Always free received data
-   *     }
+   * void producerTask(Task_t *task_, TaskParm_t *parm_) {
+   *   if (ERROR(xStreamSend(stream, readByte()))) {
+   *     overruns++;
    *   }
+   * }
+   *
+   * void consumerTask(Task_t *task_, TaskParm_t *parm_) {
+   *   HalfWord_t bytes = 0x0u;
+   *   Byte_t *data = null;
+   *
+   *   if (OK(xStreamReceive(stream, &bytes, &data)) && (0x0u < bytes)) {
+   *     handleBytes(data, bytes);
+   *     xMemFree(data);
+   *   }
+   * }
+   *
+   * Return_t streamInit(void) {
+   *   return xStreamCreate(&stream);
    * }
    * @endcode
    *
-   * Example 2: Protocol parser with framing
-   * @code
-   * StreamBuffer_t *protocolStream;
-   * Task_t *parser;  // Created from parserTask() and placed in the waiting state with xTaskWait()
+   * @param[out] stream_ Address of a StreamBuffer_t pointer that receives the
+   *                     handle of the new stream. Not changed if the call
+   *                     fails.
    *
-   * // Producer accumulates bytes
-   * void receiveTask(Task_t *task, TaskParm_t *parm) {
-   *   Byte_t receivedByte = getByteFromSource();
-   *   xStreamSend(protocolStream, receivedByte);
+   * @return ReturnOK if the stream was created. ReturnError if stream_ is null
+   *         or kernel memory for the stream could not be allocated.
    *
-   *   // Check if frame delimiter received
-   *   if (receivedByte == FRAME_END_MARKER) {
-   *     xTaskNotifyGive(parser, 0x1u, (const Byte_t *)"F");  // Signal parser
-   *   }
-   * }
-   *
-   * // Consumer processes complete frames
-   * void parserTask(Task_t *task, TaskParm_t *parm) {
-   *   HalfWord_t frameSize;
-   *   Byte_t *frame;
-   *
-   *   xTaskNotifyStateClear(task);  // Runs only when notified; clear the notification
-   *
-   *   if (OK(xStreamReceive(protocolStream, &frameSize, &frame))) {
-   *     parseProtocolFrame(frame, frameSize);
-   *     xMemFree((Addr_t *)frame);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Sensor data streaming
-   * @code
-   * StreamBuffer_t *sensorStream;
-   *
-   * void initSensors(void) {
-   *   xStreamCreate(&sensorStream);
-   * }
-   *
-   * // High-frequency sensor sampling
-   * void sampleSensor(Task_t *task, TaskParm_t *parm) {
-   *   Byte_t sample = readADC();
-   *
-   *   Base_t isFull;
-   *   if (OK(xStreamIsFull(sensorStream, &isFull)) && isFull) {
-   *     // Stream full - handle overflow
-   *     xStreamReset(sensorStream);  // Discard old data
-   *   }
-   *
-   *   xStreamSend(sensorStream, sample);
-   * }
-   *
-   * // Lower-frequency processing
-   * void processSamples(Task_t *task, TaskParm_t *parm) {
-   *   HalfWord_t sampleCount;
-   *   Byte_t *samples;
-   *
-   *   if (OK(xStreamReceive(sensorStream, &sampleCount, &samples))) {
-   *     if (sampleCount >= MIN_SAMPLES_FOR_PROCESSING) {
-   *       computeStatistics(samples, sampleCount);
-   *     }
-   *     xMemFree((Addr_t *)samples);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[out] stream_ Pointer to StreamBuffer_t *handle to be initialized.
-   *                     After successful creation, this handle is used in all
-   *                     subsequent stream operations. The handle remains valid
-   *                     until xStreamDelete() is called.
-   *
-   * @return             ReturnOK if stream created successfully, ReturnError if
-   *                     creation failed due to insufficient memory or invalid
-   *                     parameters.
-   *
-   * @warning Stream buffers have a fixed capacity defined by
-   * CONFIG_STREAM_BUFFER_BYTES (typically 32 bytes). Sending to a full stream
-   * will fail with ReturnError. Use xStreamIsFull() to check capacity before
-   * sending critical data.
-   *
-   * @warning The stream_ parameter must point to valid memory. Passing null
-   * will result in ReturnError.
-   *
-   * @note Stream buffers are allocated from kernel memory and persist until
-   * explicitly deleted with xStreamDelete(). Always delete streams when no
-   * longer needed to prevent memory leaks.
-   *
-   * @note Unlike message queues, streams do not preserve message boundaries. If
-   * you send bytes "ABC" and "DEF" separately, the receiver sees "ABCDEF" as a
-   * continuous byte sequence. Implement your own framing if you need to
-   * distinguish between separate transmissions.
-   *
-   * @note Streams operate on individual bytes (Byte_t/Byte_t). To send
-   * multi-byte values, send each byte separately or use a message queue
-   * instead.
-   *
-   * @sa xStreamDelete() - Delete stream and free resources
-   * @sa xStreamSend() - Send byte to stream
-   * @sa xStreamReceive() - Receive all waiting bytes from stream
-   * @sa xStreamBytesAvailable() - Query number of bytes waiting in stream
-   * @sa xStreamReset() - Clear all bytes from stream
-   * @sa xStreamIsEmpty() - Check if stream has no waiting bytes
-   * @sa xStreamIsFull() - Check if stream is at capacity
-   * @sa xQueueCreate() - Alternative for message-oriented communication
+   * @sa xStreamDelete()
+   * @sa xStreamSend()
+   * @sa xStreamReceive()
+   * @sa CONFIG_STREAM_BUFFER_BYTES
    */
   Return_t xStreamCreate(StreamBuffer_t **stream_);
 
 
   /**
-   * @brief Delete a stream buffer and free its resources
+   * @brief Delete a stream buffer
    *
-   * Deletes a stream buffer created by xStreamCreate(), freeing all associated
-   * kernel memory and resources. After deletion, the stream handle becomes
-   * invalid and must not be used in any subsequent stream operations. Any bytes
-   * waiting in the stream at the time of deletion are discarded.
+   * Frees the stream buffer. Any bytes still waiting in it are lost; to keep
+   * them, receive them first. The handle is invalid afterwards, and passing it
+   * to any stream syscall returns ReturnError. Buffers already returned by
+   * xStreamReceive() are not affected; the caller still frees them with
+   * xMemFree().
    *
-   * This function should be called when a stream buffer is no longer needed to
-   * prevent memory leaks in long-running embedded systems. Proper resource
-   * cleanup is essential for system reliability, especially in applications
-   * that dynamically create and destroy communication channels.
-   *
-   * Deletion scenarios:
-   * - **Application shutdown**: Clean up resources during de-initialization
-   * - **Dynamic reconfiguration**: Remove old streams when changing
-   * communication topology
-   * - **Error recovery**: Delete and recreate streams after communication
-   * failures
-   * - **Resource management**: Free streams in resource-constrained systems
-   *
-   * Example 1: Basic stream cleanup
    * @code
-   * StreamBuffer_t *tempStream;
+   * StreamBuffer_t *stream = null;
    *
-   * // Create stream for temporary operation
-   * if (OK(xStreamCreate(&tempStream))) {
-   *   // Use stream for data transfer
-   *   xStreamSend(tempStream, 0x42);
-   *   // ... perform operations ...
-   *
-   *   // Clean up when done
-   *   xStreamDelete(tempStream);
-   * }
-   * @endcode
-   *
-   * Example 2: Communication channel lifecycle
-   * @code
-   * StreamBuffer_t *channelStream = null;
-   *
-   * void openChannel(void) {
-   *   if (OK(xStreamCreate(&channelStream))) {
-   *     // Channel ready for use
-   *   }
-   * }
-   *
-   * void closeChannel(void) {
-   *   if (channelStream != null) {
-   *     xStreamDelete(channelStream);
-   *     channelStream = null;  // Prevent use-after-delete
+   * void closeStream(void) {
+   *   if (OK(xStreamDelete(stream))) {
+   *     stream = null;
    *   }
    * }
    * @endcode
    *
-   * Example 3: Error recovery with stream recreation
-   * @code
-   * StreamBuffer_t *dataStream;
+   * @param[in] stream_ Handle of the stream to delete. Must be a valid stream
+   *                    handle (see xStreamCreate()).
    *
-   * void setupDataStream(void) {
-   *   xStreamCreate(&dataStream);
-   * }
+   * @return ReturnOK if the stream was freed. ReturnError if stream_ is not a
+   *         valid stream handle, in which case nothing is changed.
    *
-   * void resetCommunication(void) {
-   *   // Delete corrupted stream
-   *   xStreamDelete(dataStream);
-   *
-   *   // Wait briefly for cleanup
-   *   delayMs(10);
-   *
-   *   // Create fresh stream
-   *   if (OK(xStreamCreate(&dataStream))) {
-   *     // Stream reset successful
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] stream_ Handle to the stream buffer to delete. Must be a valid
-   *                    handle obtained from a previous successful call to
-   *                    xStreamCreate(). After deletion, this handle becomes
-   *                    invalid.
-   *
-   * @return            ReturnOK if stream deleted successfully, ReturnError if
-   *                    deletion failed due to invalid handle or stream not
-   *                    found.
-   *
-   * @warning After calling xStreamDelete(), the stream handle becomes invalid
-   * and must not be used in any subsequent stream operations. Attempting to use
-   * a deleted stream will result in ReturnError.
-   *
-   * @warning If other tasks hold references to the stream buffer, ensure they
-   * stop using the stream before deletion. Deleting a stream while other tasks
-   * are actively sending or receiving data may cause those operations to fail
-   * with ReturnError.
-   *
-   * @warning Any bytes waiting in the stream buffer at the time of deletion are
-   * permanently lost. If you need to preserve data, call xStreamReceive() to
-   * retrieve all pending bytes before deleting the stream.
-   *
-   * @note It is good practice to set the stream handle to null after deletion
-   * to prevent accidental use of an invalid handle (use-after-delete bugs).
-   *
-   * @note xStreamDelete() only affects the stream buffer itself. Any data
-   * previously received with xStreamReceive() and stored in heap memory remains
-   * allocated until explicitly freed with xMemFree().
-   *
-   * @sa xStreamCreate() - Create a new stream buffer
-   * @sa xStreamReset() - Clear stream contents without deleting the stream
-   * @sa xStreamReceive() - Retrieve pending bytes before deletion
-   * @sa xMemFree() - Free memory allocated by xStreamReceive()
+   * @sa xStreamCreate()
+   * @sa xStreamReceive()
    */
   Return_t xStreamDelete(const StreamBuffer_t *stream_);
 
 
   /**
-   * @brief Send a single byte to a stream buffer (producer operation)
+   * @brief Send one byte to a stream buffer
    *
-   * Sends one byte to the specified stream buffer, adding it to the end of the
-   * FIFO byte sequence. This is the producer-side operation for stream-based
-   * inter-task communication. Bytes are stored in the stream until consumed by
-   * a receiver task using xStreamReceive().
+   * Adds byte_ to the end of the stream. Any value from 0x00 to 0xFF can be
+   * sent. The call does not block: if the stream already holds
+   * CONFIG_STREAM_BUFFER_BYTES (default 32) bytes, it returns ReturnError and
+   * the stream is not changed. Only xStreamReceive() and xStreamReset() make
+   * room again. To send several bytes, call xStreamSend() once for each byte;
+   * check the free space with xStreamBytesAvailable() first if the bytes must
+   * all go in or none.
    *
-   * Stream buffers provide byte-level granularity for communication, making
-   * them ideal for character-oriented protocols, serial data buffering, and
-   * continuous data streaming. Unlike message queues, streams don't preserve
-   * message boundaries—
-   * bytes are retrieved in the exact order they were sent, but without any
-   * structure or framing.
-   *
-   * Operational characteristics:
-   * - **FIFO ordering**: Bytes are retrieved in the order they were sent
-   * - **Fixed capacity**: Stream holds up to CONFIG_STREAM_BUFFER_BYTES
-   * (default 32)
-   * - **Blocking behavior**: Returns ReturnError immediately if stream is full
-   * - **Atomic operation**: Single byte send is atomic (safe from interrupts)
-   * - **Low overhead**: Minimal processing compared to message queue operations
-   *
-   * Common usage patterns:
-   * - **Serial/UART buffering**: Send received bytes from ISR to stream for
-   * processing
-   * - **Character output**: Build strings character-by-character for display
-   * - **Protocol assembly**: Accumulate protocol bytes until complete frame
-   * ready
-   * - **Sensor sampling**: Stream continuous ADC or sensor readings
-   * - **Event logging**: Record byte-oriented event codes or timestamps
-   *
-   * Example 1: UART transmit buffering
    * @code
-   * StreamBuffer_t *uartTxStream;
+   * StreamBuffer_t *stream = null;
    *
-   * void setupUART(void) {
-   *   xStreamCreate(&uartTxStream);
-   * }
+   * Return_t sendFrame(const Byte_t *frame_, HalfWord_t length_) {
+   *   HalfWord_t waiting = 0x0u;
+   *   HalfWord_t i;
    *
-   * // Application sends string to UART
-   * void sendString(const char *str) {
-   *   while (*str) {
-   *     if (ERROR(xStreamSend(uartTxStream, (Byte_t)*str))) {
-   *       // Stream full - wait for transmitter to drain
-   *       delayMs(1);
-   *     } else {
-   *       str++;
-   *     }
-   *   }
-   * }
-   *
-   * // UART task transmits buffered bytes
-   * void uartTransmitTask(Task_t *task, TaskParm_t *parm) {
-   *   HalfWord_t count;
-   *   Byte_t *data;
-   *
-   *   if (OK(xStreamReceive(uartTxStream, &count, &data))) {
-   *     if (count > 0) {
-   *       uartWriteBytes(data, count);
-   *       xMemFree((Addr_t *)data);
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Protocol frame assembly
-   * @code
-   * StreamBuffer_t *protocolStream;
-   *
-   * // Send protocol header, payload, and checksum
-   * Return_t sendProtocolFrame(Byte_t command, Byte_t *payload, HalfWord_t len) {
-   *   // Send start byte
-   *   if (ERROR(xStreamSend(protocolStream, 0xAA))) {
+   *   if (ERROR(xStreamBytesAvailable(stream, &waiting)) ||
+   *       ((CONFIG_STREAM_BUFFER_BYTES - waiting) < length_)) {
    *     return ReturnError;
    *   }
    *
-   *   // Send command
-   *   if (ERROR(xStreamSend(protocolStream, command))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Send length
-   *   if (ERROR(xStreamSend(protocolStream, (Byte_t)len))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Send payload bytes
-   *   for (HalfWord_t i = 0; i < len; i++) {
-   *     if (ERROR(xStreamSend(protocolStream, payload[i]))) {
+   *   for (i = 0x0u; i < length_; i++) {
+   *     if (ERROR(xStreamSend(stream, frame_[i]))) {
    *       return ReturnError;
    *     }
    *   }
    *
-   *   // Send checksum
-   *   Byte_t checksum = calculateChecksum(command, payload, len);
-   *   return xStreamSend(protocolStream, checksum);
+   *   return ReturnOK;
    * }
    * @endcode
    *
-   * Example 3: Sensor data streaming with overflow handling
-   * @code
-   * StreamBuffer_t *sensorStream;
+   * @param[in] stream_ Handle of the stream. Must be a valid stream handle (see
+   *                    xStreamCreate()).
+   * @param[in] byte_   The byte to send.
    *
-   * void sampleSensorTask(Task_t *task, TaskParm_t *parm) {
-   *   Byte_t sample = readADC();
+   * @return ReturnOK if the byte was added. ReturnError if stream_ is not a
+   *         valid stream handle or the stream is full.
    *
-   *   // Try to send sample
-   *   if (ERROR(xStreamSend(sensorStream, sample))) {
-   *     // Stream full - check how to handle overflow
-   *     Base_t isFull;
-   *     if (OK(xStreamIsFull(sensorStream, &isFull)) && isFull) {
-   *       // Option 1: Drop oldest data and reset
-   *       xStreamReset(sensorStream);
-   *       xStreamSend(sensorStream, sample);
-   *
-   *       // Option 2: Notify error handler
-   *       // logOverflowError();
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] stream_ Handle to the stream buffer to send data to. Must be a
-   *                    valid stream created with xStreamCreate().
-   * @param[in] byte_   The byte value to send to the stream. Accepts any value
-   *                    from 0x00 to 0xFF.
-   *
-   * @return            ReturnOK if byte sent successfully, ReturnError if send
-   *                    failed due to stream full, invalid stream handle, or
-   *                    stream not found.
-   *
-   * @warning If the stream is full (contains CONFIG_STREAM_BUFFER_BYTES bytes),
-   * xStreamSend() returns ReturnError immediately without blocking. Check
-   * stream capacity with xStreamIsFull() or xStreamBytesAvailable() before
-   * sending critical data, or implement error handling for full conditions.
-   *
-   * @warning Sending to an invalid or deleted stream handle will return
-   * ReturnError. Always verify stream creation succeeded before calling
-   * xStreamSend().
-   *
-   * @note xStreamSend() operates on individual bytes only. To send multi-byte
-   * values (integers, floats, structures), send each byte separately in the
-   * appropriate order (considering endianness if necessary).
-   *
-   * @note Stream buffers do not preserve message boundaries. Bytes sent in
-   * separate xStreamSend() calls are concatenated into a continuous sequence.
-   * If you need message framing, implement your own protocol with
-   * headers/delimiters.
-   *
-   * @note For high-throughput applications, consider checking xStreamIsFull()
-   * before sending large amounts of data to avoid repeated ReturnError
-   * conditions.
-   *
-   * @sa xStreamReceive() - Receive all waiting bytes from stream (consumer
-   * operation)
-   * @sa xStreamCreate() - Create a stream buffer
-   * @sa xStreamBytesAvailable() - Query number of bytes waiting in stream
-   * @sa xStreamIsFull() - Check if stream is at capacity
-   * @sa xStreamReset() - Clear all bytes from stream
-   * @sa xQueueSend() - Alternative for message-oriented communication
+   * @sa xStreamReceive()
+   * @sa xStreamIsFull()
+   * @sa xStreamBytesAvailable()
+   * @sa CONFIG_STREAM_BUFFER_BYTES
    */
   Return_t xStreamSend(StreamBuffer_t *stream_, const Byte_t byte_);
 
 
   /**
-   * @brief Receive all waiting bytes from a stream buffer (consumer operation)
+   * @brief Receive every byte waiting in a stream buffer
    *
-   * Retrieves all bytes currently waiting in the specified stream buffer and
-   * returns them in a newly allocated memory buffer. This is the consumer-side
-   * operation for stream-based inter-task communication. After retrieval, the
-   * bytes are removed from the stream, freeing space for new data.
+   * Copies all bytes waiting in the stream, oldest first, into a new heap
+   * buffer, returns the buffer's address in data_ and the number of bytes in
+   * bytes_, and empties the stream. The caller owns the buffer and must free it
+   * with xMemFree(). The buffer holds bytes_ bytes and is not NUL-terminated.
    *
-   * xStreamReceive() allocates memory from the user heap to hold the retrieved
-   * bytes. The caller is responsible for freeing this memory with xMemFree()
-   * after processing the data. This memory management pattern ensures safe data
-   * transfer between tasks without buffer ownership conflicts.
+   * If the stream is empty, the call returns ReturnOK, sets bytes_ to 0 and
+   * data_ to null, and allocates nothing, so there is nothing to free. If the
+   * heap has no room for the buffer, the call fails and the bytes stay in the
+   * stream.
    *
-   * Key characteristics:
-   * - **Retrieves all waiting bytes**: Returns complete contents of stream in
-   * one call
-   * - **Allocates memory**: Creates new buffer in user heap for received data
-   * - **Clears stream**: Removes received bytes from stream buffer
-   * - **Returns byte count**: Indicates number of bytes retrieved via bytes_
-   * parameter
-   * - **Non-blocking**: Returns immediately even if stream is empty (bytes_ =
-   * 0)
-   * - **FIFO ordering**: Bytes returned in the order they were sent
-   *
-   * Typical consumer workflow:
-   * 1. Call xStreamReceive() to get all waiting bytes
-   * 2. Check if any bytes were retrieved (bytes_ > 0)
-   * 3. Process the received data
-   * 4. Free the allocated buffer with xMemFree()
-   * 5. Repeat as needed for continuous data flow
-   *
-   * Example 1: UART receive processing
    * @code
-   * StreamBuffer_t *uartRxStream;
+   * StreamBuffer_t *stream = null;
    *
-   * // Producer (ISR or task) sends bytes to stream
-   * void uartISR(void) {
-   *   if (UART_RX_READY) {
-   *     Byte_t rxByte = UART_DATA_REG;
-   *     xStreamSend(uartRxStream, rxByte);
-   *   }
-   * }
+   * void consumerTask(Task_t *task_, TaskParm_t *parm_) {
+   *   HalfWord_t bytes = 0x0u;
+   *   Byte_t *data = null;
    *
-   * // Consumer task processes received data
-   * void processUARTTask(Task_t *task, TaskParm_t *parm) {
-   *   HalfWord_t byteCount;
-   *   Byte_t *rxData;
-   *
-   *   if (OK(xStreamReceive(uartRxStream, &byteCount, &rxData))) {
-   *     if (byteCount > 0) {
-   *       // Process received bytes
-   *       for (HalfWord_t i = 0; i < byteCount; i++) {
-   *         processCharacter(rxData[i]);
-   *       }
-   *
-   *       // Always free allocated memory
-   *       xMemFree((Addr_t *)rxData);
-   *     }
+   *   if (OK(xStreamReceive(stream, &bytes, &data)) && (0x0u < bytes)) {
+   *     handleBytes(data, bytes);
+   *     xMemFree(data);
    *   }
    * }
    * @endcode
    *
-   * Example 2: Protocol frame parsing
-   * @code
-   * StreamBuffer_t *protocolStream;
+   * @param[in]  stream_ Handle of the stream. Must be a valid stream handle
+   *                     (see xStreamCreate()). The stream is emptied even
+   *                     though the parameter is declared const.
+   * @param[out] bytes_  Receives the number of bytes received, from 0 to
+   *                     CONFIG_STREAM_BUFFER_BYTES.
+   * @param[out] data_   Receives the address of the heap buffer holding the
+   *                     bytes, or null if the stream was empty.
    *
-   * void parseProtocolTask(Task_t *task, TaskParm_t *parm) {
-   *   HalfWord_t frameSize;
-   *   Byte_t *frame;
+   * @return ReturnOK if the bytes were received, or if the stream was empty.
+   *         ReturnError if stream_ is not a valid stream handle, bytes_ or
+   *         data_ is null, or the heap has no room for the buffer; in these
+   *         cases the stream is not changed.
    *
-   *   if (OK(xStreamReceive(protocolStream, &frameSize, &frame))) {
-   *     if (frameSize > 0) {
-   *       // Look for start byte (0xAA)
-   *       for (HalfWord_t i = 0; i < frameSize; i++) {
-   *         if (frame[i] == 0xAA && (i + 3) < frameSize) {
-   *           Byte_t command = frame[i + 1];
-   *           Byte_t length = frame[i + 2];
-   *
-   *           // Verify complete frame available
-   *           if ((i + 3 + length) < frameSize) {
-   *             Byte_t *payload = &frame[i + 3];
-   *             processCommand(command, payload, length);
-   *             i += 3 + length;  // Skip past this frame
-   *           }
-   *         }
-   *       }
-   *
-   *       xMemFree((Addr_t *)frame);
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Sensor data batch processing
-   * @code
-   * StreamBuffer_t *sensorStream;
-   *
-   * #define MIN_SAMPLES 10
-   *
-   * void analyzeSensorTask(Task_t *task, TaskParm_t *parm) {
-   *   HalfWord_t sampleCount;
-   *   Byte_t *samples;
-   *
-   *   if (OK(xStreamReceive(sensorStream, &sampleCount, &samples))) {
-   *     // Only process if we have enough samples
-   *     if (sampleCount >= MIN_SAMPLES) {
-   *       // Calculate statistics
-   *       Word_t sum = 0;
-   *       Byte_t min = 255, max = 0;
-   *
-   *       for (HalfWord_t i = 0; i < sampleCount; i++) {
-   *         sum += samples[i];
-   *         if (samples[i] < min) min = samples[i];
-   *         if (samples[i] > max) max = samples[i];
-   *       }
-   *
-   *       Byte_t average = (Byte_t)(sum / sampleCount);
-   *       reportStatistics(average, min, max);
-   *     } else if (sampleCount > 0) {
-   *       // Put samples back by re-sending them
-   *       for (HalfWord_t i = 0; i < sampleCount; i++) {
-   *         xStreamSend(sensorStream, samples[i]);
-   *       }
-   *     }
-   *
-   *     // Always free even if we didn't process
-   *     if (sampleCount > 0) {
-   *       xMemFree((Addr_t *)samples);
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Complete producer-consumer pattern
-   * @code
-   * StreamBuffer_t *dataStream;
-   * Task_t *producerTask, *consumerTask;
-   *
-   * // Producer accumulates data
-   * void producer(Task_t *task, TaskParm_t *parm) {
-   *   Byte_t dataPoint = collectData();
-   *
-   *   if (OK(xStreamSend(dataStream, dataPoint))) {
-   *     // Check if buffer is getting full
-   *     HalfWord_t available;
-   *     if (OK(xStreamBytesAvailable(dataStream, &available))) {
-   *       if (available >= 16) {
-   *         // Signal consumer to process data
-   *         xTaskNotifyGive(consumerTask, 0x1u, (const Byte_t *)"1");
-   *       }
-   *     }
-   *   }
-   * }
-   *
-   * // Consumer processes batches
-   * void consumer(Task_t *task, TaskParm_t *parm) {
-   *   xTaskNotifyStateClear(task);  // Runs only when notified by the producer
-   *
-   *   HalfWord_t count;
-   *   Byte_t *data;
-   *
-   *   if (OK(xStreamReceive(dataStream, &count, &data))) {
-   *     if (count > 0) {
-   *       processBatch(data, count);
-   *       xMemFree((Addr_t *)data);
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in]  stream_ Handle to the stream buffer to receive from. Must be a
-   *                     valid stream created with xStreamCreate().
-   * @param[out] bytes_  Pointer to variable receiving the number of bytes
-   *                     retrieved. Set to 0 if stream is empty. The caller
-   *                     should check this value before processing data_.
-   * @param[out] data_   Pointer to variable receiving address of newly
-   *                     allocated buffer containing the retrieved bytes. Memory
-   *                     is allocated from user heap and must be freed with
-   *                     xMemFree() after use. If no bytes are available, this
-   *                     may point to null or uninitialized memory.
-   *
-   * @return             ReturnOK if receive operation completed (even if 0
-   *                     bytes received), ReturnError if operation failed due to
-   *                     invalid stream handle, memory allocation failure, or
-   *                     stream not found.
-   *
-   * @warning The memory allocated for data_ MUST be freed by the caller using
-   * xMemFree() after processing. Failure to free this memory will cause a
-   * memory leak. Always pair xStreamReceive() with xMemFree() in your code.
-   *
-   * @warning Always check bytes_ before accessing data_. If bytes_ is 0, the
-   * stream was empty and data_ should not be accessed.
-   *
-   * @warning xStreamReceive() retrieves ALL waiting bytes in a single call. If
-   * you need to process bytes one at a time or in smaller chunks, you must
-   * implement your own buffering or use the retrieved data array with indexing.
-   *
-   * @warning Receiving from an invalid or deleted stream handle will return
-   * ReturnError.
-   *
-   * @note xStreamReceive() is non-blocking. If the stream is empty, it returns
-   * immediately with bytes_ set to 0. This differs from some RTOS queue
-   * implementations that support blocking receives with timeouts.
-   *
-   * @note After xStreamReceive() completes, the retrieved bytes are removed
-   * from the stream buffer, freeing space for new data from producers.
-   *
-   * @note Memory allocation failures are rare but possible in heap-constrained
-   * systems. If xStreamReceive() returns ReturnError and bytes_ indicates data
-   * was available, suspect memory allocation failure and consider increasing
-   * heap size.
-   *
-   * @sa xStreamSend() - Send bytes to stream (producer operation)
-   * @sa xMemFree() - Free memory allocated by xStreamReceive()
-   * @sa xStreamCreate() - Create a stream buffer
-   * @sa xStreamBytesAvailable() - Query number of bytes waiting without
-   * receiving
-   * @sa xStreamIsEmpty() - Check if stream has any waiting bytes
-   * @sa xStreamReset() - Clear stream without retrieving bytes
-   * @sa xQueueReceive() - Alternative for message-oriented communication
+   * @sa xStreamSend()
+   * @sa xStreamBytesAvailable()
+   * @sa xMemFree()
    */
   Return_t xStreamReceive(const StreamBuffer_t *stream_, HalfWord_t *bytes_, Byte_t **data_);
 
 
   /**
-   * @brief Query the number of bytes waiting in a stream buffer
+   * @brief Get the number of bytes waiting in a stream buffer
    *
-   * Returns the count of bytes currently available for retrieval in the
-   * specified stream buffer without removing them. This non-destructive query
-   * allows tasks to check data availability before committing to receive
-   * operations, enabling more sophisticated flow control and buffering
-   * strategies.
+   * Sets bytes_ to the number of bytes waiting in the stream, from 0 to
+   * CONFIG_STREAM_BUFFER_BYTES. An empty stream is not an error: the call
+   * succeeds and sets bytes_ to 0. The stream is not changed. The free space in
+   * the stream is CONFIG_STREAM_BUFFER_BYTES minus this number.
    *
-   * Unlike xStreamReceive() which retrieves and removes bytes from the stream,
-   * xStreamBytesAvailable() is a read-only query that leaves the stream
-   * contents unchanged. This makes it useful for making decisions about when to
-   * process data, whether to wait for more data, or how to handle buffer
-   * capacity.
+   * In this example the consumer waits until a whole 4-byte frame has arrived
+   * before it receives.
    *
-   * Common use cases:
-   * - **Threshold-based processing**: Wait until minimum amount of data
-   * available
-   * - **Flow control**: Monitor buffer levels to regulate producer rate
-   * - **Batch optimization**: Collect data until optimal batch size reached
-   * - **Buffer monitoring**: Check capacity before sending more data
-   * - **Conditional receive**: Decide whether to retrieve data based on
-   * quantity
-   *
-   * Example 1: Threshold-based data processing
    * @code
-   * StreamBuffer_t *dataStream;
+   * #define FRAME_BYTES 0x4u
    *
-   * #define MIN_DATA_SIZE 16
+   * StreamBuffer_t *stream = null;
    *
-   * void processDataTask(Task_t *task, TaskParm_t *parm) {
-   *   HalfWord_t available;
+   * void frameTask(Task_t *task_, TaskParm_t *parm_) {
+   *   HalfWord_t waiting = 0x0u;
+   *   HalfWord_t bytes = 0x0u;
+   *   Byte_t *data = null;
    *
-   *   // Check if enough data accumulated
-   *   if (OK(xStreamBytesAvailable(dataStream, &available))) {
-   *     if (available >= MIN_DATA_SIZE) {
-   *       // Enough data - retrieve and process
-   *       HalfWord_t count;
-   *       Byte_t *data;
-   *       if (OK(xStreamReceive(dataStream, &count, &data))) {
-   *         processBatch(data, count);
-   *         xMemFree((Addr_t *)data);
-   *       }
-   *     }
-   *     // Otherwise wait for more data
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Producer flow control
-   * @code
-   * StreamBuffer_t *txStream;
-   *
-   * #define HIGH_WATER_MARK 28
-   * #define LOW_WATER_MARK 8
-   *
-   * void sendDataTask(Task_t *task, TaskParm_t *parm) {
-   *   static Base_t throttled = 0;
-   *   HalfWord_t buffered;
-   *
-   *   if (OK(xStreamBytesAvailable(txStream, &buffered))) {
-   *     // Implement hysteresis for flow control
-   *     if (buffered >= HIGH_WATER_MARK) {
-   *       throttled = 1;  // Stop sending
-   *     } else if (buffered <= LOW_WATER_MARK) {
-   *       throttled = 0;  // Resume sending
-   *     }
-   *
-   *     if (!throttled) {
-   *       Byte_t data = getNextByte();
-   *       xStreamSend(txStream, data);
+   *   if (OK(xStreamBytesAvailable(stream, &waiting)) &&
+   *       (FRAME_BYTES <= waiting)) {
+   *     if (OK(xStreamReceive(stream, &bytes, &data))) {
+   *       handleBytes(data, bytes);
+   *       xMemFree(data);
    *     }
    *   }
    * }
    * @endcode
    *
-   * Example 3: Capacity checking before bulk send
-   * @code
-   * StreamBuffer_t *protocolStream;
+   * @param[in]  stream_ Handle of the stream. Must be a valid stream handle
+   *                     (see xStreamCreate()).
+   * @param[out] bytes_  Receives the number of bytes waiting.
    *
-   * Return_t sendFrame(Byte_t *frame, HalfWord_t frameLen) {
-   *   HalfWord_t available;
-   *   HalfWord_t capacity;
+   * @return ReturnOK on success, including for an empty stream. ReturnError if
+   *         stream_ is not a valid stream handle or bytes_ is null.
    *
-   *   // Check current buffer usage
-   *   if (OK(xStreamBytesAvailable(protocolStream, &available))) {
-   *     capacity = CONFIG_STREAM_BUFFER_BYTES - available;
-   *
-   *     // Verify enough space for entire frame
-   *     if (capacity >= frameLen) {
-   *       // Send all bytes
-   *       for (HalfWord_t i = 0; i < frameLen; i++) {
-   *         if (ERROR(xStreamSend(protocolStream, frame[i]))) {
-   *           return ReturnError;  // Unexpected failure
-   *         }
-   *       }
-   *       return ReturnOK;
-   *     } else {
-   *       // Not enough space - return error or wait
-   *       return ReturnError;
-   *     }
-   *   }
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * Example 4: Monitoring with status reporting
-   * @code
-   * StreamBuffer_t *sensorStream;
-   *
-   * void monitorTask(Task_t *task, TaskParm_t *parm) {
-   *   static HalfWord_t maxObserved = 0;
-   *   HalfWord_t current;
-   *
-   *   if (OK(xStreamBytesAvailable(sensorStream, &current))) {
-   *     // Track high-water mark
-   *     if (current > maxObserved) {
-   *       maxObserved = current;
-   *     }
-   *
-   *     // Calculate utilization percentage
-   *     Byte_t utilization = (Byte_t)((current * 100) / CONFIG_STREAM_BUFFER_BYTES);
-   *
-   *     // Report if approaching capacity
-   *     if (utilization > 90) {
-   *       logWarning("Stream buffer near capacity", utilization);
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in]  stream_ Handle to the stream buffer to query. Must be a valid
-   *                     stream created with xStreamCreate().
-   * @param[out] bytes_  Pointer to variable receiving the byte count. On
-   *                     success, contains the number of bytes currently waiting
-   *                     in the stream (0 to CONFIG_STREAM_BUFFER_BYTES).
-   *
-   * @return             ReturnOK if query succeeded, ReturnError if query
-   *                     failed due to invalid stream handle or stream not
-   *                     found.
-   *
-   * @warning This function only reports the current state of the stream buffer.
-   * In multitasking environments, the byte count may change immediately after
-   * the query if other tasks send or receive data. Use appropriate
-   * synchronization if you need atomic check-and-receive operations.
-   *
-   * @note xStreamBytesAvailable() is a non-destructive query—it does not modify
-   * the stream contents or affect subsequent operations.
-   *
-   * @note The returned byte count includes all bytes sent with xStreamSend()
-   * that have not yet been retrieved with xStreamReceive().
-   *
-   * @note To calculate free space in the stream, subtract bytes_ from
-   * CONFIG_STREAM_BUFFER_BYTES: freeSpace = CONFIG_STREAM_BUFFER_BYTES - bytes_
-   *
-   * @sa xStreamReceive() - Retrieve and remove bytes from stream
-   * @sa xStreamSend() - Send byte to stream
-   * @sa xStreamIsEmpty() - Check if stream has no waiting bytes
-   * @sa xStreamIsFull() - Check if stream is at capacity
-   * @sa xStreamReset() - Clear all bytes from stream
-   * @sa xStreamCreate() - Create a stream buffer
+   * @sa xStreamIsEmpty()
+   * @sa xStreamIsFull()
+   * @sa xStreamReceive()
    */
   Return_t xStreamBytesAvailable(const StreamBuffer_t *stream_, HalfWord_t *bytes_);
 
 
   /**
-   * @brief Clear all bytes from a stream buffer
+   * @brief Discard every byte waiting in a stream buffer
    *
-   * Resets the specified stream buffer to an empty state by discarding all
-   * waiting bytes. After reset, the stream behaves as if newly created—
-   * xStreamBytesAvailable() returns 0 and xStreamIsEmpty() returns true. This
-   * operation is useful for error recovery, protocol resyncs, or discarding
-   * stale data.
+   * Empties the stream and clears its buffer, as if it had just been created.
+   * The bytes are discarded, not returned. The handle stays valid, and the
+   * stream again has room for CONFIG_STREAM_BUFFER_BYTES bytes. Resetting an
+   * empty stream succeeds.
    *
-   * Unlike xStreamDelete() which destroys the stream entirely, xStreamReset()
-   * preserves the stream structure and handle while only clearing its contents.
-   * The stream remains fully functional and can immediately accept new data via
-   * xStreamSend().
+   * In this example a task discards a partial frame when a timer, created and
+   * started elsewhere, expires before the rest of the frame arrives.
    *
-   * Common scenarios for stream reset:
-   * - **Error recovery**: Clear corrupted or incomplete protocol data
-   * - **Protocol resync**: Discard partial frames when reestablishing sync
-   * - **Buffer overflow handling**: Clear old data when capacity exceeded
-   * - **Timeout handling**: Discard stale data after communication timeout
-   * - **State machine reset**: Clear buffered data when returning to idle state
-   * - **Channel cleanup**: Prepare stream for reuse without deallocating
-   *
-   * Example 1: Protocol error recovery
    * @code
-   * StreamBuffer_t *protocolStream;
+   * StreamBuffer_t *stream = null;
+   * Timer_t *timeout = null;
    *
-   * void handleProtocolError(void) {
-   *   // Error detected - discard partial/corrupted data
-   *   xStreamReset(protocolStream);
+   * void timeoutTask(Task_t *task_, TaskParm_t *parm_) {
+   *   Base_t expired = false;
    *
-   *   // Send resync request to peer
-   *   sendResyncCommand();
-   *
-   *   // Stream now empty and ready for fresh data
-   * }
-   * @endcode
-   *
-   * Example 2: Timeout-based data discard
-   * @code
-   * StreamBuffer_t *rxStream;
-   * Timer_t *rxTimeout;
-   *
-   * void receiveTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t timerExpired;
-   *
-   *   // Check for receive timeout
-   *   if (OK(xTimerHasTimerExpired(rxTimeout, &timerExpired)) && timerExpired) {
-   *     HalfWord_t staleBytes;
-   *
-   *     // Check if incomplete data waiting
-   *     if (OK(xStreamBytesAvailable(rxStream, &staleBytes)) && staleBytes > 0) {
-   *       // Data incomplete after timeout - discard it
-   *       xStreamReset(rxStream);
-   *       logWarning("Receive timeout - data discarded");
+   *   if (OK(xTimerHasTimerExpired(timeout, &expired)) && expired) {
+   *     if (OK(xStreamReset(stream))) {
+   *       xTimerReset(timeout);
    *     }
-   *
-   *     // Reset timeout for next receive
-   *     xTimerReset(rxTimeout);
    *   }
    * }
    * @endcode
    *
-   * Example 3: Overflow handling with reset
-   * @code
-   * StreamBuffer_t *sensorStream;
+   * @param[in] stream_ Handle of the stream. Must be a valid stream handle (see
+   *                    xStreamCreate()). The stream is emptied even though the
+   *                    parameter is declared const.
    *
-   * void sampleSensor(Task_t *task, TaskParm_t *parm) {
-   *   Byte_t sample = readADC();
-   *   Base_t isFull;
+   * @return ReturnOK if the stream was emptied. ReturnError only if stream_ is
+   *         not a valid stream handle.
    *
-   *   // Check if buffer full
-   *   if (OK(xStreamIsFull(sensorStream, &isFull)) && isFull) {
-   *     // Option 1: Drop oldest data, keep newest
-   *     xStreamReset(sensorStream);
-   *     xStreamSend(sensorStream, sample);
-   *
-   *     // Log overflow event
-   *     overflowCount++;
-   *   } else {
-   *     // Normal send
-   *     xStreamSend(sensorStream, sample);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: State machine with stream cleanup
-   * @code
-   * typedef enum {
-   *   STATE_IDLE,
-   *   STATE_RECEIVING,
-   *   STATE_PROCESSING
-   * } CommState_t;
-   *
-   * StreamBuffer_t *commStream;
-   * CommState_t commState = STATE_IDLE;
-   *
-   * void communicationTask(Task_t *task, TaskParm_t *parm) {
-   *   switch (commState) {
-   *     case STATE_IDLE:
-   *       // Ensure stream clean when entering new transaction
-   *       xStreamReset(commStream);
-   *       commState = STATE_RECEIVING;
-   *       break;
-   *
-   *     case STATE_RECEIVING:
-   *       // Accumulate data...
-   *       if (frameComplete()) {
-   *         commState = STATE_PROCESSING;
-   *       }
-   *       break;
-   *
-   *     case STATE_PROCESSING:
-   *       // Process received frame
-   *       processFrame();
-   *       commState = STATE_IDLE;  // Will clear on next iteration
-   *       break;
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] stream_ Handle to the stream buffer to reset. Must be a valid
-   *                    stream created with xStreamCreate().
-   *
-   * @return            ReturnOK if stream reset successfully, ReturnError if
-   *                    reset failed due to invalid stream handle or stream not
-   *                    found.
-   *
-   * @warning All bytes waiting in the stream are permanently discarded. If you
-   * need to preserve data, call xStreamReceive() before calling xStreamReset().
-   *
-   * @warning In multitasking environments, ensure no other task is actively
-   * sending to or receiving from the stream during reset. Resetting a stream
-   * while another task is mid-operation may lead to unexpected behavior or data
-   * loss.
-   *
-   * @note xStreamReset() does not delete or invalidate the stream handle. After
-   * reset, the stream remains fully functional and ready for new send/receive
-   * operations.
-   *
-   * @note This operation is typically faster than deleting and recreating a
-   * stream, making it preferable for error recovery scenarios where the stream
-   * structure should be reused.
-   *
-   * @note After reset, xStreamBytesAvailable() returns 0, xStreamIsEmpty()
-   * returns true, and xStreamIsFull() returns false.
-   *
-   * @sa xStreamCreate() - Create a stream buffer
-   * @sa xStreamDelete() - Delete stream entirely (vs. just clearing contents)
-   * @sa xStreamReceive() - Retrieve data before reset if needed
-   * @sa xStreamBytesAvailable() - Check byte count before reset
-   * @sa xStreamIsEmpty() - Verify stream empty after reset
+   * @sa xStreamReceive()
+   * @sa xStreamDelete()
    */
   Return_t xStreamReset(const StreamBuffer_t *stream_);
 
 
   /**
-   * @brief Check if a stream buffer contains no waiting bytes
+   * @brief Check whether a stream buffer is empty
    *
-   * Queries whether the specified stream buffer is empty (contains zero bytes).
-   * This is a boolean status check that provides a simple, readable way to test
-   * for data availability without needing to interpret byte counts. An empty
-   * stream has no data waiting to be retrieved.
+   * Sets res_ to true if no byte is waiting in the stream and to false if at
+   * least one is. The stream is not changed.
    *
-   * This function is logically equivalent to checking if
-   * xStreamBytesAvailable() returns 0, but offers more expressive code when you
-   * only need a boolean empty/not-empty status rather than the exact byte
-   * count.
-   *
-   * Common use cases:
-   * - **Conditional processing**: Skip receive operations when no data
-   * available
-   * - **Stream state verification**: Confirm stream cleared after reset
-   * - **Idle detection**: Determine if communication channel is idle
-   * - **Polling optimization**: Avoid unnecessary memory allocations for empty
-   * receives
-   *
-   * Example 1: Conditional receive
    * @code
-   * StreamBuffer_t *dataStream;
+   * StreamBuffer_t *stream = null;
    *
-   * void processTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t isEmpty;
+   * void consumerTask(Task_t *task_, TaskParm_t *parm_) {
+   *   Base_t empty = true;
+   *   HalfWord_t bytes = 0x0u;
+   *   Byte_t *data = null;
    *
-   *   // Check before attempting receive
-   *   if (OK(xStreamIsEmpty(dataStream, &isEmpty)) && !isEmpty) {
-   *     // Data available - retrieve and process
-   *     HalfWord_t count;
-   *     Byte_t *data;
-   *     if (OK(xStreamReceive(dataStream, &count, &data))) {
-   *       processData(data, count);
-   *       xMemFree((Addr_t *)data);
-   *     }
-   *   }
-   *   // Otherwise skip processing this cycle
-   * }
-   * @endcode
-   *
-   * Example 2: Verify reset completion
-   * @code
-   * StreamBuffer_t *protocolStream;
-   *
-   * void resetProtocol(void) {
-   *   xStreamReset(protocolStream);
-   *
-   *   // Verify stream actually empty
-   *   Base_t isEmpty;
-   *   if (OK(xStreamIsEmpty(protocolStream, &isEmpty))) {
-   *     if (isEmpty) {
-   *       // Reset confirmed - ready for new data
-   *       protocolState = PROTOCOL_IDLE;
-   *     } else {
-   *       // Unexpected - reset failed?
-   *       handleError();
+   *   if (OK(xStreamIsEmpty(stream, &empty)) && !empty) {
+   *     if (OK(xStreamReceive(stream, &bytes, &data))) {
+   *       handleBytes(data, bytes);
+   *       xMemFree(data);
    *     }
    *   }
    * }
    * @endcode
    *
-   * Example 3: Communication idle detection
-   * @code
-   * StreamBuffer_t *rxStream;
-   * Timer_t *idleTimer;
+   * @param[in]  stream_ Handle of the stream. Must be a valid stream handle
+   *                     (see xStreamCreate()).
+   * @param[out] res_    Receives true if the stream is empty, false otherwise.
    *
-   * void monitorActivity(Task_t *task, TaskParm_t *parm) {
-   *   Base_t isEmpty;
-   *   Base_t timerExpired;
+   * @return ReturnOK on success. ReturnError if stream_ is not a valid stream
+   *         handle or res_ is null.
    *
-   *   if (OK(xStreamIsEmpty(rxStream, &isEmpty)) && isEmpty) {
-   *     // No data waiting - check how long idle
-   *     if (OK(xTimerHasTimerExpired(idleTimer, &timerExpired)) && timerExpired) {
-   *       // Idle timeout - enter power-saving mode
-   *       enterLowPowerMode();
-   *     }
-   *   } else {
-   *     // Activity detected - reset idle timer
-   *     xTimerReset(idleTimer);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in]  stream_ Handle to the stream buffer to query. Must be a valid
-   *                     stream created with xStreamCreate().
-   * @param[out] res_    Pointer to variable receiving the empty status. Set to
-   *                     non-zero (true) if stream is empty (0 bytes waiting),
-   *                     zero (false) if stream contains data.
-   *
-   * @return             ReturnOK if query succeeded, ReturnError if query
-   *                     failed due to invalid stream handle or stream not
-   *                     found.
-   *
-   * @note This is a non-destructive query that does not modify stream contents.
-   *
-   * @note For more detailed information about stream state, use
-   * xStreamBytesAvailable() to get the exact byte count instead of just
-   * empty/not-empty status.
-   *
-   * @sa xStreamBytesAvailable() - Get exact byte count
-   * @sa xStreamIsFull() - Check if stream is at capacity
-   * @sa xStreamReceive() - Retrieve bytes from stream
-   * @sa xStreamReset() - Clear stream to empty state
-   * @sa xStreamCreate() - Create a stream buffer
+   * @sa xStreamIsFull()
+   * @sa xStreamBytesAvailable()
    */
   Return_t xStreamIsEmpty(const StreamBuffer_t *stream_, Base_t *res_);
 
 
   /**
-   * @brief Check if a stream buffer is at full capacity
+   * @brief Check whether a stream buffer is full
    *
-   * Queries whether the specified stream buffer is full (contains the maximum
-   * number of bytes defined by CONFIG_STREAM_BUFFER_BYTES, typically 32). This
-   * boolean status check provides a simple way to test for buffer saturation
-   * before attempting send operations or to implement overflow handling
-   * strategies.
+   * Sets res_ to true if the stream holds CONFIG_STREAM_BUFFER_BYTES (default
+   * 32) bytes, so that xStreamSend() would fail, and to false otherwise. The
+   * stream is not changed.
    *
-   * A full stream cannot accept additional bytes via xStreamSend() until space
-   * is freed by xStreamReceive() or xStreamReset(). This function is logically
-   * equivalent to checking if xStreamBytesAvailable() equals
-   * CONFIG_STREAM_BUFFER_BYTES, but offers more expressive code for
-   * capacity-related logic.
+   * In this example a full stream is reset so that the newest sample is kept
+   * and the older ones are dropped.
    *
-   * Common use cases:
-   * - **Pre-send validation**: Check capacity before attempting xStreamSend()
-   * - **Overflow prevention**: Detect full condition to trigger consumer
-   * notification
-   * - **Flow control**: Throttle producers when buffer reaches capacity
-   * - **Overflow strategies**: Decide whether to drop data, reset buffer, or
-   * block
-   * - **Buffer health monitoring**: Track how often buffer reaches capacity
-   *
-   * Example 1: Pre-send capacity check
    * @code
-   * StreamBuffer_t *txStream;
+   * StreamBuffer_t *stream = null;
    *
-   * Return_t sendByte(Byte_t data) {
-   *   Base_t isFull;
+   * Return_t recordSample(Byte_t sample_) {
+   *   Base_t full = false;
    *
-   *   // Check capacity before sending
-   *   if (OK(xStreamIsFull(txStream, &isFull))) {
-   *     if (isFull) {
-   *       // Buffer full - return error or wait
+   *   if (OK(xStreamIsFull(stream, &full)) && full) {
+   *     if (ERROR(xStreamReset(stream))) {
    *       return ReturnError;
    *     }
-   *
-   *     // Space available - send byte
-   *     return xStreamSend(txStream, data);
    *   }
-   *   return ReturnError;
+   *
+   *   return xStreamSend(stream, sample_);
    * }
    * @endcode
    *
-   * Example 2: Overflow handling with notification
-   * @code
-   * StreamBuffer_t *dataStream;
-   * Task_t *consumerTask;
+   * @param[in]  stream_ Handle of the stream. Must be a valid stream handle
+   *                     (see xStreamCreate()).
+   * @param[out] res_    Receives true if the stream is full, false otherwise.
    *
-   * void producerTask(Task_t *task, TaskParm_t *parm) {
-   *   Byte_t data = generateData();
-   *   Base_t isFull;
+   * @return ReturnOK on success. ReturnError if stream_ is not a valid stream
+   *         handle or res_ is null.
    *
-   *   // Check if buffer full
-   *   if (OK(xStreamIsFull(dataStream, &isFull)) && isFull) {
-   *     // Wake up consumer to drain buffer
-   *     xTaskNotifyGive(consumerTask, 0x1u, (const Byte_t *)"1");
-   *
-   *     // Wait briefly for consumer
-   *     delayMs(5);
-   *   }
-   *
-   *   // Attempt send
-   *   if (ERROR(xStreamSend(dataStream, data))) {
-   *     // Still full - data lost
-   *     logDataLoss();
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Overflow strategy selection
-   * @code
-   * typedef enum {
-   *   OVERFLOW_DROP_OLDEST,
-   *   OVERFLOW_DROP_NEWEST,
-   *   OVERFLOW_ERROR
-   * } OverflowStrategy_t;
-   *
-   * StreamBuffer_t *sensorStream;
-   * OverflowStrategy_t strategy = OVERFLOW_DROP_OLDEST;
-   *
-   * void recordSample(Byte_t sample) {
-   *   Base_t isFull;
-   *
-   *   if (OK(xStreamIsFull(sensorStream, &isFull)) && isFull) {
-   *     switch (strategy) {
-   *       case OVERFLOW_DROP_OLDEST:
-   *         // Clear buffer and add new sample
-   *         xStreamReset(sensorStream);
-   *         xStreamSend(sensorStream, sample);
-   *         break;
-   *
-   *       case OVERFLOW_DROP_NEWEST:
-   *         // Discard new sample, keep old data
-   *         logDroppedSample();
-   *         break;
-   *
-   *       case OVERFLOW_ERROR:
-   *         // Report error condition
-   *         handleBufferOverflow();
-   *         break;
-   *     }
-   *   } else {
-   *     // Normal send
-   *     xStreamSend(sensorStream, sample);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Buffer utilization monitoring
-   * @code
-   * StreamBuffer_t *commStream;
-   *
-   * typedef struct {
-   *   Word_t fullCount;
-   *   Word_t totalChecks;
-   *   Byte_t peakUtilization;
-   * } BufferStats_t;
-   *
-   * BufferStats_t stats = {0, 0, 0};
-   *
-   * void monitorBuffer(Task_t *task, TaskParm_t *parm) {
-   *   Base_t isFull;
-   *   HalfWord_t available;
-   *
-   *   stats.totalChecks++;
-   *
-   *   if (OK(xStreamIsFull(commStream, &isFull)) && isFull) {
-   *     stats.fullCount++;
-   *   }
-   *
-   *   // Track peak utilization
-   *   if (OK(xStreamBytesAvailable(commStream, &available))) {
-   *     Byte_t utilization = (Byte_t)((available * 100) / CONFIG_STREAM_BUFFER_BYTES);
-   *     if (utilization > stats.peakUtilization) {
-   *       stats.peakUtilization = utilization;
-   *     }
-   *   }
-   *
-   *   // Report statistics periodically
-   *   if (stats.totalChecks % 1000 == 0) {
-   *     Byte_t fullPercent = (Byte_t)((stats.fullCount * 100) / stats.totalChecks);
-   *     reportStats(fullPercent, stats.peakUtilization);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in]  stream_ Handle to the stream buffer to query. Must be a valid
-   *                     stream created with xStreamCreate().
-   * @param[out] res_    Pointer to variable receiving the full status. Set to
-   *                     non-zero (true) if stream is full
-   *                     (CONFIG_STREAM_BUFFER_BYTES bytes waiting), zero
-   *                     (false) if stream has available space.
-   *
-   * @return             ReturnOK if query succeeded, ReturnError if query
-   *                     failed due to invalid stream handle or stream not
-   *                     found.
-   *
-   * @warning A full stream will cause xStreamSend() to fail with ReturnError.
-   * Always check for full condition before critical send operations, or
-   * implement appropriate error handling for send failures.
-   *
-   * @note This is a non-destructive query that does not modify stream contents.
-   *
-   * @note The buffer capacity is defined by CONFIG_STREAM_BUFFER_BYTES at
-   * compile time (default 32 bytes). To calculate free space: freeSpace =
-   * CONFIG_STREAM_BUFFER_BYTES - currentBytes
-   *
-   * @note In multitasking environments, the full status may change immediately
-   * after the query if another task performs a receive operation. Use
-   * appropriate synchronization for atomic check-and-send operations if needed.
-   *
-   * @sa xStreamBytesAvailable() - Get exact byte count and calculate free space
-   * @sa xStreamIsEmpty() - Check if stream has no waiting bytes
-   * @sa xStreamSend() - Send byte to stream (fails if full)
-   * @sa xStreamReset() - Clear stream to free all space
-   * @sa xStreamReceive() - Retrieve bytes to free space
-   * @sa xStreamCreate() - Create a stream buffer
+   * @sa xStreamIsEmpty()
+   * @sa xStreamBytesAvailable()
+   * @sa xStreamSend()
    */
   Return_t xStreamIsFull(const StreamBuffer_t *stream_, Base_t *res_);
 
