@@ -20,13 +20,13 @@ jobs:
       - name: Build HeliOS unit tests...
         shell: bash
         run: |
-          cd ${{github.workspace}}/test
+          cd ${{github.workspace}}
           make
 
       - name: Run HeliOS unit tests...
         shell: bash
         run: |
-          cd ${{github.workspace}}/test
+          cd ${{github.workspace}}
           make test
 
       - name: Install Cppcheck...
@@ -141,6 +141,7 @@ jobs:
           cd ${{github.workspace}}
 
       - name: Push PDF to repository...
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           cp ${{github.workspace}}/temp/latex/refman.pdf ${{github.workspace}}/doc/HeliOS_Developers_Guide.pdf
