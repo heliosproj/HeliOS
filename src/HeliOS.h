@@ -10,18 +10,25 @@
  * declarations needed to develop applications on HeliOS.
  *
  * HeliOS provides the following subsystems:
- * - Task Management: Create and manage cooperative multitasking
- * - Memory Management: Dynamic heap allocation with safety checks
+ * - Task Management: Create tasks and schedule them co-operatively or
+ * event-driven
+ * - Memory Management: A zero-initialised heap with block integrity checks,
+ * separate from the kernel's own memory region
  * - Device I/O: Abstract device driver interface
- * - Timers: Software timers for periodic and one-shot events
+ * - Timers: Software timers that tasks poll for expiry
  * - Queues: Inter-task message passing with FIFO semantics
  * - Streams: Byte-oriented data buffers for streaming I/O
  * - Filesystem: FAT32 filesystem support with block device abstraction
  * - Console: UNIX-like command-line interface for system diagnostics and filesystem operations
  *
+ * The device I/O, filesystem and console subsystems are built only when
+ * CONFIG_ENABLE_IO_SUBSYSTEM is defined (see config.h).
+ *
  * All HeliOS system calls follow the naming convention xSubsystem*() where
  * x is the prefix for public APIs and Subsystem identifies the functional area
- * (e.g., Task_t *, xMem, Queue_t *).
+ * (e.g., xTask, xMem, xQueue). Every syscall returns a Return_t. A syscall that
+ * returns memory allocates it from the heap, and the caller frees it with
+ * xMemFree().
  *
  * @copyright
  * (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
@@ -43,122 +50,124 @@
   #if defined(DEREF_TASKPARM)
     #undef DEREF_TASKPARM
   #endif /* if defined(DEREF_TASKPARM) */
+
+
+  /**
+   * @brief Macro to access the data a task parameter points to
+   *
+   * DEREF_TASKPARM(type_, ptr_) converts the task parameter ptr_ (a
+   * TaskParm_t *) to a pointer to type_ and dereferences it. The result is an
+   * lvalue, so the task can both read and change the data.
+   *
+   * @code
+   * void counter(Task_t *task_, TaskParm_t *parm_) {
+   *   (void) task_;
+   *   DEREF_TASKPARM(Word_t, parm_)++;
+   * }
+   * @endcode
+   *
+   * @sa TaskParm_t
+   * @sa xTaskCreate()
+   *
+   */
   #define DEREF_TASKPARM(type_, ptr_) (*((type_ *) (ptr_)))
 
 
-/**
- * @brief Enumerated type defining the possible states of a task
- *
- * Tasks in HeliOS transition between three distinct states that control their
- * execution behavior by the cooperative scheduler. The task state determines
- * whether the scheduler will invoke the task's function during scheduling
- * cycles.
- *
- * State Transitions:
- * - New tasks begin in TaskStateSuspended
- * - xTaskResume() transitions a task to TaskStateRunning
- * - xTaskSuspend() transitions a task to TaskStateSuspended
- * - xTaskWait() transitions a task to TaskStateWaiting
- *
- * Scheduling Behavior:
- * - TaskStateSuspended: Task will NOT be scheduled for execution
- * - TaskStateRunning: Task will be scheduled normally based on its period
- * - TaskStateWaiting: Task will be scheduled only after a task event occurs
- * (e.g., timer expiration, notification)
- *
- * @note HeliOS uses cooperative multitasking. Tasks must voluntarily yield
- * control to allow other tasks to execute.
- *
- * @sa TaskState_t
- * @sa xTaskResume()
- * @sa xTaskSuspend()
- * @sa xTaskWait()
- * @sa xTaskGetTaskState()
- *
- */
-
   #ifndef TASKSTATE_T_
+    /** @cond INCLUDE_GUARD */
     #define TASKSTATE_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Enumerated type for the state of a task
+     *
+     * The state of a task decides whether the scheduler runs it:
+     * - TaskStateSuspended: the task is not run. Tasks start in this state.
+     * - TaskStateRunning: the task is run co-operatively, and its period is
+     * ignored. On each pass the scheduler runs one running task: the one with
+     * the least total runtime or, if several are equal, the one that ran least
+     * recently.
+     * - TaskStateWaiting: the task is event-driven. The scheduler runs it when
+     * it has a direct to task notification pending (xTaskNotifyGive()) or when
+     * its task timer period (xTaskChangePeriod()) has elapsed.
+     *
+     * xTaskResume(), xTaskSuspend() and xTaskWait() set the state. The task
+     * watchdog timer also suspends a task whose last run took longer than its
+     * watchdog period (see xTaskChangeWDPeriod()).
+     *
+     * @note HeliOS multitasking is co-operative: a task runs until its function
+     * returns.
+     *
+     * @sa xTaskResume()
+     * @sa xTaskSuspend()
+     * @sa xTaskWait()
+     * @sa xTaskGetTaskState()
+     *
+     */
     typedef enum TaskState_e {
-      TaskStateSuspended, /**< Task is inactive and will not be scheduled. This
-                           * is the initial state after task creation and the
-                           * state after calling xTaskSuspend(). */
-      TaskStateRunning, /**< Task is active and will be scheduled for execution
-                         * according to its period. Set by calling
-                         * xTaskResume().
-                         */
-      TaskStateWaiting /**< Task is waiting for an event and will only be
-                        * scheduled when that event occurs (timer, notification,
-                        * etc.). Set by calling xTaskWait(). */
+      TaskStateSuspended, /**< The task is not run. This is the state of a new
+                           * task, and the state set by xTaskSuspend(). */
+      TaskStateRunning, /**< The task is run co-operatively, when it has the
+                         * least total runtime of the running tasks; its
+                         * period is ignored. Set by xTaskResume(). */
+      TaskStateWaiting /**< The task is run only when a notification is pending
+                        * or its task timer period has elapsed. Set by
+                        * xTaskWait(). */
     } TaskState_t;
   #endif /* ifndef TASKSTATE_T_ */
 
 
-  /**
-   * @brief Public API type alias for task states
-   *
-   * This is the user-facing type name for task states, providing a consistent
-   * naming convention across the HeliOS public API where all types are prefixed
-   * with 'x'.
-   *
-   * @sa TaskState_t
-   *
-   */
-  /**
-   * @brief Enumerated type for scheduler state
-   *
-   * The scheduler can be in one of three possible states as defined by the
-   * SchedulerState_t enumerated data type. The state the scheduler is in is
-   * changed by calling xTaskSuspendAll() and xTaskResumeAll(). The state the
-   * scheduler is in can be obtained by calling xTaskGetSchedulerState().
-   *
-   * @sa SchedulerState_t
-   * @sa xTaskSuspendAll()
-   * @sa xTaskResumeAll()
-   * @sa xTaskGetSchedulerState()
-   * @sa xTaskStartScheduler()
-   *
-   */
-
   #ifndef SCHEDULERSTATE_T_
+    /** @cond INCLUDE_GUARD */
     #define SCHEDULERSTATE_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Enumerated type for the state of the scheduler
+     *
+     * The scheduler is in one of the two states of SchedulerState_t.
+     * xTaskSuspendAll() and xTaskResumeAll() set the state, and
+     * xTaskGetSchedulerState() returns it. The state is SchedulerStateRunning
+     * until xTaskSuspendAll() is called.
+     *
+     * @sa xTaskSuspendAll()
+     * @sa xTaskResumeAll()
+     * @sa xTaskGetSchedulerState()
+     * @sa xTaskStartScheduler()
+     *
+     */
     typedef enum SchedulerState_e {
       SchedulerStateSuspended,
-
-
-      /**< State the scheduler is in after calling xTaskSuspendAll().
-       * TaskStartScheduler() will stop scheduling tasks for execution and
-       * relinquish control when xTaskSuspendAll() is called. */
-      SchedulerStateRunning /**< State the scheduler is in after calling
-                             * xTaskResumeAll(). xTaskStartScheduler() will
-                             * continue to schedule tasks for execution until
-                             * xTaskSuspendAll() is called. */
+      /**< State set by xTaskSuspendAll(). xTaskStartScheduler() stops running
+       * tasks and returns, and while the scheduler is suspended a call to
+       * xTaskStartScheduler() returns at once. */
+      SchedulerStateRunning /**< The initial state, and the state set by
+                             * xTaskResumeAll(). xTaskStartScheduler() runs
+                             * tasks until xTaskSuspendAll() is called. */
     } SchedulerState_t;
   #endif /* ifndef SCHEDULERSTATE_T_ */
 
 
-  /**
-   * @brief Enumerated type for scheduler state
-   *
-   * @sa SchedulerState_t
-   *
-   */
-  /**
-   * @brief Enumerated type for syscall return type
-   *
-   * All HeliOS syscalls return the Return_t type which can either be ReturnOK
-   * or ReturnError. The C macros OK() and ERROR() can be used as a more concise
-   * way of checking the return value of a syscall (e.g.,
-   * if(OK(xMemGetUsed(&size))) {} or if(ERROR(xMemGetUsed(&size))) {}).
-   *
-   * @sa OK()
-   * @sa ERROR()
-   * @sa Return_t
-   *
-   */
-
   #ifndef RETURN_T_
+    /** @cond INCLUDE_GUARD */
     #define RETURN_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Enumerated type for syscall return type
+     *
+     * All HeliOS syscalls return the Return_t type which can either be ReturnOK
+     * or ReturnError. The C macros OK() and ERROR() can be used as a more
+     * concise way of checking the return value of a syscall (e.g.,
+     * if(OK(xMemGetUsed(&size))) {} or if(ERROR(xMemGetUsed(&size))) {}).
+     *
+     * @sa OK()
+     * @sa ERROR()
+     *
+     */
     typedef enum Return_e {
       ReturnOK, /**< Return value if the syscall was successful. */
       ReturnError /**< Return value if the syscall failed. */
@@ -166,294 +175,259 @@
   #endif /* ifndef RETURN_T_ */
 
 
-  /**
-   * @brief Enumerated type for syscall return type
-   *
-   * @sa Return_t
-   *
-   */
-  /**
-   * @brief Data type for the task paramater
-   *
-   * The TaskParm_t type is used to pass a paramater to a task at the time of
-   * task creation using xTaskCreate(). A task paramater is a pointer of type
-   * void and can point to any number of types, arrays and/or data structures
-   * that will be passed to the task. It is up to the end-user to manage,
-   * allocate and free the memory related to these objects using xMemAlloc() and
-   * xMemFree().
-   *
-   * @sa TaskParm_t *
-   * @sa xTaskCreate()
-   * @sa xMemAlloc()
-   * @sa xMemFree()
-   *
-   */
-
   #ifndef TASKPARM_T_
+    /** @cond INCLUDE_GUARD */
     #define TASKPARM_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data type for the task parameter
+     *
+     * A task parameter is a pointer given to xTaskCreate(). The scheduler passes
+     * it to the task's function each time the task runs, so it can point to any
+     * data the task needs. The application owns that data: if it allocated it
+     * with xMemAlloc(), it frees it with xMemFree() once no task uses it.
+     * DEREF_TASKPARM() accesses the data through the pointer.
+     *
+     * @sa DEREF_TASKPARM()
+     * @sa xTaskCreate()
+     * @sa xMemAlloc()
+     * @sa xMemFree()
+     *
+     */
     typedef VOID_TYPE TaskParm_t;
   #endif /* ifndef TASKPARM_T_ */
 
 
-  /**
-   * @brief Data type for the task paramater
-   *
-   * @sa TaskParm_t
-   *
-   */
-  /**
-   * @brief Data type for the base type
-   *
-   * The Base_t type is a simple data type often used as an argument or result
-   * type for syscalls when the value is known not to exceed its 8-bit width and
-   * no data structure requirements exist. There are no guarantees the Base_t
-   * will always be 8-bits wide. If an 8-bit data type is needed that is
-   * guaranteed to remain 8-bits wide, the Byte_t data type should be used.
-   *
-   * @sa Base_t
-   * @sa Byte_t
-   *
-   */
-
   #ifndef BASE_T_
+    /** @cond INCLUDE_GUARD */
     #define BASE_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data type for the base type
+     *
+     * The Base_t type is a simple data type often used as an argument or result
+     * type for syscalls when the value is known not to exceed its 8-bit width
+     * and no data structure requirements exist. There are no guarantees the
+     * Base_t will always be 8-bits wide. If an 8-bit data type is needed that is
+     * guaranteed to remain 8-bits wide, the Byte_t data type should be used.
+     *
+     * A Base_t that holds a truth value, such as the result of
+     * xQueueIsQueueEmpty(), is nonzero for true and zero for false. The kernel
+     * stores true as 0xFF, the value of true in C. In C++, Arduino sketches
+     * included, HeliOS.h does not define true and false, so true is the C++
+     * keyword with the value 1. Test such a value with if(value) or
+     * if(0 != value), never with == true.
+     *
+     * @sa Byte_t
+     *
+     */
     typedef UINT8_TYPE Base_t;
   #endif /* ifndef BASE_T_ */
 
 
-  /**
-   * @brief Data type for the base type
-   *
-   * @sa Base_t
-   *
-   */
-  /**
-   * @brief Data type for an 8-bit wide byte
-   *
-   * The Byte_t type is an 8-bit wide data type and is guaranteed to always be
-   * 8-bits wide.
-   *
-   * @sa Byte_t
-   *
-   */
-
   #ifndef BYTE_T_
+    /** @cond INCLUDE_GUARD */
     #define BYTE_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data type for an 8-bit wide byte
+     *
+     * The Byte_t type is an 8-bit wide unsigned data type and is guaranteed to
+     * always be 8-bits wide. Task names, notification values and message values
+     * are arrays of Byte_t, so pass a string literal to a syscall with a cast,
+     * e.g. (const Byte_t *) "Blink".
+     *
+     * @sa Base_t
+     *
+     */
     typedef UINT8_TYPE Byte_t;
   #endif /* ifndef BYTE_T_ */
 
 
-  /**
-   * @brief Data type for an 8-bit wide byte
-   *
-   * @sa Byte_t
-   *
-   */
-  /**
-   * @brief Data type for a pointer to a memory address
-   *
-   * The Addr_t type is a pointer of type void and is used to pass addresses
-   * between the end-user application and syscalls. It is not necessary to use
-   * the Addr_t type within the end-user application as long as the type is not
-   * used to interact with the kernel through syscalls
-   *
-   * @sa Addr_t *
-   *
-   */
-
   #ifndef ADDR_T_
+    /** @cond INCLUDE_GUARD */
     #define ADDR_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data type for a pointer to a memory address
+     *
+     * Addr_t is void, so an Addr_t * is a generic pointer. Syscalls such as
+     * xMemAlloc() and xMemFree() use it to pass addresses between the
+     * application and the kernel. The application does not need to use Addr_t
+     * for its own pointers.
+     *
+     * @sa xMemAlloc()
+     * @sa xMemFree()
+     *
+     */
     typedef VOID_TYPE Addr_t;
   #endif /* ifndef ADDR_T_ */
 
 
-  /**
-   * @brief Data type for a pointer to a memory address
-   *
-   * @sa Addr_t
-   *
-   */
-  /**
-   * @brief Data type for the storage requirements of an object in memory
-   *
-   * The Size_t type is used for the storage requirements of an object in memory
-   * and is always represented in bytes.
-   *
-   * @sa Size_t
-   *
-   */
-
   #ifndef SIZE_T_
+    /** @cond INCLUDE_GUARD */
     #define SIZE_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data type for the storage requirements of an object in memory
+     *
+     * The Size_t type is used for the storage requirements of an object in
+     * memory and is always represented in bytes. It is the C library size_t.
+     *
+     */
     typedef SIZE_TYPE Size_t;
   #endif /* ifndef SIZE_T_ */
 
 
-  /**
-   * @brief Data type for the storage requirements of an object in memory
-   *
-   * @sa Size_t
-   *
-   */
-  /**
-   * @brief Data type for a 16-bit half word
-   *
-   * The HalfWord_t type is a 16-bit wide data type and is guaranteed to always
-   * be 16-bits wide.
-   *
-   * @sa HalfWord_t
-   *
-   */
-
   #ifndef HALFWORD_T_
+    /** @cond INCLUDE_GUARD */
     #define HALFWORD_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data type for a 16-bit half word
+     *
+     * The HalfWord_t type is a 16-bit wide unsigned data type and is guaranteed
+     * to always be 16-bits wide.
+     *
+     * @sa Word_t
+     *
+     */
     typedef UINT16_TYPE HalfWord_t;
   #endif /* ifndef HALFWORD_T_ */
 
 
-  /**
-   * @brief Data type for a 16-bit half word
-   *
-   * @sa HalfWord_t
-   *
-   */
-  /**
-   * @brief Data type for a 32-bit word
-   *
-   * The Word_t type is a 32-bit wide data type and is guaranteed to always be
-   * 32-bits wide.
-   *
-   * @sa Word_t
-   *
-   */
-
   #ifndef WORD_T_
+    /** @cond INCLUDE_GUARD */
     #define WORD_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data type for a 32-bit word
+     *
+     * The Word_t type is a 32-bit wide unsigned data type and is guaranteed to
+     * always be 32-bits wide.
+     *
+     * @sa HalfWord_t
+     *
+     */
     typedef UINT32_TYPE Word_t;
   #endif /* ifndef WORD_T_ */
 
 
-  /**
-   * @brief Data type for a 32-bit word
-   *
-   * @sa Word_t
-   *
-   */
-  /**
-   * @brief Data type for system ticks
-   *
-   * The Ticks_t type is used to store ticks from the system clock. Ticks is not
-   * bound to any one unit of measure for time though most systems are
-   * configured for millisecond resolution, milliseconds is not guaranteed and
-   * is dependent on the system clock frequency and prescaler.
-   *
-   * @sa Ticks_t
-   *
-   */
-
   #ifndef TICKS_T_
+    /** @cond INCLUDE_GUARD */
     #define TICKS_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data type for system ticks
+     *
+     * The Ticks_t type is a 32-bit unsigned type that stores ticks from the
+     * system clock. On the Arduino and POSIX ports a tick is one millisecond,
+     * so a Ticks_t wraps around after about 49.7 days. On other ports the
+     * length of a tick depends on the system clock configuration.
+     *
+     */
     typedef UINT32_TYPE Ticks_t;
   #endif /* ifndef TICKS_T_ */
 
 
-  /**
-   * @brief Data type for system ticks
-   *
-   * @sa Ticks_t
-   *
-   */
-  /**
-   * @brief Data type for a task
-   *
-   * The Task_t data type is used as a task. The task is created when
-   * xTaskCreate() is called. For more information about tasks, see
-   * xTaskCreate().
-   *
-   * @sa Task_t *
-   * @sa xTaskCreate()
-   * @sa xTaskDelete()
-   *
-   */
-
   #ifndef TASK_T_
+    /** @cond INCLUDE_GUARD */
     #define TASK_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data type for a task
+     *
+     * Task_t is opaque. xTaskCreate() returns a Task_t * handle, which the
+     * application passes to the other task syscalls. The kernel allocates the
+     * task from the kernel memory region, and xTaskDelete() frees it.
+     *
+     * @sa xTaskCreate()
+     * @sa xTaskDelete()
+     *
+     */
     typedef VOID_TYPE Task_t;
   #endif /* ifndef TASK_T_ */
 
 
-  /**
-   * @brief Data type for a task
-   *
-   * @sa Task_t
-   *
-   */
-  /**
-   * @brief Data type for a timer
-   *
-   * The Timer_t data type is used as a timer. The timer is created when
-   * xTimerCreate() is called. For more information about timers, see
-   * xTimerCreate().
-   *
-   * @sa Timer_t *
-   * @sa xTimerCreate()
-   * @sa xTimerDelete()
-   *
-   */
-
   #ifndef TIMER_T_
+    /** @cond INCLUDE_GUARD */
     #define TIMER_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data type for a timer
+     *
+     * Timer_t is opaque. xTimerCreate() returns a Timer_t * handle, which the
+     * application passes to the other timer syscalls. The kernel allocates the
+     * timer from the kernel memory region, and xTimerDelete() frees it.
+     *
+     * @sa xTimerCreate()
+     * @sa xTimerDelete()
+     *
+     */
     typedef VOID_TYPE Timer_t;
   #endif /* ifndef TIMER_T_ */
 
 
-  /**
-   * @brief Data type for a timer
-   *
-   * @sa Timer_t
-   *
-   */
-  /**
-   * @brief Data type for a queue
-   *
-   * The Queue_t data type is used as a queue The queue is created when
-   * xQueueCreate() is called. For more information about queues, see
-   * xQueueCreate().
-   *
-   * @sa Queue_t *
-   * @sa xQueueCreate()
-   * @sa xQueueDelete()
-   *
-   */
-
   #ifndef QUEUE_T_
+    /** @cond INCLUDE_GUARD */
     #define QUEUE_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data type for a queue
+     *
+     * Queue_t is opaque. xQueueCreate() returns a Queue_t * handle, which the
+     * application passes to the other queue syscalls. The kernel allocates the
+     * queue and its messages from the kernel memory region, and xQueueDelete()
+     * frees them.
+     *
+     * @sa xQueueCreate()
+     * @sa xQueueDelete()
+     *
+     */
     typedef VOID_TYPE Queue_t;
   #endif /* ifndef QUEUE_T_ */
 
 
-  /**
-   * @brief Data type for a queue
-   *
-   * @sa Queue_t
-   *
-   */
-  /**
-   * @brief Data type for a stream buffer
-   *
-   * The StreamBuffer_t data type is used as a stream buffer. The stream buffer
-   * is created when xStreamCreate() is called. For more information about
-   * stream buffers, see xStreamCreate(). Stream_t should be declared as
-   * xStream.
-   *
-   * @sa xStream
-   * @sa xStreamCreate()
-   * @sa xStreamDelete()
-   *
-   */
-
   #ifndef STREAMBUFFER_T_
+    /** @cond INCLUDE_GUARD */
     #define STREAMBUFFER_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data type for a stream buffer
+     *
+     * StreamBuffer_t is opaque. xStreamCreate() returns a StreamBuffer_t *
+     * handle, which the application passes to the other stream syscalls. The
+     * kernel allocates the stream buffer from the kernel memory region, and
+     * xStreamDelete() frees it.
+     *
+     * @sa xStreamCreate()
+     * @sa xStreamDelete()
+     *
+     */
     typedef VOID_TYPE StreamBuffer_t;
   #endif /* ifndef STREAMBUFFER_T_ */
 
@@ -578,240 +552,252 @@
   #endif /* ifndef VOLUMEINFO_T_ */
 
 
-  /**
-   * @brief Data type for volume information
-   *
-   * @sa VolumeInfo_t
-   * @sa xFSGetVolumeInfo()
-   *
-   */
-  /**
-   * @brief Data structure for a direct to task notification
-   *
-   * The TaskNotification_t data structure is used by xTaskNotifyGive() and
-   * xTaskNotifyTake() to send and receive direct to task notifications. Direct
-   * to task notifications are part of the event-driven multitasking model. A
-   * direct to task notification may be received by event-driven and
-   * co-operative tasks alike. However, the benefit of direct to task
-   * notifications may only be realized by tasks scheduled as event-driven. In
-   * order to wait for a direct to task notification, the task must be in a
-   * "waiting" state which is set by xTaskWait().
-   *
-   * @sa TaskNotification_t *
-   * @sa xMemFree()
-   * @sa xTaskNotifyGive()
-   * @sa xTaskNotifyTake()
-   * @sa xTaskWait()
-   *
-   */
-
-
   #ifndef TASKNOTIFICATION_T_
+    /** @cond INCLUDE_GUARD */
     #define TASKNOTIFICATION_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data structure for a direct to task notification
+     *
+     * xTaskNotifyTake() returns a task's pending notification in a
+     * TaskNotification_t that it allocates from the heap. The caller frees it
+     * with xMemFree(). xTaskNotifyGive() sends a notification; it takes the
+     * value and its length directly, not a TaskNotification_t. A task in the
+     * waiting state (see xTaskWait()) is run as soon as it has a notification
+     * pending.
+     *
+     * @sa xTaskNotifyGive()
+     * @sa xTaskNotifyTake()
+     * @sa xTaskNotificationIsWaiting()
+     * @sa xTaskNotifyStateClear()
+     * @sa CONFIG_NOTIFICATION_VALUE_BYTES
+     *
+     */
     typedef struct TaskNotification_s {
+      /** Set by the kernel to mark the structure as valid. Applications should
+       * not use it. */
       Base_t valid;
-      Base_t notificationBytes; /**< The length in bytes of the notification
-                                 * value which cannot exceed
-                                 * CONFIG_NOTIFICATION_VALUE_BYTES. */
-      Byte_t notificationValue[CONFIG_NOTIFICATION_VALUE_BYTES]; /**< The
-                                                                  * notification
-                                                                  * value whose
-                                                                  * length is
-                                                                  * specified by
-                                                                  * the
-                                                                  * notification
-                                                                  * bytes
-                                                                  * member.
-                                                                  */
+      /** The number of bytes of notificationValue that hold the notification,
+       * from 0 to CONFIG_NOTIFICATION_VALUE_BYTES (default 8). */
+      Base_t notificationBytes;
+      /** The notification value. The bytes after the first notificationBytes
+       * bytes are zero. It is not NUL-terminated. */
+      Byte_t notificationValue[CONFIG_NOTIFICATION_VALUE_BYTES];
     } TaskNotification_t;
   #endif /* ifndef TASKNOTIFICATION_T_ */
 
 
-  /**
-   * @brief Data structure for a direct to task notification
-   *
-   * @sa TaskNotification_t
-   *
-   */
-  /**
-   * @brief Data structure for task runtime statistics
-   *
-   * The TaskRunTimeStats_t data structure is used by xTaskGetTaskRunTimeStats()
-   * and xTaskGetAllRuntimeStats() to obtain runtime statistics about a task.
-   *
-   * @sa TaskRunTimeStats_t *
-   * @sa xTaskGetTaskRunTimeStats()
-   * @sa xTaskGetAllRunTimeStats()
-   * @sa xMemFree()
-   *
-   */
-
   #ifndef TASKRUNTIMESTATS_T_
+    /** @cond INCLUDE_GUARD */
     #define TASKRUNTIMESTATS_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data structure for task runtime statistics
+     *
+     * xTaskGetTaskRunTimeStats() returns one TaskRunTimeStats_t, and
+     * xTaskGetAllRunTimeStats() returns an array with one element per task.
+     * Both allocate the result from the heap, and the caller frees it with
+     * xMemFree(). TaskInfo_t holds the same statistics plus the task's name and
+     * state.
+     *
+     * @sa xTaskGetTaskRunTimeStats()
+     * @sa xTaskGetAllRunTimeStats()
+     * @sa TaskInfo_t
+     *
+     */
     typedef struct TaskRunTimeStats_s {
+      /** Set by the kernel to mark the structure as valid. Applications should
+       * not use it. */
       Base_t valid;
-      Base_t id; /**< The ID of the task. */
-      Ticks_t lastRunTime; /**< The duration in ticks of the task's last
-                            * runtime.
-                            */
-      Ticks_t totalRunTime; /**< The duration in ticks of the task's total
-                             * runtime. */
+      /** The ID of the task, as returned by xTaskGetId(). */
+      Base_t id;
+      /** The duration in ticks of the task's last run. */
+      Ticks_t lastRunTime;
+      /** The total duration in ticks of all of the task's runs. If any task's
+       * total overflows, the scheduler resets the total of every task to its
+       * lastRunTime. */
+      Ticks_t totalRunTime;
     } TaskRunTimeStats_t;
   #endif /* ifndef TASKRUNTIMESTATS_T_ */
 
 
-  /**
-   * @brief Data structure for task runtime statistics
-   *
-   */
-  /**
-   * @brief Data structure for memory region statistics
-   *
-   * The MemoryRegionStats_t data structure is used by xMemGetHeapStats() and
-   * xMemGetKernelStats() to obtain statistics about either memory region.
-   *
-   * @sa MemoryRegionStats_t *
-   * @sa xMemGetHeapStats()
-   * @sa xMemGetKernelStats()
-   * @sa xMemFree()
-   *
-   */
-
   #ifndef MEMORYREGIONSTATS_T_
+    /** @cond INCLUDE_GUARD */
     #define MEMORYREGIONSTATS_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data structure for memory region statistics
+     *
+     * xMemGetHeapStats() and xMemGetKernelStats() return the statistics of the
+     * heap and of the kernel memory region in a MemoryRegionStats_t that they
+     * allocate from the heap. The caller frees it with xMemFree().
+     *
+     * Each memory region is CONFIG_MEMORY_REGION_SIZE bytes (default 512) and
+     * is divided into blocks. Each block is a header followed by the block's
+     * usable bytes. The sizes below count usable bytes only, not headers. The
+     * counters and the low-water mark start again whenever a region is
+     * initialised: both regions by xSystemInit(), and the heap again by
+     * xMemFreeAll().
+     *
+     * @sa xMemGetHeapStats()
+     * @sa xMemGetKernelStats()
+     * @sa CONFIG_MEMORY_REGION_SIZE
+     *
+     */
     typedef struct MemoryRegionStats_s {
+      /** Set by the kernel to mark the structure as valid. Applications should
+       * not use it. */
       Base_t valid;
-      Word_t largestFreeEntryInBytes; /**< The largest free entry in bytes. */
-      Word_t smallestFreeEntryInBytes; /**< The smallest free entry in bytes. */
-      Word_t numberOfFreeBlocks; /**< The number of free blocks. See for block
-                                  * size in bytes. */
-      Word_t availableSpaceInBytes; /**< The amount of free memory in bytes
-                                     * (i.e., numberOfFreeBlocks *
-                                     *   ). */
-      Word_t successfulAllocations; /**< Number of successful memory
-                                     * allocations.
-                                     */
-      Word_t successfulFrees; /**< Number of successful memory "frees". */
-      Word_t minimumEverFreeBytesRemaining; /**< Lowest water lever since system
-                                             * initialization of free bytes of
-                                             * memory. */
+      /** The size in bytes of the largest free block. This is the largest
+       * allocation the region can satisfy now. */
+      Word_t largestFreeEntryInBytes;
+      /** The size in bytes of the smallest free block, or zero if there is no
+       * free block. */
+      Word_t smallestFreeEntryInBytes;
+      /** The number of free blocks. */
+      Word_t numberOfFreeBlocks;
+      /** The total size in bytes of all free blocks. Because an allocation
+       * needs one contiguous block, a smaller allocation can still fail; see
+       * largestFreeEntryInBytes. */
+      Word_t availableSpaceInBytes;
+      /** The number of successful allocations from the region. The counter is
+       * 32 bits wide and wraps around. */
+      Word_t successfulAllocations;
+      /** The number of successful frees to the region, not counting
+       * xMemFree(null). The counter is 32 bits wide and wraps around. */
+      Word_t successfulFrees;
+      /** The low-water mark of free memory: the lowest value of
+       * availableSpaceInBytes since the region was initialised. It starts at
+       * CONFIG_MEMORY_REGION_SIZE less the size of one block header. */
+      Word_t minimumEverFreeBytesRemaining;
     } MemoryRegionStats_t;
   #endif /* ifndef MEMORYREGIONSTATS_T_ */
 
 
-  /**
-   * @brief Data structure for memory region statistics
-   *
-   */
-  /**
-   * @brief Data structure for information about a task
-   *
-   * The TaskInfo_t structure is similar to xTaskRuntimeStats_t in that it
-   * contains runtime statistics for a task. However, TaskInfo_t also contains
-   * additional details about a task such as its name and state. The TaskInfo_t
-   * structure is returned by xTaskGetTaskInfo() and xTaskGetAllTaskInfo(). If
-   * only runtime statistics are needed, then TaskRunTimeStats_t should be used
-   * because of its smaller memory footprint.
-   *
-   * @sa TaskInfo_t *
-   * @sa xTaskGetTaskInfo()
-   * @sa xTaskGetAllTaskInfo()
-   * @sa CONFIG_TASK_NAME_BYTES
-   * @sa xMemFree()
-   *
-   */
-
   #ifndef TASKINFO_T_
+    /** @cond INCLUDE_GUARD */
     #define TASKINFO_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data structure for information about a task
+     *
+     * xTaskGetTaskInfo() returns one TaskInfo_t, and xTaskGetAllTaskInfo()
+     * returns an array with one element per task. Both allocate the result from
+     * the heap, and the caller frees it with xMemFree(). TaskInfo_t holds the
+     * runtime statistics of TaskRunTimeStats_t plus the task's name and state.
+     * If only the statistics are needed, use TaskRunTimeStats_t, which is
+     * smaller.
+     *
+     * @sa xTaskGetTaskInfo()
+     * @sa xTaskGetAllTaskInfo()
+     * @sa TaskRunTimeStats_t
+     * @sa CONFIG_TASK_NAME_BYTES
+     *
+     */
     typedef struct TaskInfo_s {
+      /** Set by the kernel to mark the structure as valid. Applications should
+       * not use it. */
       Base_t valid;
-      Base_t id; /**< The ID of the task. */
-      Byte_t name[CONFIG_TASK_NAME_BYTES]; /**< The name of the task which must
-                                            * be exactly CONFIG_TASK_NAME_BYTES
-                                            * bytes in length. Shorter task
-                                            * names must be padded. */
-      TaskState_t state; /**< The state the task is in which is one of four
-                          * states specified in the TaskState_t enumerated data
-                          * type. */
-      Ticks_t lastRunTime; /**< The duration in ticks of the task's last
-                            * runtime.
-                            */
-      Ticks_t totalRunTime; /**< The duration in ticks of the task's total
-                             * runtime. */
+      /** The ID of the task, as returned by xTaskGetId(). */
+      Base_t id;
+      /** The name of the task: the bytes of the name given to xTaskCreate()
+       * up to its first NUL byte, at most CONFIG_TASK_NAME_BYTES (default 8)
+       * of them, padded with zero bytes. A name that fills the field is not
+       * NUL-terminated, so print it with a length, e.g. with the printf()
+       * format "%.*s". */
+      Byte_t name[CONFIG_TASK_NAME_BYTES];
+      /** The state of the task, one of the three TaskState_t states. */
+      TaskState_t state;
+      /** The duration in ticks of the task's last run. */
+      Ticks_t lastRunTime;
+      /** The total duration in ticks of all of the task's runs. If any task's
+       * total overflows, the scheduler resets the total of every task to its
+       * lastRunTime. */
+      Ticks_t totalRunTime;
     } TaskInfo_t;
   #endif /* ifndef TASKINFO_T_ */
 
 
-  /**
-   * @brief Data structure for information about a task
-   *
-   */
-  /**
-   * @brief Data structure for a queue message
-   *
-   * The QueueMessage_t stucture is used to store a queue message and is
-   * returned by xQueueReceive() and xQueuePeek().
-   *
-   * @sa QueueMessage_t *
-   * @sa xQueueReceive()
-   * @sa xQueuePeek()
-   * @sa CONFIG_MESSAGE_VALUE_BYTES
-   * @sa xMemFree()
-   *
-   */
-
   #ifndef QUEUEMESSAGE_T_
+    /** @cond INCLUDE_GUARD */
     #define QUEUEMESSAGE_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data structure for a queue message
+     *
+     * xQueuePeek() and xQueueReceive() return a copy of the message at the head
+     * of a queue in a QueueMessage_t that they allocate from the heap. The
+     * caller frees it with xMemFree(). xQueueSend() sends a message; it takes
+     * the value and its length directly, not a QueueMessage_t.
+     *
+     * @sa xQueueSend()
+     * @sa xQueuePeek()
+     * @sa xQueueReceive()
+     * @sa CONFIG_MESSAGE_VALUE_BYTES
+     *
+     */
     typedef struct QueueMessage_s {
+      /** Set by the kernel to mark the structure as valid. Applications should
+       * not use it. */
       Base_t valid;
-      Base_t messageBytes; /**< The number of bytes contained in the message
-                            * value which cannot exceed
-                            * CONFIG_MESSAGE_VALUE_BYTES. */
-      Byte_t messageValue[CONFIG_MESSAGE_VALUE_BYTES]; /**< The queue message
-                                                        * value. */
+      /** The number of bytes of messageValue that hold the message, from 1 to
+       * CONFIG_MESSAGE_VALUE_BYTES (default 8). */
+      Base_t messageBytes;
+      /** The message value. The bytes after the first messageBytes bytes are
+       * zero. It is not NUL-terminated. */
+      Byte_t messageValue[CONFIG_MESSAGE_VALUE_BYTES];
     } QueueMessage_t;
   #endif /* ifndef QUEUEMESSAGE_T_ */
 
 
-  /**
-   * @brief Data structure for a queue message
-   *
-   */
-  /**
-   * @brief Data structure for information about the HeliOS system
-   *
-   * The SystemInfo_t data structure is used to store information about the
-   * HeliOS system and is returned by xSystemGetSystemInfo().
-   *
-   * @sa SystemInfo_t *
-   * @sa xSystemGetSystemInfo()
-   * @sa OS_PRODUCT_NAME_SIZE
-   * @sa xMemFree()
-   *
-   */
-
   #ifndef SYSTEMINFO_T_
+    /** @cond INCLUDE_GUARD */
     #define SYSTEMINFO_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data structure for information about the HeliOS system
+     *
+     * xSystemGetSystemInfo() returns a SystemInfo_t that it allocates from the
+     * heap. The caller frees it with xMemFree().
+     *
+     * @sa xSystemGetSystemInfo()
+     *
+     */
     typedef struct SystemInfo_s {
+      /** Set by the kernel to mark the structure as valid. Applications should
+       * not use it. */
       Base_t valid;
-      Byte_t productName[OS_PRODUCT_NAME_SIZE]; /**< The product name of the
-                                                 * operating system (always
-                                                 * "HeliOS"). */
-      Base_t majorVersion; /**< The SemVer major version number of HeliOS. */
-      Base_t minorVersion; /**< The SemVer minor version number of HeliOS. */
-      Base_t patchVersion; /**< The SemVer patch version number of HeliOS. */
-      Base_t numberOfTasks; /**< The number of tasks regardless of their state.
-                             */
-      Base_t littleEndian; /**< True if the system byte order is little endian.
-                            */
+      /** The product name, "HeliOS". It fills all OS_PRODUCT_NAME_SIZE (6)
+       * bytes and is not NUL-terminated, so print it with a length, e.g. with
+       * the printf() format "%.*s". */
+      Byte_t productName[OS_PRODUCT_NAME_SIZE];
+      /** The major version number of HeliOS (x in x.y.z). */
+      Base_t majorVersion;
+      /** The minor version number of HeliOS (y in x.y.z). */
+      Base_t minorVersion;
+      /** The patch version number of HeliOS (z in x.y.z). */
+      Base_t patchVersion;
+      /** The number of tasks, in any state. */
+      Base_t numberOfTasks;
+      /** Nonzero (0xFF) if the system is little-endian, zero if it is
+       * big-endian. Test it with if(littleEndian), not with == true (see
+       * Base_t). xSystemInit() detects the byte order. */
+      Base_t littleEndian;
     } SystemInfo_t;
   #endif /* ifndef SYSTEMINFO_T_ */
 
-
-  /**
-   * @brief Data structure for information about the HeliOS system
-   *
-   */
 
   #ifdef __cplusplus
     extern "C" {
@@ -1918,945 +1904,343 @@
 
 
   /**
-   * @brief Allocate memory from the user heap
+   * @brief Allocate memory from the heap
    *
-   * Allocates a block of memory from the HeliOS user heap and returns a pointer
-   * to the allocated memory. The allocated memory is automatically zeroed
-   * (similar to calloc() in standard C), ensuring predictable initialization.
+   * Allocates size_ bytes from the heap and returns their address in *addr_.
+   * The memory is zeroed. The heap is a memory region of
+   * CONFIG_MEMORY_REGION_SIZE bytes (default 512), separate from the kernel
+   * memory region that holds tasks, queues and other kernel objects.
    *
-   * HeliOS maintains separate user and kernel memory regions. This function
-   * allocates from the user heap, which is intended for application data
-   * structures, buffers, and general-purpose memory needs. The total heap size
-   * is determined by   ×
-   *   .
+   * The returned address is aligned to CONFIG_MEMORY_ALIGNMENT (default 8).
+   * Each allocation is rounded up to a multiple of CONFIG_MEMORY_ALIGNMENT and
+   * also uses a block header (with the default alignment, 16 bytes on 8- and
+   * 32-bit targets and 24 bytes on 64-bit hosts). xMemAlloc() uses the
+   * smallest free block that is large enough. If the rest of that block would
+   * be smaller than a header plus CONFIG_MEMORY_MINIMUM_BLOCK_SIZE (default 32)
+   * bytes, the allocation takes the whole block; otherwise the block is split.
+   * The largest possible allocation is CONFIG_MEMORY_REGION_SIZE less one
+   * block header.
    *
-   * Memory Allocation Features:
-   * - Automatic zero-initialization of allocated memory
-   * - Best-fit allocation strategy to minimize fragmentation
-   * - Memory safety checks to prevent heap corruption
-   * - Tracking of allocation statistics (via xMemGetHeapStats())
+   * xMemAlloc() checks the header of every block in the heap. If a header is
+   * corrupt, for example because a buffer overrun overwrote it, the call fails.
+   * On builds other than POSIX it also sets the memory-fault flag. While that
+   * flag is set, every allocation and every free (other than of null) fails in
+   * both memory regions, so syscalls that create kernel objects, such as
+   * xTaskCreate() and xQueueSend(), fail too. Only a reset of the
+   * microcontroller clears the flag: xMemFreeAll() does not, and xSystemInit()
+   * can be called only once.
    *
-   * Memory allocated by this function must be freed using xMemFree() when no
-   * longer needed to prevent memory leaks. HeliOS does not provide automatic
-   * garbage collection.
+   * Memory from xMemAlloc() must be freed with xMemFree(). Syscalls that return
+   * memory, such as xMemGetHeapStats(), xTaskGetTaskInfo(), xQueueReceive() and
+   * xSystemGetSystemInfo(), also allocate it from the heap, and the caller
+   * frees it with xMemFree() as well.
    *
-   * @warning The addr_ parameter must be cast to (volatile Addr_t **) to avoid
-   * compiler warnings. This is because the function modifies the pointer
-   * variable itself (by-reference parameter passing).
+   * In this example newSample() returns null if the allocation fails, and the
+   * caller frees the sample with xMemFree(). The sample's timestamp is zero
+   * because xMemAlloc() zeroes the memory.
    *
-   * @note Allocation may fail if insufficient contiguous memory is available,
-   * even if the total free memory exceeds the requested size. This can occur
-   * due to heap fragmentation.
-   *
-   * @note Several HeliOS functions allocate heap memory internally and return
-   * it to the caller (e.g., xDeviceRead(), xMemGetHeapStats()). Memory returned
-   * by these functions must also be freed with xMemFree().
-   *
-   * Example Usage:
    * @code
-   * // Allocate memory for a structure
    * typedef struct {
-   *   int temperature;
-   *   int humidity;
-   * } SensorData_t;
+   *   Word_t timestamp;
+   *   HalfWord_t reading;
+   * } Sample_t;
    *
-   * SensorData_t *data = null;
+   * Sample_t *newSample(HalfWord_t reading_) {
+   *   Sample_t *sample = null;
    *
-   * if (OK(xMemAlloc((volatile Addr_t **)&data, sizeof(SensorData_t)))) {
-   *   // Memory allocated successfully and zeroed
-   *   data->temperature = readTemperature();
-   *   data->humidity = readHumidity();
+   *   if(OK(xMemAlloc((volatile Addr_t **) &sample, sizeof(Sample_t)))) {
+   *     sample->reading = reading_;
+   *   }
    *
-   *   // Use the data...
-   *
-   *   // Free when done
-   *   xMemFree((Addr_t *)data);
-   * } else {
-   *   // Handle allocation failure
-   *   reportError("Out of memory");
-   * }
-   *
-   * // Allocate an array
-   * uint8_t *buffer = null;
-   * if (OK(xMemAlloc((volatile Addr_t **)&buffer, 256))) {
-   *   // Use buffer...
-   *   xMemFree((Addr_t *)buffer);
+   *   return(sample);
    * }
    * @endcode
    *
-   * @param[out] addr_ Pointer to a pointer variable that will receive the
-   *                   address of the allocated memory. Must be cast to
-   *                   (volatile Addr_t **). On failure, this pointer is not
-   *                   modified.
-   * @param[in]  size_ Number of bytes to allocate. Must be greater than zero.
+   * @param[out] addr_ The address of the pointer that receives the address of
+   *                   the memory, cast to (volatile Addr_t **). It is changed
+   *                   only on success.
+   * @param[in]  size_ The number of bytes to allocate. Must be greater than
+   *                   zero.
    *
-   * @return           ReturnOK if memory was successfully allocated,
-   *                   ReturnError if allocation failed (insufficient memory,
-   *                   invalid parameters, or memory system error).
+   * @return ReturnOK on success. ReturnError if addr_ is null, size_ is zero or
+   *         larger than the heap can hold, no free block is large enough (the
+   *         heap is full or too fragmented), a block header is corrupt, or the
+   *         memory-fault flag is set.
    *
-   * @sa xMemFree() - Free allocated memory
-   * @sa xMemFreeAll() - Free all allocated memory
-   * @sa xMemGetUsed() - Get total allocated memory
-   * @sa xMemGetSize() - Get size of an allocation
-   * @sa xMemGetHeapStats() - Get detailed heap statistics
-   * @sa   - Heap size configuration
-   * @sa    - Memory block size configuration
+   * @note An allocation needs one contiguous free block, so it can fail even
+   * when the total free memory is enough. xMemGetHeapStats() reports the
+   * largest free block.
+   *
+   * @note On the Arduino and Cortex-M ports, xMemAlloc() disables interrupts
+   * while it runs and enables them before it returns, even if they were
+   * disabled when it was called.
+   *
+   * @sa xMemFree()
+   * @sa xMemFreeAll()
+   * @sa xMemGetSize()
+   * @sa xMemGetHeapStats()
+   * @sa CONFIG_MEMORY_REGION_SIZE
+   * @sa CONFIG_MEMORY_ALIGNMENT
+   * @sa CONFIG_MEMORY_MINIMUM_BLOCK_SIZE
    */
   Return_t xMemAlloc(volatile Addr_t **addr_, const Size_t size_);
 
 
   /**
-   * @brief Free memory previously allocated from the user heap
+   * @brief Free memory allocated from the heap
    *
-   * Deallocates a block of memory that was previously allocated by xMemAlloc()
-   * or returned by HeliOS functions that allocate memory (such as
-   * xDeviceRead(), xMemGetHeapStats(), or xTaskGetAllRunTimeStats()). The freed
-   * memory becomes available for future allocations.
+   * Frees a block that xMemAlloc() allocated or that a syscall returned, such
+   * as the result of xMemGetHeapStats(), xTaskGetTaskInfo(), xQueueReceive() or
+   * xSystemGetSystemInfo(). The block is merged with neighbouring free blocks.
+   * Passing null does nothing and returns ReturnOK.
    *
-   * After freeing memory, the pointer should be considered invalid and must not
-   * be dereferenced. HeliOS does not automatically null the pointer; the caller
-   * is responsible for proper pointer management.
+   * xMemFree() does not change the caller's pointer. Setting it to null after
+   * freeing, as in the example, makes a second call harmless.
    *
-   * Memory Management Best Practices:
-   * - Always free memory when it is no longer needed to prevent leaks
-   * - Set pointers to null after freeing to avoid use-after-free bugs
-   * - Never free the same memory twice (double-free)
-   * - Never free memory that was not allocated by xMemAlloc() or HeliOS
-   * - Never free stack-allocated variables or static memory
-   *
-   * @warning Freeing invalid memory addresses or freeing the same memory twice
-   * will cause heap corruption and undefined behavior. HeliOS performs
-   * validation checks, but cannot detect all misuse scenarios.
-   *
-   * @warning After calling xMemFree(), do not access the freed memory. Doing so
-   * results in undefined behavior and may cause data corruption or system
-   * crashes.
-   *
-   * @note Some HeliOS functions allocate memory and return it to the caller.
-   * The caller is responsible for freeing this memory. Check function
-   * documentation to determine if memory management is required.
-   *
-   * Example Usage:
    * @code
-   * // Proper memory management
-   * uint8_t *buffer = null;
+   * Byte_t *rxBuffer = null;
    *
-   * if (OK(xMemAlloc((volatile Addr_t **)&buffer, 128))) {
-   *   // Use the buffer
-   *   processData(buffer, 128);
-   *
-   *   // Free when done
-   *   if (OK(xMemFree((Addr_t *)buffer))) {
-   *     buffer = null;  // Good practice: null the pointer
+   * void releaseRxBuffer(void) {
+   *   if(OK(xMemFree(rxBuffer))) {
+   *     rxBuffer = null;
    *   }
-   * }
-   *
-   * // Freeing memory returned by HeliOS functions
-   * MemoryRegionStats_t *stats = null;
-   * if (OK(xMemGetHeapStats(&stats))) {
-   *   // Use stats...
-   *   printf("Free bytes: %lu\n", stats->availableSpaceInBytes);
-   *
-   *   // Must free the stats structure
-   *   xMemFree((Addr_t *)stats);
-   *   stats = null;
    * }
    * @endcode
    *
-   * @param[in] addr_ Pointer to the memory block to free. Must be a valid
-   *                  pointer previously returned by xMemAlloc() or a HeliOS
-   *                  allocation function. Passing null is safe and results in
-   *                  no operation.
+   * @param[in] addr_ The address of a block in use in the heap, or null.
    *
-   * @return          ReturnOK if memory was successfully freed, ReturnError if
-   *                  the operation failed (invalid address, double-free
-   *                  attempt, or memory system error).
+   * @return ReturnOK if the block was freed or addr_ is null. ReturnError if
+   *         addr_ is not in the heap (e.g. a stack, static or kernel object
+   *         address), is not the address of a block in use (e.g. the block was
+   *         already freed), the block's header is corrupt, or the memory-fault
+   *         flag is set (see xMemAlloc()).
    *
-   * @sa xMemAlloc() - Allocate memory from the heap
-   * @sa xMemFreeAll() - Free all allocated memory at once
-   * @sa xMemGetUsed() - Get total allocated memory
-   * @sa xMemGetSize() - Get size of an allocation
-   * @sa xMemGetHeapStats() - Get detailed heap statistics
+   * @warning Pass only addresses that xMemAlloc() or a syscall returned and
+   * that have not been freed. On builds other than POSIX, an address in the
+   * heap whose block header is not intact, such as an address in the middle of
+   * a block or a stale address whose block has since been merged or reused
+   * (including after xMemFreeAll()), is treated as heap corruption and sets the
+   * memory-fault flag.
+   *
+   * @warning Do not use a block after it has been freed.
+   *
+   * @note On the Arduino and Cortex-M ports, xMemFree() disables interrupts
+   * while it runs and enables them before it returns.
+   *
+   * @sa xMemAlloc()
+   * @sa xMemFreeAll()
    */
   Return_t xMemFree(const volatile Addr_t *addr_);
 
 
   /**
-   * @brief Free all allocated memory from the user heap at once
+   * @brief Free all memory in the heap
    *
-   * Deallocates all memory blocks currently allocated from the user heap,
-   * effectively resetting the heap to its initial empty state. This is a
-   * nuclear option that invalidates ALL heap pointers in one operation, making
-   * it useful for complete system resets, test cleanup, or transitioning
-   * between major application modes.
+   * Reinitialises the heap, as xSystemInit() does: it zeroes the whole heap and
+   * makes it one free block. The heap statistics start again, so the
+   * allocation and free counters are zero and the low-water mark is the full
+   * free size (see MemoryRegionStats_t). The kernel memory region, which holds
+   * tasks, queues, timers and other kernel objects, is not affected.
    *
-   * After calling this function, every pointer previously returned by
-   * xMemAlloc() or HeliOS allocation functions becomes invalid. Accessing any
-   * of these pointers results in undefined behavior. This makes xMemFreeAll()
-   * powerful but dangerous—use it only when you're certain all heap references
-   * can be safely discarded.
+   * Every address in the heap becomes invalid. That includes memory that
+   * syscalls returned (statistics, task information, queue messages and so on)
+   * and heap memory that tasks use, e.g. through their task parameter. Do not
+   * pass such addresses to xMemFree() afterwards (see the warning there).
    *
-   * Common use cases:
-   * - **System reset**: Preparing for a complete application restart
-   * - **Mode transitions**: Switching between major operating modes that use
-   * different data structures
-   * - **Test cleanup**: Resetting memory state between unit tests
-   * - **Error recovery**: Clearing all allocations after detecting heap
-   * corruption
-   * - **Initialization**: Ensuring clean slate during system startup
-   *
-   * Typical scenarios:
-   * - Application has completed a major operation and needs to free all
-   * associated data
-   * - System is entering a low-power mode and needs to minimize memory usage
-   * - Test harness needs to reset state between test cases
-   * - Fatal error occurred and system is preparing to restart
-   *
-   * Example 1: Reset between application modes
    * @code
-   * typedef enum {
-   *   MODE_INITIALIZATION,
-   *   MODE_NORMAL_OPERATION,
-   *   MODE_DIAGNOSTICS
-   * } AppMode_t;
+   * Byte_t *workspace = null;
    *
-   * void transitionToMode(AppMode_t newMode) {
-   *   // Free all current mode's allocations
-   *   xMemFreeAll();
-   *
-   *   // Initialize new mode
-   *   switch (newMode) {
-   *     case MODE_INITIALIZATION:
-   *       initializeSystem();
-   *       break;
-   *     case MODE_NORMAL_OPERATION:
-   *       startNormalOperation();
-   *       break;
-   *     case MODE_DIAGNOSTICS:
-   *       startDiagnostics();
-   *       break;
+   * Return_t startNewJob(Size_t size_) {
+   *   if(ERROR(xMemFreeAll())) {
+   *     return(ReturnError);
    *   }
+   *
+   *   workspace = null;
+   *
+   *   return(xMemAlloc((volatile Addr_t **) &workspace, size_));
    * }
    * @endcode
    *
-   * Example 2: Unit test cleanup
-   * @code
-   * void setUp(void) {
-   *   // Start each test with clean heap
-   *   xMemFreeAll();
-   * }
+   * @return ReturnOK on success. ReturnError only if the heap is not aligned to
+   *         CONFIG_MEMORY_ALIGNMENT, in which case xSystemInit() fails too.
    *
-   * void tearDown(void) {
-   *   // Clean up after test
-   *   xMemFreeAll();
-   * }
+   * @warning Make sure no task still uses heap memory, e.g. by calling
+   * xMemFreeAll() before the scheduler starts or after xTaskSuspendAll().
    *
-   * void testMemoryAllocation(void) {
-   *   Byte_t *buffer1 = null;
-   *   Byte_t *buffer2 = null;
+   * @note xMemFreeAll() does not clear the memory-fault flag (see
+   * xMemAlloc()), so on builds other than POSIX it does not make allocation
+   * work again after the kernel has detected heap corruption.
    *
-   *   // Allocate test data
-   *   xMemAlloc((volatile Addr_t **)&buffer1, 128);
-   *   xMemAlloc((volatile Addr_t **)&buffer2, 256);
-   *
-   *   // Perform test...
-   *
-   *   // Cleanup happens automatically in tearDown()
-   * }
-   * @endcode
-   *
-   * Example 3: Error recovery
-   * @code
-   * void handleFatalError(const char *errorMsg) {
-   *   // Log the error
-   *   logError("Fatal error: %s", errorMsg);
-   *
-   *   // Free all memory before restart
-   *   xMemFreeAll();
-   *
-   *   // Reset system state
-   *   resetSystemState();
-   *
-   *   // Restart application
-   *   restartApplication();
-   * }
-   * @endcode
-   *
-   * Example 4: Periodic memory defragmentation
-   * @code
-   * void performMaintenanceCycle(void) {
-   *   // Save critical state to non-volatile storage
-   *   saveCriticalState();
-   *
-   *   // Free all heap memory
-   *   xMemFreeAll();
-   *
-   *   // Restore state with fresh allocations (reduces fragmentation)
-   *   restoreCriticalState();
-   * }
-   * @endcode
-   *
-   * @return ReturnOK if all memory successfully freed, ReturnError if the
-   *         operation failed (rare, typically indicates heap corruption).
-   *
-   * @warning After calling xMemFreeAll(), ALL heap pointers become invalid.
-   * This includes pointers to task parameters, queue data, stream buffers,
-   * device configurations, and any application data structures. Accessing these
-   * pointers will cause undefined behavior.
-   *
-   * @warning Do not call xMemFreeAll() while tasks are running that depend on
-   * heap-allocated data. Suspend all tasks or ensure they can handle their data
-   * being freed unexpectedly.
-   *
-   * @warning This function does NOT affect kernel memory allocations. Only user
-   * heap allocations are freed. Kernel structures (tasks, timers, queues) are
-   * NOT affected.
-   *
-   * @warning Be aware that some HeliOS internal structures may hold pointers to
-   * heap memory (e.g., task parameters, queue messages). Freeing all heap
-   * memory may cause these structures to contain dangling pointers.
-   *
-   * @note This is the fastest way to free large numbers of allocations, as it
-   * doesn't need to process each allocation individually.
-   *
-   * @note After xMemFreeAll(), the heap is fully defragmented with no
-   * fragmentation overhead, making it ideal for periodic memory maintenance.
-   *
-   * @note Consider suspending the scheduler with xTaskSuspendAll() before
-   * calling xMemFreeAll() to prevent tasks from attempting to use freed memory.
-   *
-   * @sa xMemFree() - Free individual memory blocks
-   * @sa xMemAlloc() - Allocate memory from heap
-   * @sa xMemGetUsed() - Check memory usage before/after freeing
-   * @sa xMemGetHeapStats() - Get detailed heap statistics
-   * @sa xTaskSuspendAll() - Suspend scheduler during memory reset
+   * @sa xMemFree()
+   * @sa xMemAlloc()
+   * @sa xMemGetHeapStats()
    */
   Return_t xMemFreeAll(void);
 
 
   /**
-   * @brief Query the total amount of allocated heap memory
+   * @brief Get the number of bytes in use in the heap
    *
-   * Returns the total number of bytes currently allocated from the user heap
-   * across all active allocations. This provides a quick snapshot of heap
-   * utilization without the overhead of detailed statistics, making it ideal
-   * for runtime memory monitoring, leak detection, and capacity planning.
+   * Walks the heap and returns the sum of the sizes requested for all blocks in
+   * use, i.e. the sum of xMemGetSize() over every block in use. Block headers
+   * and alignment padding are not included, and neither is the kernel memory
+   * region. Memory that syscalls returned, such as statistics, is included
+   * until it is freed.
    *
-   * The returned value represents the sum of all memory blocks allocated via
-   * xMemAlloc() or HeliOS functions that allocate memory, excluding any
-   * internal heap management overhead. This gives an accurate picture of actual
-   * application memory consumption.
+   * xMemGetUsed() checks the header of every block, so it takes time
+   * proportional to the number of blocks in the heap.
    *
-   * Common use cases:
-   * - **Memory monitoring**: Tracking heap usage over time to detect trends
-   * - **Leak detection**: Comparing usage before and after operations to find
-   * leaks
-   * - **Capacity planning**: Determining if more heap space is needed
-   * - **Threshold alerts**: Triggering warnings when usage exceeds limits
-   * - **Performance tuning**: Identifying memory-intensive operations
-   *
-   * Example 1: Monitor heap usage in diagnostic task
    * @code
-   * void memoryMonitorTask(Task_t *task, TaskParm_t *parm) {
-   *   Size_t usedBytes;
-   *   Size_t totalHeap = CONFIG_MEMORY_REGION_SIZE;
+   * void checkForLeak(void (*operation_)(void)) {
+   *   Size_t before = 0;
+   *   Size_t after = 0;
    *
-   *   if (OK(xMemGetUsed(&usedBytes))) {
-   *     Byte_t percentUsed = (Byte_t)((usedBytes * 100) / totalHeap);
+   *   if(OK(xMemGetUsed(&before))) {
+   *     (*operation_)();
    *
-   *     if (percentUsed > 90) {
-   *       logWarning("Heap usage critical: %u%% (%lu / %lu bytes)",
-   *                  percentUsed, usedBytes, totalHeap);
-   *     } else if (percentUsed > 75) {
-   *       logInfo("Heap usage high: %u%%", percentUsed);
+   *     if(OK(xMemGetUsed(&after)) && (after > before)) {
+   *       printf("%lu bytes not freed\n", (unsigned long) (after - before));
    *     }
    *   }
    * }
    * @endcode
    *
-   * Example 2: Detect memory leaks
-   * @code
-   * Return_t checkForLeaks(void) {
-   *   Size_t beforeSize, afterSize;
+   * @param[out] size_ Receives the number of bytes in use. It is changed only on
+   *                   success.
    *
-   *   // Record usage before operation
-   *   if (ERROR(xMemGetUsed(&beforeSize))) {
-   *     return ReturnError;
-   *   }
+   * @return ReturnOK on success. ReturnError if size_ is null or a block header
+   *         is corrupt. On builds other than POSIX, a corrupt header also sets
+   *         the memory-fault flag (see xMemAlloc()).
    *
-   *   // Perform operation that should clean up after itself
-   *   performOperation();
-   *
-   *   // Check usage after operation
-   *   if (OK(xMemGetUsed(&afterSize))) {
-   *     if (afterSize > beforeSize) {
-   *       Size_t leaked = afterSize - beforeSize;
-   *       logError("Memory leak detected: %lu bytes not freed", leaked);
-   *       return ReturnError;
-   *     }
-   *   }
-   *
-   *   return ReturnOK;
-   * }
-   * @endcode
-   *
-   * Example 3: Pre-allocation size check
-   * @code
-   * Return_t allocateBuffer(Byte_t **buffer, Size_t requestedSize) {
-   *   Size_t currentUsage;
-   *   Size_t totalHeap = CONFIG_MEMORY_REGION_SIZE;
-   *
-   *   // Check if allocation would exceed safe threshold
-   *   if (OK(xMemGetUsed(&currentUsage))) {
-   *     if (currentUsage + requestedSize > (totalHeap * 85 / 100)) {
-   *       logWarning("Allocation would exceed 85%% heap capacity");
-   *       return ReturnError;
-   *     }
-   *   }
-   *
-   *   // Proceed with allocation
-   *   return xMemAlloc((volatile Addr_t **)buffer, requestedSize);
-   * }
-   * @endcode
-   *
-   * Example 4: Runtime memory statistics reporting
-   * @code
-   * void reportMemoryStatus(void) {
-   *   Size_t usedBytes;
-   *   Size_t totalBytes = CONFIG_MEMORY_REGION_SIZE;
-   *
-   *   if (OK(xMemGetUsed(&usedBytes))) {
-   *     Size_t freeBytes = totalBytes - usedBytes;
-   *     Byte_t percentFree = (Byte_t)((freeBytes * 100) / totalBytes);
-   *
-   *     printf("Memory Status:\n");
-   *     printf("  Total:     %lu bytes\n", totalBytes);
-   *     printf("  Used:      %lu bytes\n", usedBytes);
-   *     printf("  Free:      %lu bytes (%u%%)\n", freeBytes, percentFree);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[out] size_ Pointer to variable that receives the total number of
-   *                   bytes currently allocated from the heap.
-   *
-   * @return           ReturnOK if usage query succeeded, ReturnError if the
-   *                   operation failed (invalid parameter or memory system
-   *                   error).
-   *
-   * @note The returned value represents allocated memory only. It does not
-   * include heap management overhead (block headers, alignment padding, etc.).
-   *
-   * @note This function is very fast as it simply returns a tracked counter.
-   * Call it frequently for monitoring without performance concerns.
-   *
-   * @note For more detailed information including fragmentation statistics,
-   * free space breakdown, and allocation counts, use xMemGetHeapStats()
-   * instead.
-   *
-   * @note The value returned is a snapshot at the moment of the call.
-   * Concurrent allocations or frees by other tasks may change the value
-   * immediately after this function returns.
-   *
-   * @sa xMemGetHeapStats() - Get comprehensive heap statistics
-   * @sa xMemGetSize() - Get size of a specific allocation
-   * @sa xMemAlloc() - Allocate memory (increases used bytes)
-   * @sa xMemFree() - Free memory (decreases used bytes)
-   * @sa xMemFreeAll() - Free all memory (resets used bytes to zero)
+   * @sa xMemGetSize()
+   * @sa xMemGetHeapStats()
    */
   Return_t xMemGetUsed(Size_t *size_);
 
 
   /**
-   * @brief Query the size of a specific heap allocation
+   * @brief Get the size of a block of heap memory
    *
-   * Returns the size in bytes of a memory block at the specified address. The
-   * address must be a valid pointer previously returned by xMemAlloc() or a
-   * HeliOS function that allocates memory. This allows applications to
-   * determine allocation sizes at runtime, useful for dynamic buffer
-   * management, serialization, and memory accounting.
+   * Returns the size of the block at addr_: exactly the number of bytes
+   * requested when it was allocated, i.e. the size_ given to xMemAlloc(), or
+   * the size of the object a syscall returned (e.g. sizeof(MemoryRegionStats_t)
+   * for xMemGetHeapStats()). Alignment padding and the block header are not
+   * included.
    *
-   * The returned size is the exact number of bytes originally requested during
-   * allocation, not including any internal heap management overhead. This
-   * matches the size parameter originally passed to xMemAlloc().
-   *
-   * Common use cases:
-   * - **Dynamic buffer handling**: Determining buffer capacity without tracking
-   * size separately
-   * - **Serialization**: Knowing data structure size for network transmission
-   * or storage
-   * - **Memory accounting**: Calculating per-object memory usage
-   * - **Validation**: Verifying allocation size before operations
-   * - **Debugging**: Inspecting allocation sizes during development
-   *
-   * Example 1: Generic buffer processing without size tracking
    * @code
-   * void processBuffer(Byte_t *buffer) {
-   *   Size_t bufferSize;
+   * Return_t sumBuffer(const Byte_t *buffer_, Word_t *sum_) {
+   *   Size_t size = 0;
+   *   Size_t i = 0;
    *
-   *   // Discover buffer size dynamically
-   *   if (OK(xMemGetSize((Addr_t *)buffer, &bufferSize))) {
-   *     // Process up to bufferSize bytes
-   *     for (Size_t i = 0; i < bufferSize; i++) {
-   *       processData(buffer[i]);
-   *     }
+   *   if(ERROR(xMemGetSize(buffer_, &size))) {
+   *     return(ReturnError);
    *   }
+   *
+   *   *sum_ = 0;
+   *
+   *   for(i = 0; i < size; i++) {
+   *     *sum_ += buffer_[i];
+   *   }
+   *
+   *   return(ReturnOK);
    * }
    * @endcode
    *
-   * Example 2: Safe buffer copy with size verification
-   * @code
-   * Return_t safeCopy(Byte_t *dest, const Byte_t *src, Size_t copySize) {
-   *   Size_t destSize, srcSize;
+   * @param[in]  addr_ The address of a block in use in the heap.
+   * @param[out] size_ Receives the size in bytes. It is changed only on
+   *                   success.
    *
-   *   // Verify destination has enough space
-   *   if (ERROR(xMemGetSize((Addr_t *)dest, &destSize))) {
-   *     return ReturnError;
-   *   }
+   * @return ReturnOK on success. ReturnError if addr_ or size_ is null, addr_ is
+   *         not in the heap (e.g. a stack, static or kernel object address), the
+   *         block is not in use (e.g. it was freed), or its header is corrupt.
    *
-   *   // Verify source has enough data
-   *   if (ERROR(xMemGetSize((Addr_t *)src, &srcSize))) {
-   *     return ReturnError;
-   *   }
+   * @warning As with xMemFree(), on builds other than POSIX an address in the
+   * heap whose block header is not intact, such as an address in the middle of
+   * a block, sets the memory-fault flag (see xMemAlloc()).
    *
-   *   // Check bounds
-   *   if (copySize > destSize || copySize > srcSize) {
-   *     logError("Copy size exceeds buffer capacity");
-   *     return ReturnError;
-   *   }
-   *
-   *   // Safe to copy
-   *   memcpy(dest, src, copySize);
-   *   return ReturnOK;
-   * }
-   * @endcode
-   *
-   * Example 3: Serialization with automatic size detection
-   * @code
-   * Return_t serializeToStream(Byte_t *data, StreamBuffer_t *stream) {
-   *   Size_t dataSize;
-   *
-   *   // Get actual data size
-   *   if (ERROR(xMemGetSize((Addr_t *)data, &dataSize))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Send size header first
-   *   xStreamSend(stream, (Byte_t)(dataSize >> 8));   // High byte
-   *   xStreamSend(stream, (Byte_t)(dataSize & 0xFF)); // Low byte
-   *
-   *   // Send data
-   *   for (Size_t i = 0; i < dataSize; i++) {
-   *     if (ERROR(xStreamSend(stream, data[i]))) {
-   *       return ReturnError;
-   *     }
-   *   }
-   *
-   *   return ReturnOK;
-   * }
-   * @endcode
-   *
-   * Example 4: Memory usage reporting for debug
-   * @code
-   * typedef struct {
-   *   Byte_t *rxBuffer;
-   *   Byte_t *txBuffer;
-   *   Byte_t *workBuffer;
-   * } CommBuffers_t;
-   *
-   * void reportBufferUsage(CommBuffers_t *buffers) {
-   *   Size_t rxSize, txSize, workSize;
-   *
-   *   xMemGetSize((Addr_t *)buffers->rxBuffer, &rxSize);
-   *   xMemGetSize((Addr_t *)buffers->txBuffer, &txSize);
-   *   xMemGetSize((Addr_t *)buffers->workBuffer, &workSize);
-   *
-   *   Size_t totalBufferMemory = rxSize + txSize + workSize;
-   *
-   *   printf("Communication Buffer Memory:\n");
-   *   printf("  RX Buffer:   %lu bytes\n", rxSize);
-   *   printf("  TX Buffer:   %lu bytes\n", txSize);
-   *   printf("  Work Buffer: %lu bytes\n", workSize);
-   *   printf("  Total:       %lu bytes\n", totalBufferMemory);
-   * }
-   * @endcode
-   *
-   * @param[in]  addr_ Pointer to the memory block. Must be a valid address
-   *                   previously returned by xMemAlloc() or a HeliOS allocation
-   *                   function.
-   * @param[out] size_ Pointer to variable that receives the size in bytes of
-   *                   the allocation at addr_.
-   *
-   * @return           ReturnOK if size query succeeded, ReturnError if the
-   *                   operation failed (invalid address, address not from heap,
-   *                   or memory system error).
-   *
-   * @warning The address must be a valid heap pointer returned by xMemAlloc()
-   * or a HeliOS allocation function. Passing stack addresses, static addresses,
-   * or already-freed addresses will result in ReturnError.
-   *
-   * @warning Do not call xMemGetSize() on addresses that have been freed with
-   * xMemFree() or invalidated by xMemFreeAll(). The result is undefined and
-   * will likely return ReturnError.
-   *
-   * @note The returned size is the user-requested allocation size, not the
-   * total memory consumed including heap overhead. Actual heap usage may be
-   * slightly larger due to alignment and metadata.
-   *
-   * @note Passing null for addr_ is safe and will return ReturnError with size_
-   * unmodified.
-   *
-   * @note This function is useful when working with buffers returned by HeliOS
-   * functions (like xDeviceRead()) where you receive a pointer but need to know
-   * its size.
-   *
-   * @sa xMemAlloc() - Allocate memory with known size
-   * @sa xMemGetUsed() - Get total heap usage
-   * @sa xMemGetHeapStats() - Get comprehensive heap statistics
-   * @sa xMemFree() - Free memory block
+   * @sa xMemAlloc()
+   * @sa xMemGetUsed()
    */
   Return_t xMemGetSize(const volatile Addr_t *addr_, Size_t *size_);
 
 
   /**
-   * @brief Retrieve detailed statistics about the user heap memory region
+   * @brief Get statistics for the heap
    *
-   * Returns comprehensive statistics about the user heap including total size,
-   * used/free space, allocation counts, fragmentation metrics, and largest
-   * available block. This provides deep insight into memory utilization,
-   * allocation patterns, and fragmentation for optimization and diagnostics.
+   * Allocates a MemoryRegionStats_t from the heap, fills it in with the
+   * statistics of the heap and returns it in *stats_. The caller frees it with
+   * xMemFree(). See MemoryRegionStats_t for the meaning of each field.
    *
-   * The function allocates a MemoryRegionStats_t *structure from the heap and
-   * populates it with current heap metrics. The caller MUST free this structure
-   * with xMemFree() after use. The statistics represent a snapshot at the time
-   * of the call and may become outdated as allocations/frees occur.
+   * Because the structure comes from the heap it describes, the statistics
+   * include it: successfulAllocations counts it, and the free memory is
+   * measured after it was allocated.
    *
-   * Statistics provided in MemoryRegionStats_t *:
-   * - **totalSize**: Total heap capacity in bytes
-   * - **usedSpace**: Bytes currently allocated
-   * - **freeSpace**: Bytes available for allocation
-   * - **allocationCount**: Number of active allocations
-   * - **largestFreeBlock**: Size of largest contiguous free block
-   * - **fragmentationPercent**: Degree of memory fragmentation (0-100%)
-   *
-   * Common use cases:
-   * - **Memory profiling**: Understanding application memory footprint
-   * - **Fragmentation analysis**: Detecting and addressing heap fragmentation
-   * - **Capacity planning**: Determining if heap size is adequate
-   * - **Performance tuning**: Optimizing allocation patterns
-   * - **Diagnostic logging**: Capturing memory state for troubleshooting
-   * - **Runtime monitoring**: Tracking memory trends over time
-   *
-   * Example 1: Display heap utilization
    * @code
-   * void displayHeapStatus(void) {
+   * void printHeapStats(void) {
    *   MemoryRegionStats_t *stats = null;
    *
-   *   if (OK(xMemGetHeapStats(&stats))) {
-   *     Word_t used = CONFIG_MEMORY_REGION_SIZE - stats->availableSpaceInBytes;
-   *     Byte_t usagePercent = (Byte_t)((used * 100) / CONFIG_MEMORY_REGION_SIZE);
-   *
-   *     printf("Heap Memory Status:\n");
-   *     printf("  Total:       %lu bytes\n", CONFIG_MEMORY_REGION_SIZE);
-   *     printf("  Used:        %lu bytes (%u%%)\n", used, usagePercent);
-   *     printf("  Free:        %lu bytes\n", stats->availableSpaceInBytes);
-   *     printf("  Allocations: %lu\n", stats->successfulAllocations - stats->successfulFrees);
-   *     printf("  Largest free block: %lu bytes\n", stats->largestFreeEntryInBytes);
-   *     printf("  Free blocks: %lu\n", stats->numberOfFreeBlocks);
-   *
-   *     // Always free the stats structure
-   *     xMemFree((Addr_t *)stats);
+   *   if(OK(xMemGetHeapStats(&stats))) {
+   *     printf("free:          %lu bytes in %lu blocks\n", (unsigned long) stats->availableSpaceInBytes,
+   *       (unsigned long) stats->numberOfFreeBlocks);
+   *     printf("largest block: %lu bytes\n", (unsigned long) stats->largestFreeEntryInBytes);
+   *     printf("low-water:     %lu bytes\n", (unsigned long) stats->minimumEverFreeBytesRemaining);
+   *     printf("in use:        %lu blocks\n", (unsigned long) (stats->successfulAllocations - stats->successfulFrees));
+   *     xMemFree(stats);
    *   }
    * }
    * @endcode
    *
-   * Example 2: Monitor for fragmentation issues
-   * @code
-   * #define FRAG_WARNING_THRESHOLD 30
-   * #define FRAG_CRITICAL_THRESHOLD 50
+   * @param[out] stats_ Receives the address of the statistics. It is changed
+   *                    only on success.
    *
-   * void checkHeapFragmentation(void) {
-   *   MemoryRegionStats_t *stats = null;
+   * @return ReturnOK on success. ReturnError if stats_ is null or the structure
+   *         cannot be allocated (the heap is full or corrupt, or the
+   *         memory-fault flag is set; see xMemAlloc()).
    *
-   *   if (OK(xMemGetHeapStats(&stats))) {
-   *     // Free space outside the largest free entry is fragmented
-   *     Byte_t fragmentation = 0;
-   *
-   *     if (stats->availableSpaceInBytes > 0) {
-   *       fragmentation = (Byte_t)(100 - ((stats->largestFreeEntryInBytes * 100) / stats->availableSpaceInBytes));
-   *     }
-   *
-   *     if (fragmentation >= FRAG_CRITICAL_THRESHOLD) {
-   *       logCritical("Heap fragmentation critical: %u%%",
-   *                   fragmentation);
-   *       // Consider xMemFreeAll() or defragmentation strategy
-   *     } else if (fragmentation >= FRAG_WARNING_THRESHOLD) {
-   *       logWarning("Heap fragmentation high: %u%%",
-   *                  fragmentation);
-   *     }
-   *
-   *     xMemFree((Addr_t *)stats);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Check if allocation will succeed
-   * @code
-   * Return_t canAllocate(Size_t requestedSize) {
-   *   MemoryRegionStats_t *stats = null;
-   *
-   *   if (OK(xMemGetHeapStats(&stats))) {
-   *     // Check if largest free block can satisfy request
-   *     if (stats->largestFreeEntryInBytes >= requestedSize) {
-   *       xMemFree((Addr_t *)stats);
-   *       return ReturnOK;  // Allocation likely to succeed
-   *     }
-   *
-   *     logWarning("Insufficient contiguous space: need %lu, have %lu",
-   *                requestedSize, stats->largestFreeEntryInBytes);
-   *     xMemFree((Addr_t *)stats);
-   *   }
-   *
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * Example 4: Periodic heap health monitoring
-   * @code
-   * #define HEAP_WARNING_THRESHOLD 85
-   *
-   * void heapMonitorTask(Task_t *task, TaskParm_t *parm) {
-   *   static Word_t lastUsed = 0;
-   *   MemoryRegionStats_t *stats = null;
-   *
-   *   if (OK(xMemGetHeapStats(&stats))) {
-   *     Word_t used = CONFIG_MEMORY_REGION_SIZE - stats->availableSpaceInBytes;
-   *     Byte_t usagePercent = (Byte_t)((used * 100) / CONFIG_MEMORY_REGION_SIZE);
-   *
-   *     // Check for high usage
-   *     if (usagePercent >= HEAP_WARNING_THRESHOLD) {
-   *       logWarning("Heap usage high: %u%% (%lu/%lu bytes)",
-   *                  usagePercent, used, CONFIG_MEMORY_REGION_SIZE);
-   *     }
-   *
-   *     // Check for memory leaks (continually increasing usage)
-   *     if (used > lastUsed) {
-   *       Word_t increase = used - lastUsed;
-   *       logInfo("Heap usage increased by %lu bytes", increase);
-   *     }
-   *     lastUsed = used;
-   *
-   *     xMemFree((Addr_t *)stats);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[out] stats_ Pointer to MemoryRegionStats_t *pointer that will
-   *                    receive the allocated statistics structure. Caller MUST
-   *                    free with xMemFree() after use.
-   *
-   * @return            ReturnOK if statistics retrieved successfully,
-   *                    ReturnError if operation failed (memory allocation error
-   *                    or invalid parameter).
-   *
-   * @warning The caller MUST free the returned statistics structure using
-   * xMemFree(). Failing to do so will cause a memory leak.
-   *
-   * @warning The statistics are a snapshot at call time. Memory state changes
-   * continuously, so values may be outdated immediately after return.
-   *
-   * @warning Calling this function allocates memory from the heap it's
-   * measuring, slightly affecting the reported statistics. The stats structure
-   * itself consumes heap space.
-   *
-   * @note For a quick usage check without detailed stats, use xMemGetUsed()
-   * instead, which is faster and doesn't allocate memory.
-   *
-   * @note High fragmentation (>40%) indicates many small free blocks scattered
-   * throughout the heap, which can prevent large allocations even when total
-   * free space is adequate.
-   *
-   * @note The largestFreeBlock value indicates the maximum allocation size that
-   * can succeed, regardless of total free space available.
-   *
-   * @note This function provides heap statistics only. For kernel memory stats,
-   * use xMemGetKernelStats().
-   *
-   * @sa xMemGetKernelStats() - Get kernel memory region statistics
-   * @sa xMemGetUsed() - Quick check of heap usage (no allocation)
-   * @sa xMemFree() - Free the statistics structure
-   * @sa xMemFreeAll() - Free all heap memory (may help with fragmentation)
-   * @sa xMemAlloc() - Allocate heap memory
+   * @sa MemoryRegionStats_t
+   * @sa xMemGetKernelStats()
+   * @sa xMemGetUsed()
    */
   Return_t xMemGetHeapStats(MemoryRegionStats_t **stats_);
 
 
   /**
-   * @brief Retrieve detailed statistics about the kernel memory region
+   * @brief Get statistics for the kernel memory region
    *
-   * Returns comprehensive statistics about the kernel memory region including
-   * total size, used/free space, and allocation metrics. Kernel memory is used
-   * exclusively by HeliOS for internal data structures like tasks, timers,
-   * queues, and streams, separate from user heap memory.
+   * Returns the statistics of the kernel memory region, which holds the
+   * kernel's objects: the task list and tasks, queues and their messages,
+   * timers, stream buffers and, with CONFIG_ENABLE_IO_SUBSYSTEM, devices,
+   * mounted volumes, open files and directories, and the temporary buffers of
+   * device and filesystem operations. Like the heap, it is
+   * CONFIG_MEMORY_REGION_SIZE bytes (default 512). When it is full, syscalls
+   * that create kernel objects fail.
    *
-   * The function allocates a MemoryRegionStats_t *structure from the user heap
-   * (not kernel memory) and populates it with kernel memory metrics. The caller
-   * MUST free this structure with xMemFree() after use. The statistics
-   * represent a snapshot at call time.
+   * The MemoryRegionStats_t is allocated from the heap, not from the kernel
+   * memory region, so it does not change the statistics. The caller frees it
+   * with xMemFree(). See MemoryRegionStats_t for the meaning of each field.
    *
-   * Kernel memory is consumed by:
-   * - **Task control blocks**: One per task created
-   * - **Timers**: Task timers and watchdog timers
-   * - **Queues**: Message queue structures and buffers
-   * - **Streams**: Stream buffer control structures
-   * - **Notifications**: Task notification state
-   * - **Internal structures**: Scheduler and system data
-   *
-   * Common use cases:
-   * - **System capacity monitoring**: Tracking kernel resource usage
-   * - **Leak detection**: Identifying kernel memory leaks
-   * - **Capacity planning**: Determining if kernel memory is sufficient
-   * - **Performance analysis**: Understanding kernel memory overhead
-   * - **Diagnostics**: Troubleshooting kernel memory exhaustion
-   *
-   * Example 1: Display kernel memory status
    * @code
-   * void displayKernelMemoryStatus(void) {
+   * void printKernelMemory(void) {
    *   MemoryRegionStats_t *stats = null;
    *
-   *   if (OK(xMemGetKernelStats(&stats))) {
-   *     Word_t used = CONFIG_MEMORY_REGION_SIZE - stats->availableSpaceInBytes;
-   *     Byte_t usagePercent = (Byte_t)((used * 100) / CONFIG_MEMORY_REGION_SIZE);
-   *
-   *     printf("Kernel Memory Status:\n");
-   *     printf("  Total:       %lu bytes\n", CONFIG_MEMORY_REGION_SIZE);
-   *     printf("  Used:        %lu bytes (%u%%)\n", used, usagePercent);
-   *     printf("  Free:        %lu bytes\n", stats->availableSpaceInBytes);
-   *     printf("  Allocations: %lu\n", stats->successfulAllocations - stats->successfulFrees);
-   *
-   *     // Always free (from user heap, not kernel)
-   *     xMemFree((Addr_t *)stats);
+   *   if(OK(xMemGetKernelStats(&stats))) {
+   *     printf("kernel: %lu bytes free, low-water %lu bytes\n", (unsigned long) stats->availableSpaceInBytes,
+   *       (unsigned long) stats->minimumEverFreeBytesRemaining);
+   *     xMemFree(stats);
    *   }
    * }
    * @endcode
    *
-   * Example 2: Compare heap vs kernel memory usage
-   * @code
-   * void compareMemoryRegions(void) {
-   *   MemoryRegionStats_t *heapStats = null;
-   *   MemoryRegionStats_t *kernelStats = null;
+   * @param[out] stats_ Receives the address of the statistics. It is changed
+   *                    only on success.
    *
-   *   if (OK(xMemGetHeapStats(&heapStats)) &&
-   *       OK(xMemGetKernelStats(&kernelStats))) {
+   * @return ReturnOK on success. ReturnError if stats_ is null, the structure
+   *         cannot be allocated from the heap (see xMemAlloc()), or the block
+   *         list of the kernel memory region is inconsistent.
    *
-   *     // Both regions are CONFIG_MEMORY_REGION_SIZE bytes
-   *     Word_t heapUsed = CONFIG_MEMORY_REGION_SIZE - heapStats->availableSpaceInBytes;
-   *     Word_t kernelUsed = CONFIG_MEMORY_REGION_SIZE - kernelStats->availableSpaceInBytes;
-   *
-   *     printf("Memory Comparison:\n");
-   *     printf("  Heap   - Used: %lu / Total: %lu (%u%%)\n",
-   *            heapUsed, CONFIG_MEMORY_REGION_SIZE,
-   *            (Byte_t)((heapUsed * 100) / CONFIG_MEMORY_REGION_SIZE));
-   *     printf("  Kernel - Used: %lu / Total: %lu (%u%%)\n",
-   *            kernelUsed, CONFIG_MEMORY_REGION_SIZE,
-   *            (Byte_t)((kernelUsed * 100) / CONFIG_MEMORY_REGION_SIZE));
-   *
-   *     xMemFree((Addr_t *)heapStats);
-   *     xMemFree((Addr_t *)kernelStats);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Monitor kernel memory for leaks
-   * @code
-   * void monitorKernelMemory(void) {
-   *   static Word_t lastUsed = 0;
-   *   static Word_t lastAllocCount = 0;
-   *   MemoryRegionStats_t *stats = null;
-   *
-   *   if (OK(xMemGetKernelStats(&stats))) {
-   *     Word_t used = CONFIG_MEMORY_REGION_SIZE - stats->availableSpaceInBytes;
-   *
-   *     // Check for increasing usage
-   *     if (used > lastUsed) {
-   *       Word_t increase = used - lastUsed;
-   *       Word_t newAllocs = stats->successfulAllocations - lastAllocCount;
-   *
-   *       logInfo("Kernel memory increased: +%lu bytes, +%u allocations",
-   *               increase, newAllocs);
-   *
-   *       // Unexpected growth might indicate a leak
-   *       if (newAllocs == 0 && increase > 0) {
-   *         logWarning("Kernel memory grew without new allocations!");
-   *       }
-   *     }
-   *
-   *     lastUsed = used;
-   *     lastAllocCount = stats->successfulAllocations;
-   *
-   *     xMemFree((Addr_t *)stats);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Check if kernel memory available for new resources
-   * @code
-   * #define KERNEL_MIN_FREE_BYTES 512
-   *
-   * Return_t canCreateKernelResource(void) {
-   *   MemoryRegionStats_t *stats = null;
-   *
-   *   if (OK(xMemGetKernelStats(&stats))) {
-   *     if (stats->availableSpaceInBytes < KERNEL_MIN_FREE_BYTES) {
-   *       logWarning("Kernel memory low: %lu bytes free (min: %u)",
-   *                  stats->availableSpaceInBytes, KERNEL_MIN_FREE_BYTES);
-   *       xMemFree((Addr_t *)stats);
-   *       return ReturnError;
-   *     }
-   *
-   *     xMemFree((Addr_t *)stats);
-   *     return ReturnOK;
-   *   }
-   *
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * @param[out] stats_ Pointer to MemoryRegionStats_t *pointer that will
-   *                    receive the allocated statistics structure. Allocated
-   *                    from user heap. Caller MUST free with xMemFree() after
-   *                    use.
-   *
-   * @return            ReturnOK if statistics retrieved successfully,
-   *                    ReturnError if operation failed (memory allocation error
-   *                    or invalid parameter).
-   *
-   * @warning The caller MUST free the returned statistics structure using
-   * xMemFree(). The structure is allocated from user heap, not kernel memory.
-   *
-   * @warning Kernel memory statistics are a snapshot. Values change as tasks,
-   * queues, timers, and other kernel objects are created or destroyed.
-   *
-   * @warning Running out of kernel memory prevents creating new tasks, queues,
-   * timers, and other kernel objects. Monitor kernel usage to avoid exhaustion.
-   *
-   * @note The statistics structure itself is allocated from user heap, NOT
-   * kernel memory. Only the statistics content describes kernel memory.
-   *
-   * @note Kernel memory size is configured at compile time via
-   *  . It cannot be changed at runtime.
-   *
-   * @note Unlike user heap, kernel memory is typically not fragmented because
-   * kernel objects are usually longer-lived and not freed frequently.
-   *
-   * @note Kernel memory usage increases primarily when creating tasks, queues,
-   * timers, or streams. Deleting these objects frees kernel memory.
-   *
-   * @sa xMemGetHeapStats() - Get user heap memory statistics
-   * @sa xMemFree() - Free the statistics structure (from user heap)
-   * @sa xTaskCreate() - Creates task (uses kernel memory)
-   * @sa xQueueCreate() - Creates queue (uses kernel memory)
-   * @sa   - Kernel memory size configuration
+   * @sa MemoryRegionStats_t
+   * @sa xMemGetHeapStats()
+   * @sa CONFIG_MEMORY_REGION_SIZE
    */
   Return_t xMemGetKernelStats(MemoryRegionStats_t **stats_);
 
@@ -3759,711 +3143,177 @@
 
 
   /**
-   * @brief Trigger a system assertion failure for critical error handling
+   * @brief Report a failed assertion
    *
-   * Raises a system assertion to handle critical error conditions that violate
-   * fundamental assumptions or invariants in the code. Assertions are defensive
-   * programming constructs that catch bugs during development and provide
-   * configurable responses in production builds.
+   * Calls CONFIG_SYSTEM_ASSERT_BEHAVIOR(file_, line_) if that macro is defined
+   * when HeliOS is built; it is not defined by default (see config.h). The
+   * macro decides what happens, e.g. it prints the location or halts the
+   * system with xSystemHalt(). If the macro is not defined, xSystemAssert() does
+   * nothing.
    *
-   * The behavior when an assertion triggers is determined by
-   * CONFIG_SYSTEM_ASSERT_BEHAVIOR:
-   * - **Halt**: Stop system execution completely (safest for critical systems)
-   * - **Log**: Record assertion and continue (for debugging)
-   * - **Callback**: Invoke custom handler function
-   * - **Disabled**: Assertions compiled out entirely (production optimization)
+   * Applications can call xSystemAssert() themselves. The kernel calls it, with
+   * its own file name and line number, whenever a syscall fails (for example
+   * xMemAlloc() with a null addr_), but only if CONFIG_ENABLE_SYSTEM_ASSERT is
+   * defined when HeliOS is built. Successful syscalls, including xMemFree(null),
+   * do not call it.
    *
-   * Pass __FILE__ and __LINE__ so the assertion reports exactly where it
-   * failed. xSystemAssert() has no effect unless CONFIG_SYSTEM_ASSERT_BEHAVIOR
-   * is defined.
-   *
-   * Common use cases:
-   * - **Precondition checking**: Validating function parameters and state
-   * - **Postcondition verification**: Ensuring expected results after
-   * operations
-   * - **Invariant enforcement**: Checking critical system state consistency
-   * - **Null pointer detection**: Catching unexpected null dereferences
-   * - **Range validation**: Detecting out-of-bounds array/buffer access
-   * - **Resource validation**: Ensuring handles and resources are valid
-   *
-   * Example 1: Parameter validation
    * @code
-   * void processData(Byte_t *buffer, Size_t size) {
-   *   // Assert buffer is not null
-   *   if (buffer == null) {
+   * Base_t volume = 0;
+   *
+   * Return_t setVolume(Base_t volume_) {
+   *   if(volume_ > 10u) {
    *     xSystemAssert(__FILE__, __LINE__);
-   *     return;
+   *
+   *     return(ReturnError);
    *   }
    *
-   *   // Assert size is reasonable
-   *   if (size == 0 || size > MAX_BUFFER_SIZE) {
-   *     xSystemAssert(__FILE__, __LINE__);
-   *     return;
-   *   }
+   *   volume = volume_;
    *
-   *   // Proceed with processing - preconditions verified
-   *   for (Size_t i = 0; i < size; i++) {
-   *     processBuffer(buffer[i]);
-   *   }
+   *   return(ReturnOK);
    * }
    * @endcode
    *
-   * Example 2: State invariant checking
-   * @code
-   * typedef enum {
-   *   STATE_IDLE,
-   *   STATE_ACTIVE,
-   *   STATE_ERROR
-   * } SystemState_t;
+   * @param[in] file_ The name of the source file, normally __FILE__. It is
+   *                  passed to CONFIG_SYSTEM_ASSERT_BEHAVIOR unchanged.
+   * @param[in] line_ The line number, normally __LINE__. It is passed to
+   *                  CONFIG_SYSTEM_ASSERT_BEHAVIOR unchanged.
    *
-   * SystemState_t systemState = STATE_IDLE;
+   * @return ReturnOK if CONFIG_SYSTEM_ASSERT_BEHAVIOR is defined (once it
+   *         returns, if it does). ReturnError if it is not defined.
    *
-   * void startOperation(void) {
-   *   // Assert we're in correct state to start
-   *   if (systemState != STATE_IDLE) {
-   *     xSystemAssert(__FILE__, __LINE__);
-   *     return;
-   *   }
+   * @note With CONFIG_ENABLE_SYSTEM_ASSERT, the kernel asserts on every failed
+   * syscall, including expected failures such as sending to a full queue. It
+   * is meant for debugging; leave it undefined in production builds.
    *
-   *   systemState = STATE_ACTIVE;
-   *   performOperation();
-   *
-   *   // Assert valid ending state
-   *   if (systemState != STATE_ACTIVE && systemState != STATE_ERROR) {
-   *     xSystemAssert(__FILE__, __LINE__);
-   *     systemState = STATE_ERROR;
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Handle validation
-   * @code
-   * Return_t sendToQueue(Queue_t *queue, Byte_t *data, Size_t len) {
-   *   // Assert queue handle and data parameters are reasonable
-   *   if (queue == null || data == null || len == 0) {
-   *     xSystemAssert(__FILE__, __LINE__);
-   *     return ReturnError;
-   *   }
-   *
-   *   return xQueueSend(queue, len, data);
-   * }
-   * @endcode
-   *
-   * Example 4: Array bounds checking
-   * @code
-   * #define SENSOR_COUNT 8
-   * Byte_t sensorReadings[SENSOR_COUNT];
-   *
-   * Byte_t getSensorReading(Base_t sensorId) {
-   *   // Assert index is in valid range
-   *   if (sensorId >= SENSOR_COUNT) {
-   *     xSystemAssert(__FILE__, __LINE__);
-   *     return 0;
-   *   }
-   *
-   *   return sensorReadings[sensorId];
-   * }
-   * @endcode
-   *
-   * @param[in] file_ Source file name where assertion occurred. Pass
-   *                  __FILE__.
-   * @param[in] line_ Line number where assertion occurred. Pass __LINE__.
-   *
-   * @return          ReturnOK if assertion handling completed (when configured
-   *                  to continue), ReturnError if assertion handling failed.
-   *                  Note: May not return if CONFIG_SYSTEM_ASSERT_BEHAVIOR
-   *                  halts the system.
-   *
-   * @warning Assertions are for catching programming errors, NOT for runtime
-   * error handling. Use normal error checking (if/return) for expected error
-   * conditions like invalid user input or communication failures.
-   *
-   * @warning If CONFIG_SYSTEM_ASSERT_BEHAVIOR is set to halt, calling this
-   * function will stop system execution permanently. The system must be reset
-   * to recover.
-   *
-   * @warning Assertions enabled in production builds add code size and
-   * execution overhead. Consider CONFIG_ENABLE_SYSTEM_ASSERT carefully based on
-   * safety vs performance requirements.
-   *
-   * @note CONFIG_ENABLE_SYSTEM_ASSERT turns on the kernel's own internal
-   * assertions, which also call CONFIG_SYSTEM_ASSERT_BEHAVIOR. Leave it
-   * undefined in production to remove them.
-   *
-   * @note The file_ and line_ parameters help identify exactly where the
-   * assertion failed, making debugging much faster than generic error messages.
-   *
-   * @note Consider different assert behaviors for development vs production:
-   * development might halt immediately, while production might log and attempt
-   * graceful degradation.
-   *
-   * @sa CONFIG_SYSTEM_ASSERT_BEHAVIOR - Controls assertion response
-   * @sa CONFIG_ENABLE_SYSTEM_ASSERT - Enables/disables assertion system
-   * @sa xSystemHalt() - May be called by assertion handler
+   * @sa CONFIG_SYSTEM_ASSERT_BEHAVIOR
+   * @sa CONFIG_ENABLE_SYSTEM_ASSERT
+   * @sa xSystemHalt()
    */
   Return_t xSystemAssert(const char *file_, const int line_);
 
 
   /**
-   * @brief Bootstrap HeliOS kernel and initialize all system resources
+   * @brief Initialise HeliOS
    *
-   * Performs initial system bootstrap and initialization of the HeliOS
-   * real-time kernel. This function MUST be the very first HeliOS function
-   * called in any application, as it establishes the fundamental runtime
-   * environment for all subsequent operations.
+   * Call xSystemInit() once, before any other syscall. It:
+   * - checks that CONFIG_MEMORY_ALIGNMENT is a power of two and that both
+   * memory regions start on a CONFIG_MEMORY_ALIGNMENT boundary;
+   * - clears the heap and the kernel memory region, resets their statistics and
+   * clears the memory-fault flag (see xMemAlloc());
+   * - detects the byte order of the system (see SystemInfo_t);
+   * - runs the initialisation of the port (on Cortex-M it starts the SysTick
+   * timer).
    *
-   * The initialization process performs several critical operations in
-   * sequence:
-   * - Initializes the kernel memory management subsystem (both user heap and
-   * kernel memory pools)
-   * - Establishes internal kernel data structures for task management,
-   * scheduling, and device tracking
-   * - Calls port-specific initialization functions to configure
-   * hardware-dependent features (timers, interrupts, system clock)
-   * - Sets up the system state machine to prepare for task creation and
-   * scheduler startup
-   * - Validates configuration parameters defined at compile time
+   * It does not create tasks or start the scheduler. After xSystemInit(), create
+   * tasks with xTaskCreate() and then call xTaskStartScheduler().
    *
-   * After successful initialization, the system is ready to accept task
-   * creation requests (xTaskCreate()) and device registrations
-   * (xDeviceConfig()). The scheduler itself is not started until
-   * xTaskStartScheduler() is called, allowing the application to set up all
-   * tasks and devices before cooperative multitasking begins.
+   * Only xSystemGetSystemInfo() checks whether the system has been initialised
+   * (it returns ReturnError before xSystemInit()). Other syscalls do not check,
+   * but calling them first is not supported: xSystemInit() clears both memory
+   * regions, so heap memory and kernel objects created before it are destroyed.
    *
-   * Initialization is a one-time operation that cannot be reversed without a
-   * system reset. The function maintains internal state to detect and reject
-   * multiple initialization attempts, returning ReturnError if called more than
-   * once.
-   *
-   * **Common use cases:**
-   * - Standard application startup: Initialize HeliOS before any other system
-   * calls
-   * - Robust initialization: Check return value to detect initialization
-   * failures
-   * - Configuration validation: Verify system configuration before proceeding
-   * - Resource preparation: Ensure kernel resources are ready before task
-   * creation
-   * - Hardware setup: Trigger port-specific hardware initialization sequences
-   * - Memory pool establishment: Set up heap and kernel memory allocators
-   *
-   * Example 1: Basic application initialization
    * @code
+   * void heartbeat(Task_t *task_, TaskParm_t *parm_) {
+   *   (void) task_;
+   *   (void) parm_;
+   * }
+   *
    * int main(void) {
-   *   // First thing: initialize HeliOS
-   *   if (ERROR(xSystemInit())) {
-   *     // Initialization failed - cannot proceed
-   *     // On embedded systems, might enter error loop
-   *     while (1) {
-   *       // Flash error LED or output diagnostic
-   *     }
+   *   Task_t *task = null;
+   *
+   *   if(ERROR(xSystemInit())) {
+   *     xSystemHalt();
    *   }
    *
-   *   // System ready - create tasks
-   *   Task_t *taskHandle = null;
-   *   xTaskCreate(&taskHandle, "MainTask", sensorTask, null);
-   *   xTaskResume(taskHandle);
+   *   if(ERROR(xTaskCreate(&task, (const Byte_t *) "Beat", heartbeat, null)) || ERROR(xTaskResume(task))) {
+   *     xSystemHalt();
+   *   }
    *
-   *   // Start scheduler
    *   xTaskStartScheduler();
    *
-   *   // Never reached
-   *   return 0;
+   *   return(0);
    * }
    * @endcode
    *
-   * Example 2: Initialization with system validation
-   * @code
-   * #include <stdio.h>
+   * @return ReturnOK on success. ReturnError if xSystemInit() has already been
+   *         called, CONFIG_MEMORY_ALIGNMENT is not a power of two, a memory
+   *         region is not aligned to CONFIG_MEMORY_ALIGNMENT, or the
+   *         initialisation of the port fails.
    *
-   * Return_t initializeSystem(void) {
-   *   Return_t res = xSystemInit();
+   * @warning xSystemInit() can be called only once. A second call returns
+   * ReturnError and leaves the running system as it is; HeliOS cannot be
+   * initialised again without a reset of the microcontroller.
    *
-   *   if (OK(res)) {
-   *     // Get and validate system information
-   *     SystemInfo_t *sysInfo = null;
-   *     if (OK(xSystemGetSystemInfo(&sysInfo))) {
-   *       printf("Initialized %s v%u.%u.%u\n",
-   *              sysInfo->productName,
-   *              sysInfo->majorVersion, sysInfo->minorVersion, sysInfo->patchVersion);
-   *       xMemFree(sysInfo);
-   *     }
-   *   }
-   *
-   *   return res;
-   * }
-   *
-   * int main(void) {
-   *   if (ERROR(initializeSystem())) {
-   *     return -1;
-   *   }
-   *
-   *   // Continue with application setup
-   *   return 0;
-   * }
-   * @endcode
-   *
-   * Example 3: Memory configuration validation after init
-   * @code
-   * int main(void) {
-   *   // Initialize system
-   *   if (ERROR(xSystemInit())) {
-   *     return -1;
-   *   }
-   *
-   *   // Verify memory configuration is adequate
-   *   MemoryRegionStats_t *heapStats = null;
-   *   if (OK(xMemGetHeapStats(&heapStats))) {
-   *     if (heapStats->availableSpaceInBytes < 4096) {
-   *       // Warning: limited memory available
-   *     }
-   *     xMemFree(heapStats);
-   *   }
-   *
-   *   // Proceed with task creation
-   *   // ...
-   *
-   *   return 0;
-   * }
-   * @endcode
-   *
-   * Example 4: Multiple subsystem initialization
-   * @code
-   * #define UART0_UID 0x0100
-   *
-   * // Application-specific initialization sequence
-   * Return_t appInit(void) {
-   *   // Step 1: Initialize HeliOS (MUST be first)
-   *   if (ERROR(xSystemInit())) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Step 2: Register and initialize device drivers
-   *   if (ERROR(xDeviceRegisterDevice(UART0_self_register)) || ERROR(xDeviceInitDevice(UART0_UID))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Step 3: Create application tasks
-   *   Task_t *commTask = null;
-   *   if (ERROR(xTaskCreate(&commTask, "CommTask", commHandler, null))) {
-   *     return ReturnError;
-   *   }
-   *   xTaskResume(commTask);
-   *
-   *   return ReturnOK;
-   * }
-   *
-   * int main(void) {
-   *   if (OK(appInit())) {
-   *     xTaskStartScheduler();  // Start cooperative multitasking
-   *   }
-   *   return 0;
-   * }
-   * @endcode
-   *
-   * @return ReturnOK if initialization completed successfully and the system is
-   *         ready for task creation and device registration. ReturnError if
-   *         initialization failed (e.g., already initialized, memory pool
-   *         configuration invalid, port layer initialization failure).
-   *
-   * @warning This function MUST be called before any other HeliOS functions.
-   * Calling any HeliOS function before xSystemInit() results in undefined
-   * behavior and likely system crashes.
-   *
-   * @warning This function can only be called ONCE. Subsequent calls will
-   * return ReturnError. The system cannot be re-initialized without a hardware
-   * reset.
-   *
-   * @warning Initialization failure typically indicates a critical system
-   * problem (invalid configuration, hardware failure, etc.). If this function
-   * returns ReturnError, the application should not attempt to use any HeliOS
-   * features.
-   *
-   * @warning On embedded systems without an operating system, initialization
-   * failure often requires entering an infinite error loop or triggering a
-   * watchdog reset, as there is no graceful way to recover.
-   *
-   * @note This function does NOT start the scheduler. After initialization,
-   * tasks must be created with xTaskCreate() and the scheduler started with
-   * xTaskStartScheduler().
-   *
-   * @note Port-specific initialization (xPortSystemInit()) is called internally
-   * and varies by platform. This may include timer setup, interrupt
-   * configuration, or other hardware-dependent operations.
-   *
-   * @note The memory configuration is validated during initialization:
-   * CONFIG_MEMORY_ALIGNMENT must be a power of 2, and both memory regions must
-   * start on a CONFIG_MEMORY_ALIGNMENT boundary. Invalid configurations will
-   * cause initialization to fail.
-   *
-   * @note Memory allocations (xMemAlloc, xMemFree) can be performed after
-   * successful initialization but before the scheduler starts. This is useful
-   * for pre-allocating shared resources.
-   *
-   * @sa xTaskCreate() - Create tasks after initialization
-   * @sa xTaskStartScheduler() - Start scheduler after task setup
-   * @sa xSystemGetSystemInfo() - Query system information post-init
-   * @sa xSystemHalt() - Halt system in case of critical errors
-   * @sa   - Memory configuration
-   * @sa xPortSystemInit() - Port-specific initialization (internal)
+   * @sa xTaskCreate()
+   * @sa xTaskStartScheduler()
+   * @sa xSystemGetSystemInfo()
+   * @sa CONFIG_MEMORY_ALIGNMENT
    */
   Return_t xSystemInit(void);
 
 
   /**
-   * @brief Immediately halt HeliOS and stop all system execution
+   * @brief Halt the system
    *
-   * Triggers an immediate, unrecoverable system halt that stops all task
-   * execution, disables interrupts, and freezes the processor. This function is
-   * used for critical error conditions where continued operation would be
-   * unsafe or impossible. Once halted, the system requires a hardware reset to
-   * recover.
+   * Disables interrupts and enters an infinite loop; xSystemHalt() never
+   * returns. Only a reset of the microcontroller, e.g. by a watchdog timer that
+   * is still running, restarts the system. On the POSIX and ESP32 ports there
+   * are no interrupts to disable, and xSystemHalt() only loops.
    *
-   * The halt operation performs the following sequence:
-   * - Disables all interrupts globally to prevent further interrupt processing
-   * - Stops the scheduler to prevent task switching
-   * - Calls port-specific halt functions that may include watchdog disabling,
-   * peripheral shutdown, or entry into low-power sleep modes
-   * - Enters an infinite loop or processor halt instruction
-   * - May optionally flash an LED or output diagnostic information if
-   * configured at the port layer
+   * Use it for errors the application cannot recover from, for example in
+   * CONFIG_SYSTEM_ASSERT_BEHAVIOR.
    *
-   * This function is typically called in response to unrecoverable errors such
-   * as assertion failures, stack overflow detection, memory corruption, or
-   * critical hardware faults. It provides a safe shutdown mechanism that
-   * prevents erratic behavior or dangerous actions from a malfunctioning
-   * system.
-   *
-   * The system halt is permanent and irreversible without physical intervention
-   * (reset button, power cycle, watchdog timer, or external reset signal). This
-   * makes it suitable for fail-safe scenarios where the system must stop
-   * completely rather than risk continued operation in an unknown state.
-   *
-   * **Common use cases:**
-   * - Assertion failure handling: Stop execution when invariants are violated
-   * - Critical error response: Halt on unrecoverable errors like stack overflow
-   * - Safety-critical shutdown: Stop dangerous operations immediately
-   * - Debug breakpoints: Halt for debugging when critical conditions occur
-   * - Watchdog trigger: Halt before external watchdog forces reset
-   * - Memory corruption detection: Stop when heap or kernel memory is damaged
-   *
-   * Example 1: Assertion failure handler
    * @code
-   * // Custom assertion behavior using halt
-   * void assertionHandler(const char *file, int line) {
-   *   // Log assertion information if possible
-   *   #ifdef DEBUG_UART
-   *   printf("ASSERTION FAILED: %s:%d\n", file, line);
-   *   #endif
-   *
-   *   // Halt system - no recovery possible
-   *   xSystemHalt();
-   *
-   *   // Never reached
+   * void requireOK(Return_t result_) {
+   *   if(ERROR(result_)) {
+   *     xSystemHalt();
+   *   }
    * }
    * @endcode
    *
-   * Example 2: Critical error handling
-   * @code
-   * #define SENSOR_UID 0x0400
+   * @return Does not return.
    *
-   * void criticalErrorHandler(Base_t error) {
-   *   // Flash error code on LED if available
-   *   for (int i = 0; i < error; i++) {
-   *     toggleErrorLED();
-   *     delayMs(200);
-   *   }
-   *
-   *   // Critical error - cannot continue
-   *   xSystemHalt();
-   * }
-   *
-   * void sensorTask(Task_t *task, TaskParm_t *parm) {
-   *   Byte_t reading;
-   *
-   *   if (ERROR(xDeviceSimpleRead(SENSOR_UID, &reading))) {
-   *     // Sensor communication critical for safety
-   *     criticalErrorHandler(ERROR_SENSOR_COMM);
-   *   }
-   *
-   *   // Process sensor data
-   *   // ...
-   * }
-   * @endcode
-   *
-   * Example 3: Stack overflow detection
-   * @code
-   * #define STACK_CANARY 0xDEADBEEF
-   *
-   * void checkStackIntegrity(void) {
-   *   volatile uint32_t *stackCanary = (uint32_t*)STACK_CANARY_ADDRESS;
-   *
-   *   if (*stackCanary != STACK_CANARY) {
-   *     // Stack overflow detected!
-   *     #ifdef DEBUG_OUTPUT
-   *     printf("FATAL: Stack overflow detected\n");
-   *     #endif
-   *
-   *     xSystemHalt();  // Stop immediately
-   *   }
-   * }
-   *
-   * void taskWithStackCheck(Task_t *task, TaskParm_t *parm) {
-   *   checkStackIntegrity();
-   *   // Perform task operations
-   *   // ...
-   * }
-   * @endcode
-   *
-   * Example 4: Watchdog-aware halt
-   * @code
-   * void safeHalt(void) {
-   *   // Disable watchdog before halting to prevent continuous resets
-   *   #ifdef WATCHDOG_ENABLED
-   *   disableWatchdog();
-   *   #endif
-   *
-   *   // Output diagnostic information
-   *   #ifdef DEBUG_MODE
-   *   SystemInfo_t *info = null;
-   *   if (OK(xSystemGetSystemInfo(&info))) {
-   *     printf("System halted. Tasks: %d\n", info->numberOfTasks);
-   *     xMemFree(info);
-   *   }
-   *   #endif
-   *
-   *   // Halt system
-   *   xSystemHalt();
-   * }
-   * @endcode
-   *
-   * @return This function typically does NOT return. If it does return
-   *         ReturnOK, the halt operation completed but the port layer
-   *         implementation allowed return (unusual). ReturnError if halt could
-   *         not be performed (rare - usually indicates port layer issue).
-   *
-   * @warning This function NEVER returns under normal circumstances. Any code
-   * following xSystemHalt() will not execute. Always treat this as a terminal
-   * function call.
-   *
-   * @warning Once halted, the system cannot be recovered without a hardware
-   * reset. All task state, memory contents, and device configurations are lost
-   * on reset.
-   *
-   * @warning Interrupts are disabled before halting. This means any pending or
-   * future interrupt requests will not be serviced. External hardware expecting
-   * interrupt acknowledgment may time out or enter error states.
-   *
-   * @warning On battery-powered systems, halting may not fully power down the
-   * device. Consider entering a low-power sleep mode instead if power
-   * conservation is important.
-   *
-   * @warning Do NOT use this function for normal shutdown or task termination.
-   * It is only for critical, unrecoverable error conditions. For normal
-   * operation control, use task management functions.
-   *
-   * @note Some port implementations may flash an LED or output a diagnostic
-   * pattern before entering the halt loop, which can aid in debugging.
-   *
-   * @note The port layer implementation (xPortSystemHalt()) determines the
-   * exact behavior. Common implementations include infinite loops, WFI (Wait
-   * For Interrupt) instructions, or entering deep sleep modes.
-   *
-   * @note In some debugging environments (JTAG, debugger attached), the halt
-   * may trigger a breakpoint that allows the developer to inspect system state.
-   *
-   * @note If a watchdog timer is enabled and not disabled before halting, the
-   * watchdog will eventually reset the system, which may or may not be desired
-   * depending on the application.
-   *
-   * @sa xSystemAssert() - May call this function when assertions are configured
-   * to halt
-   * @sa xSystemInit() - Must be called before system is operational
-   * @sa CONFIG_SYSTEM_ASSERT_BEHAVIOR - May configure assertions to halt
-   * @sa xPortSystemHalt() - Port-specific halt implementation (internal)
+   * @sa xSystemAssert()
+   * @sa CONFIG_SYSTEM_ASSERT_BEHAVIOR
    */
   Return_t xSystemHalt(void);
 
 
   /**
-   * @brief Retrieve comprehensive system information and runtime statistics
+   * @brief Get information about the system
    *
-   * Obtains detailed information about the HeliOS system configuration and
-   * current runtime state. The function allocates and populates a SystemInfo_t
-   * *
-   * structure containing the operating system name, version string, and task
-   * count. This information is useful for diagnostics, logging, runtime
-   * monitoring, and version verification.
+   * Allocates a SystemInfo_t from the heap, fills it in and returns it in
+   * *info_. The caller frees it with xMemFree(). It holds the product name
+   * ("HeliOS", OS_PRODUCT_NAME_SIZE bytes, not NUL-terminated), the major,
+   * minor and patch version numbers, the number of tasks and the byte order.
+   * See SystemInfo_t.
    *
-   * The returned SystemInfo_t *structure contains:
-   * - **productName**: String identifying the operating system (e.g., "HeliOS")
-   * - **productVersion**: Version string in semantic versioning format (e.g.,
-   *   "2.1.0")
-   * - **numberOfTasks**: Current count of tasks registered with the scheduler,
-   * including both running and suspended tasks
+   * xSystemGetSystemInfo() can be called at any time after xSystemInit(),
+   * before or after the scheduler starts.
    *
-   * Memory for the SystemInfo_t *structure is allocated from the user heap
-   * using xMemAlloc(). The caller is responsible for freeing this memory using
-   * xMemFree() when the information is no longer needed. Failure to free the
-   * structure will result in a memory leak.
-   *
-   * This function can be called at any time after xSystemInit() has completed
-   * successfully. It works both before and after the scheduler has started,
-   * making it useful for initialization-time validation as well as runtime
-   * monitoring.
-   *
-   * The task count reflects the instantaneous number of tasks at the moment of
-   * the call. In a running system, this count may change as tasks are created
-   * or deleted by other tasks.
-   *
-   * **Common use cases:**
-   * - System diagnostics: Log version information at startup for debugging
-   * - Version verification: Ensure correct OS version is deployed
-   * - Runtime monitoring: Track task count during system operation
-   * - Status reporting: Send system information over communication interfaces
-   * - Compatibility checking: Verify application compatibility with OS version
-   * - Debug output: Include system details in error reports or crash dumps
-   *
-   * Example 1: Basic system information logging
    * @code
-   * void logSystemInfo(void) {
-   *   SystemInfo_t *sysInfo = null;
+   * void printSystemInfo(void) {
+   *   SystemInfo_t *info = null;
    *
-   *   if (OK(xSystemGetSystemInfo(&sysInfo))) {
-   *     printf("System: %s v%u.%u.%u\n",
-   *            sysInfo->productName,
-   *            sysInfo->majorVersion, sysInfo->minorVersion, sysInfo->patchVersion);
-   *     printf("Active tasks: %d\n", sysInfo->numberOfTasks);
-   *
-   *     // Clean up allocated memory
-   *     xMemFree(sysInfo);
-   *   } else {
-   *     printf("Failed to get system info\n");
-   *   }
-   * }
-   *
-   * int main(void) {
-   *   xSystemInit();
-   *   logSystemInfo();  // Log at startup
-   *
-   *   // Create tasks and start scheduler
-   *   // ...
-   * }
-   * @endcode
-   *
-   * Example 2: Version compatibility check
-   * @code
-   * #define REQUIRED_MAJOR_VERSION 0
-   * #define REQUIRED_MINOR_VERSION 5
-   *
-   * Return_t checkSystemVersion(void) {
-   *   SystemInfo_t *sysInfo = null;
-   *
-   *   if (ERROR(xSystemGetSystemInfo(&sysInfo))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   Base_t major = sysInfo->majorVersion;
-   *   Base_t minor = sysInfo->minorVersion;
-   *
-   *   Return_t result = ReturnOK;
-   *   if (major < REQUIRED_MAJOR_VERSION ||
-   *       (major == REQUIRED_MAJOR_VERSION && minor < REQUIRED_MINOR_VERSION)) {
-   *     printf("ERROR: HeliOS version %u.%u.%u too old (need %d.%d+)\n",
-   *            major, minor, sysInfo->patchVersion,
-   *            REQUIRED_MAJOR_VERSION,
-   *            REQUIRED_MINOR_VERSION);
-   *     result = ReturnError;
-   *   }
-   *
-   *   xMemFree(sysInfo);
-   *   return result;
-   * }
-   * @endcode
-   *
-   * Example 3: Runtime task monitoring
-   * @code
-   * void monitoringTask(Task_t *task, TaskParm_t *parm) {
-   *   static Base_t lastTaskCount = 0;
-   *   SystemInfo_t *sysInfo = null;
-   *
-   *   if (OK(xSystemGetSystemInfo(&sysInfo))) {
-   *     if (sysInfo->numberOfTasks != lastTaskCount) {
-   *       printf("Task count changed: %d -> %d\n",
-   *              lastTaskCount,
-   *              sysInfo->numberOfTasks);
-   *       lastTaskCount = sysInfo->numberOfTasks;
-   *     }
-   *
-   *     xMemFree(sysInfo);
+   *   if(OK(xSystemGetSystemInfo(&info))) {
+   *     printf("%.*s %u.%u.%u, %u tasks, %s-endian\n", (int) OS_PRODUCT_NAME_SIZE, (const char *) info->productName,
+   *       (unsigned int) info->majorVersion, (unsigned int) info->minorVersion, (unsigned int) info->patchVersion,
+   *       (unsigned int) info->numberOfTasks, info->littleEndian ? "little" : "big");
+   *     xMemFree(info);
    *   }
    * }
    * @endcode
    *
-   * Example 4: Sending system info over UART
-   * @code
-   * void sendSystemInfoToHost(HalfWord_t uartUID) {
-   *   SystemInfo_t *sysInfo = null;
+   * @param[out] info_ Receives the address of the information. If the call
+   *                   fails, do not use or free *info_.
    *
-   *   if (OK(xSystemGetSystemInfo(&sysInfo))) {
-   *     // Format as JSON for easy parsing by host
-   *     char buffer[128];
-   *     snprintf(buffer, sizeof(buffer),
-   *              "{\"os\":\"%s\",\"version\":\"%u.%u.%u\",\"tasks\":%d}\n",
-   *              sysInfo->productName,
-   *              sysInfo->majorVersion, sysInfo->minorVersion, sysInfo->patchVersion,
-   *              sysInfo->numberOfTasks);
+   * @return ReturnOK on success. ReturnError if info_ is null, xSystemInit() has
+   *         not been called, the structure cannot be allocated from the heap
+   *         (see xMemAlloc()), or the task list is inconsistent.
    *
-   *     // Send over UART
-   *     Size_t length = strlen(buffer);
-   *     xDeviceWrite(uartUID, &length, (Addr_t *)buffer);
-   *
-   *     xMemFree(sysInfo);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[out] info_ Pointer to SystemInfo_t *pointer that will receive the
-   *                   allocated system information structure. Must not be null.
-   *                   On success, points to allocated structure that must be
-   *                   freed with xMemFree(). On failure, remains unchanged.
-   *
-   * @return           ReturnOK if system information was successfully retrieved
-   *                   and the structure allocated. ReturnError if the operation
-   *                   failed (e.g., info_ is null, memory allocation failed,
-   *                   system not initialized).
-   *
-   * @warning The caller MUST free the returned SystemInfo_t *structure using
-   * xMemFree(). Failure to do so will leak memory from the user heap.
-   *
-   * @warning Do NOT free the structure using standard free() or other
-   * allocators. Only xMemFree() is compatible with HeliOS memory management.
-   *
-   * @warning The strings within the SystemInfo_t *structure (productName,
-   * productVersion) are part of the allocated structure and should NOT be freed
-   * separately. xMemFree() on the structure handles all cleanup.
-   *
-   * @warning The numberOfTasks value is a snapshot at the moment of the call.
-   * It may change immediately afterward if tasks are created or deleted. Do not
-   * rely on this value remaining constant.
-   *
-   * @note This function allocates memory using xMemAlloc() from the user heap.
-   * Ensure adequate heap space is available, especially if called frequently.
-   *
-   * @note The function can be called before the scheduler starts, making it
-   * useful for startup diagnostics and initialization-time verification.
-   *
-   * @note Task count includes all tasks in any state (running, suspended,
-   * waiting). It does not distinguish between active and inactive tasks.
-   *
-   * @note The version string format follows semantic versioning
-   * (major.minor.patch) but the exact format is determined by the HeliOS build
-   * configuration.
-   *
-   * @sa SystemInfo_t * - Structure containing system information
-   * @sa xMemFree() - Must be used to free the returned structure
-   * @sa xSystemInit() - Must be called before this function
-   * @sa xTaskGetNumberOfTasks() - Alternative way to get task count
-   * @sa xMemGetHeapStats() - For detailed memory usage information
+   * @sa SystemInfo_t
+   * @sa xSystemInit()
+   * @sa xTaskGetNumberOfTasks()
    */
   Return_t xSystemGetSystemInfo(SystemInfo_t **info_);
 
