@@ -259,7 +259,7 @@ static void test_basic_file_operations(void) {
 
   /* Test 2.1: File open with create and write mode */
   unit_begin("File open with create and write mode succeeds");
-  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/test.txt", FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/test.txt", FS_MODE_CREATE | FS_MODE_READ | FS_MODE_WRITE));
   unit_assert_not_null(file);
   unit_assert_true(file->isOpen);
   unit_end();
@@ -319,8 +319,12 @@ static void test_basic_file_operations(void) {
   unit_begin("File read retrieves previously written data");
   unit_assert_ok(xFileRead(file, TEST_FILE_SIZE, &readData));
   unit_assert_not_null(readData);
-  unit_assert_equal(0, strncmp(TEST_FILE_DATA, (char *) readData, TEST_FILE_SIZE));
-  unit_assert_ok(xMemFree(readData));
+
+  if(null != readData) {
+    unit_assert_equal(0, strncmp(TEST_FILE_DATA, (char *) readData, TEST_FILE_SIZE));
+    unit_assert_ok(xMemFree(readData));
+  }
+
   unit_end();
 
 
@@ -796,7 +800,7 @@ static void test_null_pointer_and_edge_cases(void) {
 
   /* Try to read from a file opened in write-only mode */
   file = null;
-  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/writeonly.txt", FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/wronly.txt", FS_MODE_CREATE | FS_MODE_WRITE));
   unit_assert_not_null(file);
 
 
@@ -824,20 +828,20 @@ static void test_null_pointer_and_edge_cases(void) {
 
 
   /* Try to unlink non-existent file */
-  unit_assert_not_ok(xFileUnlink(vol, (const Byte_t *) "/doesnotexist.txt"));
+  unit_assert_not_ok(xFileUnlink(vol, (const Byte_t *) "/notexist.txt"));
 
 
   /* Try to rename non-existent file */
-  unit_assert_not_ok(xFileRename(vol, (const Byte_t *) "/nosuchfile.txt", (const Byte_t *) "/newname.txt"));
+  unit_assert_not_ok(xFileRename(vol, (const Byte_t *) "/nosuch.txt", (const Byte_t *) "/newname.txt"));
 
 
   /* Try to open non-existent directory */
   dir = null;
-  unit_assert_not_ok(xDirOpen(&dir, vol, (const Byte_t *) "/nosuchdir"));
+  unit_assert_not_ok(xDirOpen(&dir, vol, (const Byte_t *) "/nosuchdr"));
 
 
   /* Try to remove non-existent directory */
-  unit_assert_not_ok(xDirRemove(vol, (const Byte_t *) "/nosuchdir"));
+  unit_assert_not_ok(xDirRemove(vol, (const Byte_t *) "/nosuchdr"));
   unit_end();
 
 
@@ -908,7 +912,7 @@ static void test_large_file_operations(void) {
   }
 
   /* Create and write large file */
-  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/largefile.dat", FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/largef.dat", FS_MODE_CREATE | FS_MODE_READ | FS_MODE_WRITE));
   unit_assert_not_null(file);
   unit_assert_ok(xFileWrite(file, LARGE_FILE_SIZE, writeData));
 
@@ -993,7 +997,7 @@ static void test_cluster_boundary_operations(void) {
   }
 
   /* Create file and write up to near cluster boundary */
-  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/boundary.dat", FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/boundary.dat", FS_MODE_CREATE | FS_MODE_READ | FS_MODE_WRITE));
   unit_assert_not_null(file);
   unit_assert_ok(xFileWrite(file, testSize, writeData));
 
@@ -1064,7 +1068,7 @@ static void test_partial_io_operations(void) {
 
 
   /* Create file with test data */
-  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/partial.txt", FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/partial.txt", FS_MODE_CREATE | FS_MODE_READ | FS_MODE_WRITE));
   unit_assert_not_null(file);
   unit_assert_ok(xFileWrite(file, PARTIAL_IO_SIZE, (const Byte_t *) PARTIAL_IO_DATA));
   unit_assert_ok(xFileSeek(file, 0, FS_SEEK_SET));
@@ -1211,7 +1215,7 @@ static void test_file_mode_validation(void) {
 
 
   /* Try to create file with only CREATE mode */
-  unit_assert_ok(xFileOpen(&file1, vol, (const Byte_t *) "/modetest1.txt", FS_MODE_CREATE));
+  unit_assert_ok(xFileOpen(&file1, vol, (const Byte_t *) "/mode1.txt", FS_MODE_CREATE));
   unit_assert_not_null(file1);
 
 
@@ -1224,7 +1228,7 @@ static void test_file_mode_validation(void) {
   /* Test 10.2: Write mode */
   unit_begin("File Mode - Write Mode");
   file1 = null;
-  unit_assert_ok(xFileOpen(&file1, vol, (const Byte_t *) "/modetest2.txt", FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileOpen(&file1, vol, (const Byte_t *) "/mode2.txt", FS_MODE_CREATE | FS_MODE_WRITE));
   unit_assert_not_null(file1);
   unit_assert_ok(xFileWrite(file1, MODE_WRITE_SIZE, (const Byte_t *) MODE_WRITE_DATA));
   unit_assert_ok(xFileClose(file1));
@@ -1234,7 +1238,7 @@ static void test_file_mode_validation(void) {
   /* Test 10.3: Append mode */
   unit_begin("File Mode - Append Mode");
   file1 = null;
-  unit_assert_ok(xFileOpen(&file1, vol, (const Byte_t *) "/modetest2.txt", FS_MODE_APPEND | FS_MODE_WRITE));
+  unit_assert_ok(xFileOpen(&file1, vol, (const Byte_t *) "/mode2.txt", FS_MODE_APPEND | FS_MODE_WRITE));
   unit_assert_not_null(file1);
   unit_assert_ok(xFileWrite(file1, MODE_APPEND_SIZE, (const Byte_t *) MODE_APPEND_DATA));
 
@@ -1250,7 +1254,7 @@ static void test_file_mode_validation(void) {
   /* Test 10.4: Read mode */
   unit_begin("File Mode - Read Mode");
   file2 = null;
-  unit_assert_ok(xFileOpen(&file2, vol, (const Byte_t *) "/modetest2.txt", FS_MODE_READ));
+  unit_assert_ok(xFileOpen(&file2, vol, (const Byte_t *) "/mode2.txt", FS_MODE_READ));
   unit_assert_not_null(file2);
 
 
@@ -1295,7 +1299,7 @@ static void test_closed_file_operations(void) {
 
 
   /* Create a file and immediately close it */
-  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/closedtest.txt", FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/closed.txt", FS_MODE_CREATE | FS_MODE_WRITE));
   unit_assert_not_null(file);
   unit_assert_ok(xFileWrite(file, CLOSED_FILE_SIZE, (const Byte_t *) CLOSED_FILE_DATA));
   unit_assert_ok(xFileClose(file));
@@ -1331,7 +1335,7 @@ static void test_closed_file_operations(void) {
 
   /* Create another file */
   file = null;
-  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/doubleclose.txt", FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/dclose.txt", FS_MODE_CREATE | FS_MODE_WRITE));
   unit_assert_not_null(file);
   unit_assert_ok(xFileClose(file));
 
@@ -1374,11 +1378,11 @@ static void test_multiple_file_operations(void) {
 
 
   /* Create three files simultaneously */
-  unit_assert_ok(xFileOpen(&file1, vol, (const Byte_t *) "/multi1.txt", FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileOpen(&file1, vol, (const Byte_t *) "/multi1.txt", FS_MODE_CREATE | FS_MODE_READ | FS_MODE_WRITE));
   unit_assert_not_null(file1);
-  unit_assert_ok(xFileOpen(&file2, vol, (const Byte_t *) "/multi2.txt", FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileOpen(&file2, vol, (const Byte_t *) "/multi2.txt", FS_MODE_CREATE | FS_MODE_READ | FS_MODE_WRITE));
   unit_assert_not_null(file2);
-  unit_assert_ok(xFileOpen(&file3, vol, (const Byte_t *) "/multi3.txt", FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileOpen(&file3, vol, (const Byte_t *) "/multi3.txt", FS_MODE_CREATE | FS_MODE_READ | FS_MODE_WRITE));
   unit_assert_not_null(file3);
   unit_end();
 
@@ -1527,7 +1531,7 @@ static void test_file_sync_operations(void) {
   /* Test 13.2: Multiple syncs */
   unit_begin("Multiple file syncs maintain consistency");
   file = null;
-  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/multisync.txt", FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/msync.txt", FS_MODE_CREATE | FS_MODE_WRITE));
   unit_assert_not_null(file);
 
 
@@ -1540,7 +1544,7 @@ static void test_file_sync_operations(void) {
   unit_assert_equal(10, fileSize);
   unit_assert_ok(xFileClose(file));
   file = null;
-  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/multisync.txt", FS_MODE_READ));
+  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/msync.txt", FS_MODE_READ));
   readData = null;
   unit_assert_ok(xFileRead(file, 10, &readData));
   unit_assert_not_null(readData);
@@ -1589,7 +1593,7 @@ static void test_file_write_seek_cluster(void) {
 
 
   /* Create a file and write initial data */
-  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/seekcluster.txt", FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/seekcl.txt", FS_MODE_CREATE | FS_MODE_READ | FS_MODE_WRITE));
   unit_assert_not_null(file);
 
 

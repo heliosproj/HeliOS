@@ -1647,6 +1647,7 @@ static void ct_stale_volume(int which_, const char *name_) {
 
 static void ct_section_unmount(void) {
   Volume_t *vol = null;
+  File_t *f = null;
   CtSnap_t before;
   Word_t k0 = 0u;
 
@@ -1671,6 +1672,22 @@ static void ct_section_unmount(void) {
   unit_assert_ok(xFSMount(&vol));
   unit_assert_ok(xFSUnmount(vol));
   unit_assert_equal(ct_kernel_free(), k0);
+  unit_end();
+
+
+  /* An unmount with a file still open commits the file and ends the handle */
+  unit_begin("xFSUnmount - commits and ends a file left open");
+  unit_assert_true(ct_fresh(&vol));
+  ct_fill(ct_a, 5000u, 16u);
+  f = null;
+  unit_assert_ok(xFileOpen(&f, vol, CT_PATH("/open.bin"), FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileWrite(f, 5000u, ct_a));
+  unit_assert_ok(xFSUnmount(vol));
+  unit_assert_not_ok(xFileClose(f));
+  vol = null;
+  unit_assert_ok(xFSMount(&vol));
+  unit_assert_true(ct_check(vol, "/open.bin", ct_a, 5000u));
+  unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
 
@@ -2351,8 +2368,8 @@ static void ct_section_open_modes(void) {
   unit_end();
 
 
-  /* Opening twice is only warned against; two read-only handles must still
-   * never change the disk and each keeps its own position */
+  /* Opening the same file twice: any number of read-only handles, or one
+   * handle with FS_MODE_WRITE or FS_MODE_APPEND and no other handle */
   unit_begin("xFileOpen - two read handles: own positions, disk unchanged");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 300u, 41u);
@@ -2361,8 +2378,10 @@ static void ct_section_open_modes(void) {
   f = null;
   g = null;
   unit_assert_ok(xFileOpen(&f, vol, CT_PATH("/two.txt"), FS_MODE_READ));
+  unit_assert_ok(xFileOpen(&g, vol, CT_PATH("/two.txt"), FS_MODE_READ));
+  unit_assert_not_null(g);
 
-  if(OK(xFileOpen(&g, vol, CT_PATH("/two.txt"), FS_MODE_READ)) && (null != g)) {
+  if(null != g) {
     unit_assert_true(ct_read_eq(f, 100u, ct_a));
     unit_assert_true(ct_read_eq(g, 50u, ct_a));
     unit_assert_true(ct_read_eq(f, 100u, ct_a + 100));
@@ -2372,6 +2391,77 @@ static void ct_section_open_modes(void) {
 
   unit_assert_ok(xFileClose(f));
   unit_assert_equal(ct_disk_hash(), h0);
+  unit_end();
+
+
+  unit_begin("xFileOpen - a writer is refused while a reader is open");
+  unit_assert_true(ct_fresh(&vol));
+  ct_fill(ct_a, 300u, 44u);
+  unit_assert_true(ct_put(vol, "/two.txt", ct_a, 300u));
+  h0 = ct_disk_hash();
+  f = null;
+  g = null;
+  unit_assert_ok(xFileOpen(&f, vol, CT_PATH("/two.txt"), FS_MODE_READ));
+  k0 = ct_kernel_free();
+  unit_assert_not_ok(xFileOpen(&g, vol, CT_PATH("/two.txt"), FS_MODE_WRITE));
+  unit_assert_null(g);
+  unit_assert_not_ok(xFileOpen(&g, vol, CT_PATH("/two.txt"), FS_MODE_READ | FS_MODE_APPEND));
+  unit_assert_null(g);
+  unit_assert_equal(ct_kernel_free(), k0);
+  unit_assert_true(ct_read_eq(f, 300u, ct_a));
+  unit_assert_ok(xFileClose(f));
+  unit_assert_equal(ct_disk_hash(), h0);
+  unit_end();
+
+
+  unit_begin("xFileOpen - a reader is refused while a writer is open");
+  unit_assert_true(ct_fresh(&vol));
+  ct_fill(ct_a, 300u, 45u);
+  unit_assert_true(ct_put(vol, "/two.txt", ct_a, 300u));
+  f = null;
+  g = null;
+  unit_assert_ok(xFileOpen(&f, vol, CT_PATH("/two.txt"), FS_MODE_READ | FS_MODE_WRITE));
+  k0 = ct_kernel_free();
+  unit_assert_not_ok(xFileOpen(&g, vol, CT_PATH("/two.txt"), FS_MODE_READ));
+  unit_assert_null(g);
+  unit_assert_not_ok(xFileOpen(&g, vol, CT_PATH("/two.txt"), FS_MODE_CREATE | FS_MODE_READ));
+  unit_assert_null(g);
+  unit_assert_equal(ct_kernel_free(), k0);
+  unit_assert_ok(xFileClose(f));
+  unit_assert_true(ct_check(vol, "/two.txt", ct_a, 300u));
+  unit_end();
+
+
+  unit_begin("xFileOpen - a second writer is refused, the first keeps working");
+  unit_assert_true(ct_fresh(&vol));
+  ct_fill(ct_a, 300u, 46u);
+  f = null;
+  g = null;
+  unit_assert_ok(xFileOpen(&f, vol, CT_PATH("/two.txt"), FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_not_ok(xFileOpen(&g, vol, CT_PATH("/two.txt"), FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_null(g);
+  unit_assert_ok(xFileWrite(f, 300u, ct_a));
+  unit_assert_ok(xFileClose(f));
+  unit_assert_true(ct_check(vol, "/two.txt", ct_a, 300u));
+  unit_assert_equal(ct_fsck(), CT_FSCK_OK);
+  unit_end();
+
+
+  unit_begin("xFileOpen - a writer opens once the other handle is closed");
+  unit_assert_true(ct_fresh(&vol));
+  ct_fill(ct_a, 300u, 47u);
+  unit_assert_true(ct_put(vol, "/two.txt", ct_a, 300u));
+  f = null;
+  g = null;
+  unit_assert_ok(xFileOpen(&f, vol, CT_PATH("/two.txt"), FS_MODE_READ));
+  unit_assert_ok(xFileClose(f));
+  unit_assert_ok(xFileOpen(&g, vol, CT_PATH("/two.txt"), FS_MODE_READ | FS_MODE_WRITE));
+  unit_assert_not_null(g);
+
+  if(null != g) {
+    unit_assert_ok(xFileClose(g));
+  }
+
   unit_end();
 }
 
@@ -2719,25 +2809,26 @@ static void ct_section_open_paths(void) {
   unit_end();
 
 
-#if defined(CONTRACT_KNOWN_CRASHES)
-
-  /* xFileOpen() and xDirMake() copy everything before the last '/' into a
-   * CONFIG_FS_PATH_BUFFER_SIZE stack buffer without a length check */
+  /* A path longer than CONFIG_FS_PATH_BUFFER_SIZE once overflowed a stack
+   * buffer in xFileOpen() and xDirMake(); it must be refused cleanly */
   unit_begin("xFileOpen - a 400-byte path is refused without overflow");
   unit_assert_true(ct_fresh(&vol));
   ct_long_path(400u, &dirs);
+  h0 = ct_disk_hash();
   f = null;
-  unit_assert_not_ok(xFileOpen(&f, vol, CT_PATH(ct_path), FS_MODE_READ));
+  unit_assert_not_ok(xFileOpen(&f, vol, CT_PATH(ct_path), FS_MODE_READ | FS_MODE_WRITE | FS_MODE_CREATE));
   unit_assert_null(f);
+  unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
 
   unit_begin("xDirMake - a 400-byte path is refused without overflow");
   unit_assert_true(ct_fresh(&vol));
   ct_long_path(400u, &dirs);
+  h0 = ct_disk_hash();
   unit_assert_not_ok(xDirMake(vol, CT_PATH(ct_path)));
+  unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
-#endif /* if defined(CONTRACT_KNOWN_CRASHES) */
 }
 
 
@@ -3029,6 +3120,27 @@ static void ct_section_write(void) {
   unit_assert_ok(xFileSeek(f, 10000u, FS_SEEK_SET));
   unit_assert_true(ct_read_eq(f, 50u, ct_b));
   unit_assert_ok(xFileClose(f));
+  unit_end();
+
+
+  /* The bytes between the old end and a write past it must not expose the
+   * data another file left in the reused clusters */
+  unit_begin("xFileWrite - the gap after seeking past the end reads as zeros");
+  unit_assert_true(ct_fresh(&vol));
+  ct_fill(ct_a, 3u * CT_CLUSTER_BYTES, 95u);
+  unit_assert_true(ct_put(vol, "/old.bin", ct_a, 3u * CT_CLUSTER_BYTES));
+  unit_assert_ok(xFileUnlink(vol, CT_PATH("/old.bin")));
+  memset(ct_b, 0, 10050u);
+  ct_fill(ct_b, 10u, 96u);
+  ct_fill(ct_b + 10000, 50u, 97u);
+  f = null;
+  unit_assert_ok(xFileOpen(&f, vol, CT_PATH("/g.bin"), FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileWrite(f, 10u, ct_b));
+  unit_assert_ok(xFileSeek(f, 10000u, FS_SEEK_SET));
+  unit_assert_ok(xFileWrite(f, 50u, ct_b + 10000));
+  unit_assert_ok(xFileClose(f));
+  unit_assert_true(ct_check(vol, "/g.bin", ct_b, 10050u));
+  unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
 
@@ -3887,6 +3999,23 @@ static void ct_section_truncate(void) {
   unit_assert_ok(xFileSeek(f, 0u, FS_SEEK_SET));
   unit_assert_true(ct_read_eq(f, 100u, ct_a));
   unit_assert_ok(xFileClose(f));
+  unit_end();
+
+
+  unit_begin("xFileTruncate - the extension reads as zeros");
+  unit_assert_true(ct_fresh(&vol));
+  ct_fill(ct_a, 3u * CT_CLUSTER_BYTES, 148u);
+  unit_assert_true(ct_put(vol, "/old.bin", ct_a, 3u * CT_CLUSTER_BYTES));
+  unit_assert_ok(xFileUnlink(vol, CT_PATH("/old.bin")));
+  memset(ct_b, 0, 10000u);
+  ct_fill(ct_b, 100u, 149u);
+  unit_assert_true(ct_put(vol, "/x.bin", ct_b, 100u));
+  f = null;
+  unit_assert_ok(xFileOpen(&f, vol, CT_PATH("/x.bin"), FS_MODE_READ | FS_MODE_WRITE));
+  unit_assert_ok(xFileTruncate(f, 10000u));
+  unit_assert_ok(xFileClose(f));
+  unit_assert_true(ct_check(vol, "/x.bin", ct_b, 10000u));
+  unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
 
