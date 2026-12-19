@@ -63,18 +63,10 @@
     #undef OS_PATCH_VERSION_NO
   #endif
   #define OS_PATCH_VERSION_NO 0x0u
-  #if defined(__STRINGIFY__)
-    #undef __STRINGIFY__
-  #endif
-  #define __STRINGIFY__(x) #x
-  #if defined(__TOSTRING__)
-    #undef __TOSTRING__
-  #endif
-  #define __TOSTRING__(x) __STRINGIFY__(x)
   #if defined(OS_VERSION_STRING)
     #undef OS_VERSION_STRING
   #endif
-  #define OS_VERSION_STRING __TOSTRING__(OS_MAJOR_VERSION_NO) "." __TOSTRING__(OS_MINOR_VERSION_NO) "." __TOSTRING__(OS_PATCH_VERSION_NO)
+  #define OS_VERSION_STRING "0.5.0"
   #if !defined(MEMORY_REGION_SIZE)
     #define MEMORY_REGION_SIZE CONFIG_MEMORY_REGION_SIZE
   #endif
@@ -109,6 +101,34 @@
   #define OBJECT_INVALID 0x55u
   #if !defined(__ObjectIsValid__)
     #define __ObjectIsValid__(obj_) (__PointerIsNotNull__(obj_) && (OBJECT_VALID == (obj_)->valid))
+  #endif
+  #if defined(OBJECT_VALID_TASK)
+    #undef OBJECT_VALID_TASK
+  #endif
+  #define OBJECT_VALID_TASK 0xA1u
+  #if defined(OBJECT_VALID_TASKLIST)
+    #undef OBJECT_VALID_TASKLIST
+  #endif
+  #define OBJECT_VALID_TASKLIST 0xA2u
+  #if defined(OBJECT_VALID_QUEUE)
+    #undef OBJECT_VALID_QUEUE
+  #endif
+  #define OBJECT_VALID_QUEUE 0xA3u
+  #if defined(OBJECT_VALID_MESSAGE)
+    #undef OBJECT_VALID_MESSAGE
+  #endif
+  #define OBJECT_VALID_MESSAGE 0xA4u
+  #if defined(OBJECT_VALID_TIMER)
+    #undef OBJECT_VALID_TIMER
+  #endif
+  #define OBJECT_VALID_TIMER 0xA5u
+  #if defined(OBJECT_VALID_STREAM)
+    #undef OBJECT_VALID_STREAM
+  #endif
+  #define OBJECT_VALID_STREAM 0xA6u
+  #if !defined(__KernelObjectIsValid__)
+    #define __KernelObjectIsValid__(obj_, kind_) \
+            (__PointerIsNotNull__(obj_) && OK(__KernelObjectCheck__((const volatile Addr_t *) (obj_))) && ((kind_) == (obj_)->valid))
   #endif
   #if !defined(__ObjectIsNotValid__)
     #define __ObjectIsNotValid__(obj_) (!__ObjectIsValid__(obj_))

@@ -37,35 +37,31 @@
           if(__PointerIsNull__(device)) {
             if(OK(__KernelAllocateMemory__((volatile Addr_t **) &device, sizeof(Device_t)))) {
               if(__PointerIsNotNull__(device)) {
-                if(OK(__memcpy__(device->name, name_, CONFIG_DEVICE_NAME_BYTES))) {
-                  device->valid = OBJECT_VALID;
-                  device->uid = uid_;
-                  device->state = state_;
-                  device->mode = mode_;
-                  device->bytesWritten = 0x0u;
-                  device->bytesRead = 0x0u;
-                  device->available = 0x0u;
-                  device->init = init_;
-                  device->config = config_;
-                  device->read = read_;
-                  device->write = write_;
-                  device->simple_read = simple_read_;
-                  device->simple_write = simple_write_;
-                  cursor = dlist->head;
-                  if(__PointerIsNotNull__(dlist->head)) {
-                    while(__PointerIsNotNull__(cursor->next)) {
-                      cursor = cursor->next;
-                    }
-                    cursor->next = device;
-                  } else {
-                    dlist->head = device;
+                __NameCopy__(device->name, name_, CONFIG_DEVICE_NAME_BYTES);
+                device->valid = OBJECT_VALID;
+                device->uid = uid_;
+                device->state = state_;
+                device->mode = mode_;
+                device->bytesWritten = 0x0u;
+                device->bytesRead = 0x0u;
+                device->available = 0x0u;
+                device->init = init_;
+                device->config = config_;
+                device->read = read_;
+                device->write = write_;
+                device->simple_read = simple_read_;
+                device->simple_write = simple_write_;
+                cursor = dlist->head;
+                if(__PointerIsNotNull__(dlist->head)) {
+                  while(__PointerIsNotNull__(cursor->next)) {
+                    cursor = cursor->next;
                   }
-                  dlist->length++;
-                  __ReturnOk__();
+                  cursor->next = device;
                 } else {
-                  __AssertOnElse__();
-                  __KernelFreeMemory__(device);
+                  dlist->head = device;
                 }
+                dlist->length++;
+                __ReturnOk__();
               } else {
                 __AssertOnElse__();
               }

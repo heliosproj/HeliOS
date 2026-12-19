@@ -38,6 +38,8 @@ Word_t __checksum__(const BlockHeader_t *header_) {
   sum2 = (sum2 + sum1) & FLETCHER_MASK;
   sum1 = (sum1 + (header_->size >> CHECKSUM_WORD_SHIFT)) & FLETCHER_MASK;
   sum2 = (sum2 + sum1) & FLETCHER_MASK;
+  sum1 = (sum1 + header_->slack) & FLETCHER_MASK;
+  sum2 = (sum2 + sum1) & FLETCHER_MASK;
   sum1 = (sum1 + header_->free) & FLETCHER_MASK;
   sum2 = (sum2 + sum1) & FLETCHER_MASK;
   return (((sum2 << CHECKSUM_WORD_SHIFT) | sum1) ^ CHECKSUM_XOR_CONSTANT);
@@ -46,7 +48,7 @@ Return_t __ValidateBlockHeader__(const BlockHeader_t *header_, const volatile Me
   FUNCTION_ENTER;
   Word_t expectedChecksum = 0x0u;
   if(((const Byte_t *) header_ >= (const Byte_t *) region_->mem) && ((const Byte_t *) header_ < ((const Byte_t *) region_->mem + MEMORY_REGION_SIZE -
-    ALIGNED_HEADER_SIZE))) {
+    ALIGNED_HEADER_SIZE)) && __IsAligned__((Size_t) header_, CONFIG_MEMORY_ALIGNMENT)) {
     expectedChecksum = __checksum__(header_);
     if(header_->checksum == expectedChecksum) {
       if((header_->free == FREE) || (header_->free == INUSE)) {
@@ -104,13 +106,14 @@ Return_t __MemoryRegionInit__(volatile MemoryRegion_t *region_) {
   BlockHeader_t *first = null;
   if(__PointerIsNotNull__(region_) && __IsAligned__((Size_t) region_->mem, CONFIG_MEMORY_ALIGNMENT)) {
     region_->first = (BlockHeader_t *) region_->mem;
-    region_->minAvailableEver = MEMORY_REGION_SIZE;
+    region_->minAvailableEver = MEMORY_REGION_SIZE - ALIGNED_HEADER_SIZE;
     region_->allocations = 0x0u;
     region_->frees = 0x0u;
     if(OK(__memset__((volatile Addr_t *) region_->mem, 0x0u, MEMORY_REGION_SIZE))) {
       first = region_->first;
       first->next = null;
       first->size = MEMORY_REGION_SIZE - ALIGNED_HEADER_SIZE;
+      first->slack = 0x0u;
       first->free = FREE;
       first->checksum = __checksum__(first);
       __ReturnOk__();
@@ -141,6 +144,7 @@ Return_t __calloc__(volatile MemoryRegion_t *region_, volatile Addr_t **addr_, c
       first = region_->first;
       first->next = null;
       first->size = MEMORY_REGION_SIZE - ALIGNED_HEADER_SIZE;
+      first->slack = 0x0u;
       first->free = FREE;
       first->checksum = __checksum__(first);
     }
@@ -162,7 +166,9 @@ Return_t __calloc__(volatile MemoryRegion_t *region_, volatile Addr_t **addr_, c
         }
         cursor = cursor->next;
       } else {
+        candidate = null;
         __AssertOnElse__();
+        break;
       }
     }
     if(__PointerIsNotNull__(candidate) && __IsAligned__((Size_t) __OffsetBlockHeaderToPointer__(candidate), CONFIG_MEMORY_ALIGNMENT)) {
@@ -171,16 +177,19 @@ Return_t __calloc__(volatile MemoryRegion_t *region_, volatile Addr_t **addr_, c
         candidate->next = (BlockHeader_t *) (((Byte_t *) candidate) + ALIGNED_HEADER_SIZE + requested);
         candidate->next->next = next;
         candidate->next->size = candidate->size - requested - ALIGNED_HEADER_SIZE;
+        candidate->next->slack = 0x0u;
         candidate->next->free = FREE;
         candidate->next->checksum = __checksum__(candidate->next);
         candidate->size = requested;
+        available -= ALIGNED_HEADER_SIZE;
       }
       candidate->free = INUSE;
+      candidate->slack = (HalfWord_t) (candidate->size - size_);
       candidate->checksum = __checksum__(candidate);
       if(OK(__memset__(__OffsetBlockHeaderToPointer__(candidate), 0x0u, requested))) {
         *addr_ = __OffsetBlockHeaderToPointer__(candidate);
         region_->allocations++;
-        available -= requested;
+        available -= candidate->size;
         if(available < region_->minAvailableEver) {
           region_->minAvailableEver = available;
         }
@@ -202,10 +211,11 @@ Return_t __free__(volatile MemoryRegion_t *region_, const volatile Addr_t *addr_
   BlockHeader_t *header = null;
   __DisableInterrupts__();
   if(__PointerIsNotNull__(addr_)) {
-    if(__FlagIsNotSet__(MEMFAULT) && __PointerIsNotNull__(region_)) {
+    if(__FlagIsNotSet__(MEMFAULT) && __PointerIsNotNull__(region_) && __AddrInRegion__(region_, addr_)) {
       header = __OffsetPointerToBlockHeader__(addr_);
       if(OK(__ValidateBlockHeader__(header, region_))) {
         if(__BlockHeaderIsInUse__(header)) {
+          header->slack = 0x0u;
           header->free = FREE;
           header->checksum = __checksum__(header);
           region_->frees++;
@@ -225,7 +235,6 @@ Return_t __free__(volatile MemoryRegion_t *region_, const volatile Addr_t *addr_
     }
   } else {
     __ReturnOk__();
-    __AssertOnElse__();
   }
   __EnableInterrupts__();
   FUNCTION_EXIT;
@@ -323,13 +332,13 @@ Return_t xMemGetUsed(Size_t *size_) {
   if(__PointerIsNotNull__(size_)) {
     cursor = heap.first;
     while(__PointerIsNotNull__(cursor)) {
-      if(traversedSize > MEMORY_REGION_SIZE - ALIGNED_HEADER_SIZE - cursor->size) {
+      if(ERROR(__ValidateBlockHeader__(cursor, &heap)) || (traversedSize > MEMORY_REGION_SIZE - ALIGNED_HEADER_SIZE - cursor->size)) {
         __AssertOnElse__();
         break;
       }
       traversedSize += ALIGNED_HEADER_SIZE + cursor->size;
       if(__BlockHeaderIsInUse__(cursor)) {
-        used += cursor->size + ALIGNED_HEADER_SIZE;
+        used += cursor->size - cursor->slack;
       }
       cursor = cursor->next;
     }
@@ -345,11 +354,11 @@ Return_t xMemGetUsed(Size_t *size_) {
 Return_t xMemGetSize(const volatile Addr_t *addr_, Size_t *size_) {
   FUNCTION_ENTER;
   BlockHeader_t *header = null;
-  if(__PointerIsNotNull__(addr_) && __PointerIsNotNull__(size_)) {
+  if(__PointerIsNotNull__(addr_) && __PointerIsNotNull__(size_) && __AddrInRegion__(&heap, addr_)) {
     header = __OffsetPointerToBlockHeader__(addr_);
     if(OK(__ValidateBlockHeader__(header, &heap))) {
       if(__BlockHeaderIsInUse__(header)) {
-        *size_ = header->size;
+        *size_ = header->size - header->slack;
         __ReturnOk__();
       } else {
         __AssertOnElse__();
@@ -359,6 +368,28 @@ Return_t xMemGetSize(const volatile Addr_t *addr_, Size_t *size_) {
     }
   } else {
     __AssertOnElse__();
+  }
+  FUNCTION_EXIT;
+}
+void __NameCopy__(Byte_t *dest_, const Byte_t *src_, const Size_t size_) {
+  Size_t i = 0x0u;
+  Base_t ended = false;
+  for(i = 0x0u; i < size_; i++) {
+    if((false == ended) && (0x0u == src_[i])) {
+      ended = true;
+    }
+    dest_[i] = (true == ended) ? 0x0u : src_[i];
+  }
+  return;
+}
+Return_t __KernelObjectCheck__(const volatile Addr_t *addr_) {
+  FUNCTION_ENTER;
+  BlockHeader_t *header = null;
+  if(__PointerIsNotNull__(addr_) && __AddrInRegion__(&kernel, addr_) && __IsAligned__((Size_t) addr_, CONFIG_MEMORY_ALIGNMENT)) {
+    header = __OffsetPointerToBlockHeader__(addr_);
+    if((header->checksum == __checksum__(header)) && __BlockHeaderIsInUse__(header)) {
+      __ReturnOk__();
+    }
   }
   FUNCTION_EXIT;
 }
@@ -436,7 +467,6 @@ Return_t __MemGetRegionStats__(const volatile MemoryRegion_t *region_, MemoryReg
         } else {
           stats->valid = OBJECT_INVALID;
           xMemFree((const volatile Addr_t *) stats);
-          __HeapFreeMemory__((const volatile Addr_t *) stats);
           stats = null;
           __AssertOnElse__();
           break;

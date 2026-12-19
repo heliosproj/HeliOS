@@ -36,37 +36,33 @@ Return_t xTaskCreate(Task_t **task_, const Byte_t *name_, void (*callback_)(Task
   Task_t *cursor = null;
   if(__PointerIsNotNull__(task_) && __PointerIsNotNull__(name_) && __PointerIsNotNull__(callback_) && __FlagIsNotSet__(RUNNING)) {
     if(__PointerIsNotNull__(tlist) || (__PointerIsNull__(tlist) && OK(__KernelAllocateMemory__((volatile Addr_t **) &tlist, sizeof(TaskList_t))))) {
-      if(__PointerIsNotNull__(tlist) && !__ObjectIsValid__(tlist)) {
-        tlist->valid = OBJECT_VALID;
+      if(__PointerIsNotNull__(tlist) && !__KernelObjectIsValid__(tlist, OBJECT_VALID_TASKLIST)) {
+        tlist->valid = OBJECT_VALID_TASKLIST;
         tlist->nextId = 0x0u;
         tlist->length = 0x0u;
         tlist->head = null;
       }
       if(OK(__KernelAllocateMemory__((volatile Addr_t **) task_, sizeof(Task_t)))) {
         if(__PointerIsNotNull__(*task_)) {
-          if(OK(__memcpy__((*task_)->name, name_, CONFIG_TASK_NAME_BYTES))) {
-            (*task_)->valid = OBJECT_VALID;
-            tlist->nextId++;
-            (*task_)->id = tlist->nextId;
-            (*task_)->state = TaskStateSuspended;
-            (*task_)->callback = callback_;
-            (*task_)->taskParameter = taskParameter_;
-            (*task_)->next = null;
-            cursor = tlist->head;
-            if(__PointerIsNotNull__(tlist->head)) {
-              while(__PointerIsNotNull__(cursor->next)) {
-                cursor = cursor->next;
-              }
-              cursor->next = *task_;
-            } else {
-              tlist->head = *task_;
+          __NameCopy__((*task_)->name, name_, CONFIG_TASK_NAME_BYTES);
+          (*task_)->valid = OBJECT_VALID_TASK;
+          tlist->nextId++;
+          (*task_)->id = tlist->nextId;
+          (*task_)->state = TaskStateSuspended;
+          (*task_)->callback = callback_;
+          (*task_)->taskParameter = taskParameter_;
+          (*task_)->next = null;
+          cursor = tlist->head;
+          if(__PointerIsNotNull__(tlist->head)) {
+            while(__PointerIsNotNull__(cursor->next)) {
+              cursor = cursor->next;
             }
-            tlist->length++;
-            __ReturnOk__();
+            cursor->next = *task_;
           } else {
-            __AssertOnElse__();
-            __KernelFreeMemory__(*task_);
+            tlist->head = *task_;
           }
+          tlist->length++;
+          __ReturnOk__();
         } else {
           __AssertOnElse__();
         }
@@ -85,7 +81,7 @@ Return_t xTaskDelete(const Task_t *task_) {
   FUNCTION_ENTER;
   Task_t *cursor = null;
   Task_t *previous = null;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(tlist) && __FlagIsNotSet__(RUNNING)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(tlist) && __FlagIsNotSet__(RUNNING)) {
     if(OK(__TaskListFindTask__(task_))) {
       ((Task_t *) task_)->valid = OBJECT_INVALID;
       cursor = tlist->head;
@@ -128,10 +124,12 @@ Return_t xTaskGetHandleByName(Task_t **task_, const Byte_t *name_) {
   FUNCTION_ENTER;
   Task_t *cursor = null;
   Base_t res = false;
+  Byte_t name[CONFIG_TASK_NAME_BYTES];
   if(__PointerIsNotNull__(task_) && __PointerIsNotNull__(name_) && __PointerIsNotNull__(tlist)) {
+    __NameCopy__(name, name_, CONFIG_TASK_NAME_BYTES);
     cursor = tlist->head;
     while(__PointerIsNotNull__(cursor)) {
-      if(OK(__memcmp__(cursor->name, name_, CONFIG_TASK_NAME_BYTES, &res))) {
+      if(OK(__memcmp__(cursor->name, name, CONFIG_TASK_NAME_BYTES, &res))) {
         if(true == res) {
           *task_ = cursor;
           __ReturnOk__();
@@ -207,7 +205,7 @@ Return_t xTaskGetAllRunTimeStats(TaskRunTimeStats_t **stats_, Base_t *tasks_) {
 }
 Return_t xTaskGetTaskRunTimeStats(const Task_t *task_, TaskRunTimeStats_t **stats_) {
   FUNCTION_ENTER;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(stats_) && __PointerIsNotNull__(tlist)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(stats_) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
       if(OK(__HeapAllocateMemory__((volatile Addr_t **) stats_, sizeof(TaskRunTimeStats_t)))) {
         if(__PointerIsNotNull__(*stats_)) {
@@ -258,7 +256,7 @@ Return_t xTaskGetNumberOfTasks(Base_t *tasks_) {
 }
 Return_t xTaskGetTaskInfo(const Task_t *task_, TaskInfo_t **info_) {
   FUNCTION_ENTER;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(info_) && __PointerIsNotNull__(tlist)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(info_) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
       if(OK(__HeapAllocateMemory__((volatile Addr_t **) info_, sizeof(TaskInfo_t)))) {
         if(__PointerIsNotNull__(*info_)) {
@@ -337,7 +335,7 @@ Return_t xTaskGetAllTaskInfo(TaskInfo_t **info_, Base_t *tasks_) {
 }
 Return_t xTaskGetTaskState(const Task_t *task_, TaskState_t *state_) {
   FUNCTION_ENTER;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(state_) && __PointerIsNotNull__(tlist)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(state_) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
       *state_ = task_->state;
       __ReturnOk__();
@@ -351,7 +349,7 @@ Return_t xTaskGetTaskState(const Task_t *task_, TaskState_t *state_) {
 }
 Return_t xTaskGetName(const Task_t *task_, Byte_t **name_) {
   FUNCTION_ENTER;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(name_) && __PointerIsNotNull__(tlist)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(name_) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
       if(OK(__HeapAllocateMemory__((volatile Addr_t **) name_, CONFIG_TASK_NAME_BYTES))) {
         if(__PointerIsNotNull__(*name_)) {
@@ -377,7 +375,7 @@ Return_t xTaskGetName(const Task_t *task_, Byte_t **name_) {
 }
 Return_t xTaskGetId(const Task_t *task_, Base_t *id_) {
   FUNCTION_ENTER;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(id_) && __PointerIsNotNull__(tlist)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(id_) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
       *id_ = task_->id;
       __ReturnOk__();
@@ -391,7 +389,7 @@ Return_t xTaskGetId(const Task_t *task_, Base_t *id_) {
 }
 Return_t xTaskNotifyStateClear(Task_t *task_) {
   FUNCTION_ENTER;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(tlist)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
       if(0x0u < task_->notificationBytes) {
         if(OK(__memset__(task_->notificationValue, 0x0u, CONFIG_NOTIFICATION_VALUE_BYTES))) {
@@ -413,7 +411,7 @@ Return_t xTaskNotifyStateClear(Task_t *task_) {
 }
 Return_t xTaskNotificationIsWaiting(const Task_t *task_, Base_t *res_) {
   FUNCTION_ENTER;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(res_) && __PointerIsNotNull__(tlist)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(res_) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
       if(0x0u < task_->notificationBytes) {
         *res_ = true;
@@ -432,11 +430,11 @@ Return_t xTaskNotificationIsWaiting(const Task_t *task_, Base_t *res_) {
 }
 Return_t xTaskNotifyGive(Task_t *task_, const Base_t bytes_, const Byte_t *value_) {
   FUNCTION_ENTER;
-  if(__ObjectIsValid__(task_) && (0x0u < bytes_) && (CONFIG_NOTIFICATION_VALUE_BYTES >= bytes_) && __PointerIsNotNull__(value_) && __PointerIsNotNull__(tlist))
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && (0x0u < bytes_) && (CONFIG_NOTIFICATION_VALUE_BYTES >= bytes_) && __PointerIsNotNull__(value_) && __PointerIsNotNull__(tlist))
       {
     if(OK(__TaskListFindTask__(task_))) {
       if(0x0u == task_->notificationBytes) {
-        if(OK(__memcpy__(task_->notificationValue, value_, CONFIG_NOTIFICATION_VALUE_BYTES))) {
+        if(OK(__memset__(task_->notificationValue, 0x0u, CONFIG_NOTIFICATION_VALUE_BYTES)) && OK(__memcpy__(task_->notificationValue, value_, bytes_))) {
           task_->notificationBytes = bytes_;
           __ReturnOk__();
         } else {
@@ -455,7 +453,7 @@ Return_t xTaskNotifyGive(Task_t *task_, const Base_t bytes_, const Byte_t *value
 }
 Return_t xTaskNotifyTake(Task_t *task_, TaskNotification_t **notification_) {
   FUNCTION_ENTER;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(notification_) && __PointerIsNotNull__(tlist)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(notification_) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
       if(0x0u < task_->notificationBytes) {
         if(OK(__HeapAllocateMemory__((volatile Addr_t **) notification_, sizeof(TaskNotification_t)))) {
@@ -495,7 +493,7 @@ Return_t xTaskNotifyTake(Task_t *task_, TaskNotification_t **notification_) {
 }
 Return_t xTaskResume(Task_t *task_) {
   FUNCTION_ENTER;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(tlist)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
       task_->state = TaskStateRunning;
       __ReturnOk__();
@@ -509,7 +507,7 @@ Return_t xTaskResume(Task_t *task_) {
 }
 Return_t xTaskSuspend(Task_t *task_) {
   FUNCTION_ENTER;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(tlist)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
       task_->state = TaskStateSuspended;
       __ReturnOk__();
@@ -523,7 +521,7 @@ Return_t xTaskSuspend(Task_t *task_) {
 }
 Return_t xTaskWait(Task_t *task_) {
   FUNCTION_ENTER;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(tlist)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
       task_->state = TaskStateWaiting;
       __ReturnOk__();
@@ -537,7 +535,7 @@ Return_t xTaskWait(Task_t *task_) {
 }
 Return_t xTaskChangePeriod(Task_t *task_, const Ticks_t period_) {
   FUNCTION_ENTER;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(tlist)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
       task_->timerPeriod = period_;
       __ReturnOk__();
@@ -552,7 +550,7 @@ Return_t xTaskChangePeriod(Task_t *task_, const Ticks_t period_) {
 Return_t xTaskChangeWDPeriod(Task_t *task_, const Ticks_t period_) {
   FUNCTION_ENTER;
 #if defined(CONFIG_TASK_WD_TIMER_ENABLE)
-    if(__ObjectIsValid__(task_) && __PointerIsNotNull__(tlist)) {
+    if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(tlist)) {
       if(OK(__TaskListFindTask__(task_))) {
         task_->wdTimerPeriod = period_;
         __ReturnOk__();
@@ -567,7 +565,7 @@ Return_t xTaskChangeWDPeriod(Task_t *task_, const Ticks_t period_) {
 }
 Return_t xTaskGetPeriod(const Task_t *task_, Ticks_t *period_) {
   FUNCTION_ENTER;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(period_) && __PointerIsNotNull__(tlist)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(period_) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
       *period_ = task_->timerPeriod;
       __ReturnOk__();
@@ -582,7 +580,7 @@ Return_t xTaskGetPeriod(const Task_t *task_, Ticks_t *period_) {
 Return_t __TaskListFindTask__(const Task_t *task_) {
   FUNCTION_ENTER;
   Task_t *cursor = null;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(tlist)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(tlist)) {
     cursor = tlist->head;
     while(__PointerIsNotNull__(cursor) && (task_ != cursor)) {
       cursor = cursor->next;
@@ -599,7 +597,7 @@ Return_t __TaskListFindTask__(const Task_t *task_) {
 }
 Return_t xTaskResetTimer(Task_t *task_) {
   FUNCTION_ENTER;
-  if(__ObjectIsValid__(task_) && __PointerIsNotNull__(tlist)) {
+  if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(tlist)) {
     if(OK(__TaskListFindTask__(task_))) {
       task_->timerStartTime = __PortGetSysTicks__();
       __ReturnOk__();
@@ -646,7 +644,7 @@ Return_t xTaskStartScheduler(void) {
           __TaskRun__(cursor);
         } else if((TaskStateWaiting == cursor->state) && (0x0u < cursor->timerPeriod)) {
           Ticks_t elapsed = __PortGetSysTicks__() - cursor->timerStartTime;
-          if(elapsed > cursor->timerPeriod) {
+          if(elapsed >= cursor->timerPeriod) {
             __TaskRun__(cursor);
             cursor->timerStartTime = __PortGetSysTicks__();
           }
@@ -720,7 +718,7 @@ Return_t xTaskGetSchedulerState(SchedulerState_t *state_) {
 Return_t xTaskGetWDPeriod(const Task_t *task_, Ticks_t *period_) {
   FUNCTION_ENTER;
 #if defined(CONFIG_TASK_WD_TIMER_ENABLE)
-    if(__ObjectIsValid__(task_) && __PointerIsNotNull__(period_) && __PointerIsNotNull__(tlist)) {
+    if(__KernelObjectIsValid__(task_, OBJECT_VALID_TASK) && __PointerIsNotNull__(period_) && __PointerIsNotNull__(tlist)) {
       if(OK(__TaskListFindTask__(task_))) {
         *period_ = task_->wdTimerPeriod;
         __ReturnOk__();

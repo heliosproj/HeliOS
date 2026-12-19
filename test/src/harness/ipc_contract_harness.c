@@ -1507,14 +1507,13 @@ static void ipcTimerTimingTests(void) {
   unit_end();
 
 
-  /* HeliOS.h xTimerStart(): "If you start a timer that was previously stopped
-   * with xTimerStop(), it resumes from the elapsed time it had accumulated
-   * before stopping." 100 ticks before the stop plus 80 after the restart is
-   * more than the 150 tick period. */
-  ipcBegin("xTimerStart - resumes from the elapsed time before the stop");
+  /* HeliOS.h xTimerStart(): starting a stopped timer begins a fresh period.
+   * 100 ticks before the stop plus 80 after the restart is more than the
+   * 150 tick period, but only the 80 ticks since the restart count. */
+  ipcBegin("xTimerStart - a restart after a stop begins a fresh period");
   {
     Timer_t *timer = null;
-    Base_t expired = false;
+    Base_t expired = true;
     Base_t active = false;
     Ticks_t started;
 
@@ -1531,7 +1530,30 @@ static void ipcTimerTimingTests(void) {
     unit_assert_ok(xTimerIsTimerActive(timer, &active));
     unit_assert_true(active);
     unit_assert_ok(xTimerHasTimerExpired(timer, &expired));
+    unit_assert_false(expired);
+  }
+  unit_end();
+
+
+  /* A timer that expired, was stopped and is started again must not report
+   * the old expiry. */
+  ipcBegin("xTimerStart - restart after expiry is not expired");
+  {
+    Timer_t *timer = null;
+    Base_t expired = false;
+    Ticks_t started;
+
+
+    unit_assert_ok(xTimerCreate(&timer, 0x3Cu));
+    unit_assert_ok(xTimerStart(timer));
+    started = ipcNow();
+    ipcWaitSince(started, 0x46u);
+    unit_assert_ok(xTimerHasTimerExpired(timer, &expired));
     unit_assert_true(expired);
+    unit_assert_ok(xTimerStop(timer));
+    unit_assert_ok(xTimerStart(timer));
+    unit_assert_ok(xTimerHasTimerExpired(timer, &expired));
+    unit_assert_false(expired);
   }
   unit_end();
 

@@ -36,6 +36,10 @@
     #undef LITTLEEND
   #endif
   #define LITTLEEND flag.littleend
+  #if defined(SYSINIT)
+    #undef SYSINIT
+  #endif
+  #define SYSINIT flag.initialized
   #if defined(__SetFlag__)
     #undef __SetFlag__
   #endif

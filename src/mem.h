@@ -98,8 +98,18 @@
       struct BlockHeader_s *next;
       Word_t checksum;
       Word_t size;
+      HalfWord_t slack;
       Byte_t free;
     } BlockHeader_t;
+  #endif
+  #if defined(__AddrInRegion__)
+    #undef __AddrInRegion__
+  #endif
+  #define __AddrInRegion__(region_, addr_) \
+          (((const Byte_t *) (addr_) >= ((const Byte_t *) (region_)->mem + ALIGNED_HEADER_SIZE)) && ((const Byte_t *) (addr_) < ((const Byte_t *) \
+          (region_)->mem + MEMORY_REGION_SIZE)))
+  #if ((CONFIG_MEMORY_MINIMUM_BLOCK_SIZE) + (CONFIG_MEMORY_ALIGNMENT)) > 0xFF00u
+    #error "CONFIG_MEMORY_MINIMUM_BLOCK_SIZE is too large."
   #endif
   #if defined(MEMORY_REGION_ALIGNED)
     #undef MEMORY_REGION_ALIGNED
@@ -116,8 +126,8 @@
     typedef struct MEMORY_REGION_ALIGNED MemoryRegion_s {
       volatile Byte_t mem[MEMORY_REGION_SIZE];
       BlockHeader_t *first;
-      HalfWord_t allocations;
-      HalfWord_t frees;
+      Word_t allocations;
+      Word_t frees;
       Word_t minAvailableEver;
     } MemoryRegion_t;
   #endif
@@ -135,6 +145,8 @@
   Return_t __KernelFreeMemory__(const volatile Addr_t *addr_);
   Return_t __HeapAllocateMemory__(volatile Addr_t **addr_, const Size_t size_);
   Return_t __HeapFreeMemory__(const volatile Addr_t *addr_);
+  Return_t __KernelObjectCheck__(const volatile Addr_t *addr_);
+  void __NameCopy__(Byte_t *dest_, const Byte_t *src_, const Size_t size_);
   Return_t __memcpy__(const volatile Addr_t *dest_, const volatile Addr_t *src_, const Size_t size_);
   Return_t __memset__(const volatile Addr_t *dest_, const Byte_t val_, const Size_t size_);
   Return_t __memcmp__(const volatile Addr_t *s1_, const volatile Addr_t *s2_, const Size_t size_, Base_t *res_);

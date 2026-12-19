@@ -229,6 +229,7 @@
       Base_t overflow;
       Base_t memfault;
       Base_t littleend;
+      Base_t initialized;
     } Flags_t;
   #endif
   #ifndef MESSAGE_T_

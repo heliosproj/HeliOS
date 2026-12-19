@@ -4,6 +4,7 @@ Flags_t flag = {
   0x0u,
   0x0u,
   0x0u,
+  0x0u,
   0x0u
 };
 Return_t xSystemAssert(const char *file_, const int line_) {
@@ -16,10 +17,11 @@ Return_t xSystemAssert(const char *file_, const int line_) {
 }
 Return_t xSystemInit(void) {
   FUNCTION_ENTER;
-  if(OK(__MemoryInit__())) {
+  if(__FlagIsNotSet__(SYSINIT) && OK(__MemoryInit__())) {
     if(OK(__PortInit__())) {
       __UnsetFlag__(RUNTIMEOVERFLOW);
       __UnsetFlag__(RUNNING);
+      __SetFlag__(SYSINIT);
       __ReturnOk__();
     } else {
       __AssertOnElse__();
@@ -38,7 +40,7 @@ Return_t xSystemHalt(void) {
 }
 Return_t xSystemGetSystemInfo(SystemInfo_t **info_) {
   FUNCTION_ENTER;
-  if(__PointerIsNotNull__(info_)) {
+  if(__PointerIsNotNull__(info_) && __FlagIsSet__(SYSINIT)) {
     if(OK(__HeapAllocateMemory__((volatile Addr_t **) info_, sizeof(SystemInfo_t)))) {
       if(__PointerIsNotNull__(*info_)) {
         (*info_)->valid = OBJECT_VALID;
