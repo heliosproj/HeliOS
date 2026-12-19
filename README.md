@@ -56,7 +56,7 @@ HeliOS is a portable embedded operating system for resource‑constrained microc
 ### Drivers and I/O
 - Unified Block I/O interface and Character I/O interface
 - RAM Disk driver for fast testing and simulations
-- STM32 USART driver with HAL integration (blocking/IRQ/DMA modes)
+- STM32 USART driver with HAL integration: interrupt-driven receive, queued interrupt or DMA transmit, and blocking mode
 
 ### Console and Shell
 - Interactive shell with command buffer, echo control, and device readiness
@@ -79,7 +79,7 @@ HeliOS 0.5.0 focuses on capability, portability, and developer experience.
 - FAT32 filesystem: full stack with block device abstraction and RAM disk
 - Console subsystem: interactive shell with command buffer and utilities
 - Unified driver architecture: standard Block/Char I/O interfaces
-- STM32 USART driver: HAL‑based with blocking/IRQ/DMA support
+- STM32 USART driver: HAL‑based, with interrupt-driven receive and queued interrupt or DMA transmit
 - Memory revamp: variable‑sized allocator, better alignment, richer stats
 - Object validity flags across kernel types for runtime safety
 - More Arduino cores: megaAVR (Nano Every), Renesas (Uno R4) and Mbed (Nano 33 BLE, Nano RP2040 Connect, Portenta H7)
@@ -250,7 +250,7 @@ The build guide demonstrates building and deploying HeliOS 0.5.0 on an **ST NUCL
 
 To use HeliOS on ESP32, you must:
 - Use Espressif's ESP-IDF directly (without Arduino core)
-- Update **`/src/port.h`** and **`/src/port.c`** with ESP32-specific interrupt and timer code
+- Update **`/src/port.h`** with ESP32-specific interrupt code (the ESP32 tick source in **`/src/port.c`** already reads `esp_timer`)
 - Use the [ESP-IDF toolchain](https://idf.espressif.com/)
 
 ***
