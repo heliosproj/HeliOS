@@ -29,6 +29,12 @@ jobs:
           cd ${{github.workspace}}
           make test
 
+      - name: Check HeliOS.h public header...
+        shell: bash
+        run: |
+          cd ${{github.workspace}}
+          make check-header
+
       - name: Install Cppcheck...
         shell: bash
         run: |

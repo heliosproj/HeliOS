@@ -55,6 +55,14 @@ SOURCES = $(wildcard $(BASE_DIR)/src/*.c) \
           $(wildcard test/src/harness/*.c) \
           $(wildcard test/src/unit/*.c)
 
+# Public header check: a minimal application compiled against HeliOS.h alone,
+# once for each feature set below, as C and as C++
+HEADER_CHECK_SOURCE = $(BASE_DIR)/test/header/header_check.c
+HEADER_CHECK_CONFIGS = "" \
+                       "-DCONFIG_ENABLE_SYSTEM_ASSERT" \
+                       "-DCONFIG_ENABLE_IO_SUBSYSTEM" \
+                       "-DCONFIG_ENABLE_IO_SUBSYSTEM -DCONFIG_ENABLE_CONSOLE"
+
 # Default target
 all: $(TARGET)
 
@@ -69,6 +77,15 @@ test/bin:
 # Run the tests
 test: $(TARGET)
 	@./$(TARGET) --json $(TEST_REPORT)
+
+# Compile a minimal application against the public HeliOS.h header
+check-header:
+	@for config in $(HEADER_CHECK_CONFIGS); do \
+		echo "HeliOS.h as C   $${config:-(defaults)}"; \
+		$(CC) -fsyntax-only -ansi -pedantic -Wall -Wextra -Werror -I$(BASE_DIR)/src -DPOSIX_ARCH_OTHER $$config $(HEADER_CHECK_SOURCE) || exit 1; \
+		echo "HeliOS.h as C++ $${config:-(defaults)}"; \
+		$(CXX) -x c++ -fsyntax-only -pedantic -Wall -Wextra -Werror -I$(BASE_DIR)/src -DPOSIX_ARCH_OTHER $$config $(HEADER_CHECK_SOURCE) || exit 1; \
+	done
 
 # Run tests with gdb for debugging
 debug: $(TARGET)
@@ -123,12 +140,13 @@ uncrustify: config
 	@find $(BASE_DIR)/drivers -name "*.h" -exec uncrustify -c $(BASE_DIR)/extras/uncrustify/helios.cfg --no-backup {} \;
 
 # Phony targets
-.PHONY: all test debug clean help version config uncrustify
+.PHONY: all test check-header debug clean help version config uncrustify
 
 # Help target
 help:
 	@echo "  all        - Build the unit test binary (default)"
 	@echo "  test       - Run unit tests and generate test-report.json"
+	@echo "  check-header - Compile a minimal application against HeliOS.h as C and C++"
 	@echo "  version   - Sync version from VERSION file to all project files"
 	@echo "  config     - Generate uncrustify helios.cfg from defaults.cfg"
 	@echo "  uncrustify - Format all source and driver files with uncrustify"

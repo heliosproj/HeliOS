@@ -13495,7 +13495,7 @@
      * @sa xConsoleInit() - Initialize console subsystem
      * @sa xTaskStartScheduler() - Start scheduler and console task
      */
-    void vConsoleTask(xTask task_, xTaskParm parm_);
+    void vConsoleTask(Task_t *task_, TaskParm_t *parm_);
 
 
   #endif /* if defined(CONFIG_ENABLE_CONSOLE) */
