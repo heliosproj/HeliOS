@@ -432,59 +432,65 @@
   #endif /* ifndef STREAMBUFFER_T_ */
 
 
-  /**
-   * @brief Data type for a stream buffer
-   *
-   * @sa StreamBuffer_t
-   *
-   */
-  /**
-   * @brief Data type for a mounted FAT32 volume
-   *
-   * A Volume_t is an opaque handle. xFSMount() creates one and xFSUnmount()
-   * releases it; an application only passes the pointer to the filesystem
-   * syscalls and never reads or writes what it points to.
-   *
-   * @sa xFSMount()
-   * @sa xFSUnmount()
-   *
-   */
   #ifndef VOLUME_T_
+    /** @cond INCLUDE_GUARD */
     #define VOLUME_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data type for a mounted FAT32 volume
+     *
+     * A Volume_t is an opaque handle. xFSMount() creates one and xFSUnmount()
+     * releases it; an application only passes the pointer to the filesystem
+     * syscalls and never reads or writes what it points to.
+     *
+     * @sa xFSMount()
+     * @sa xFSUnmount()
+     *
+     */
     typedef VOID_TYPE Volume_t;
   #endif /* ifndef VOLUME_T_ */
 
 
-  /**
-   * @brief Data type for an open file
-   *
-   * A File_t is an opaque handle. xFileOpen() creates one and xFileClose()
-   * releases it; an application only passes the pointer to the file syscalls
-   * and never reads or writes what it points to.
-   *
-   * @sa xFileOpen()
-   * @sa xFileClose()
-   *
-   */
   #ifndef FILE_T_
+    /** @cond INCLUDE_GUARD */
     #define FILE_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data type for an open file
+     *
+     * A File_t is an opaque handle. xFileOpen() creates one and xFileClose()
+     * releases it; an application only passes the pointer to the file syscalls
+     * and never reads or writes what it points to.
+     *
+     * @sa xFileOpen()
+     * @sa xFileClose()
+     *
+     */
     typedef VOID_TYPE File_t;
   #endif /* ifndef FILE_T_ */
 
 
-  /**
-   * @brief Data type for an open directory
-   *
-   * A Dir_t is an opaque handle. xDirOpen() creates one and xDirClose()
-   * releases it; an application only passes the pointer to the directory
-   * syscalls and never reads or writes what it points to.
-   *
-   * @sa xDirOpen()
-   * @sa xDirClose()
-   *
-   */
   #ifndef DIR_T_
+    /** @cond INCLUDE_GUARD */
     #define DIR_T_
+    /** @endcond */
+
+
+    /**
+     * @brief Data type for an open directory
+     *
+     * A Dir_t is an opaque handle. xDirOpen() creates one and xDirClose()
+     * releases it; an application only passes the pointer to the directory
+     * syscalls and never reads or writes what it points to.
+     *
+     * @sa xDirOpen()
+     * @sa xDirClose()
+     *
+     */
     typedef VOID_TYPE Dir_t;
   #endif /* ifndef DIR_T_ */
 
