@@ -12,6 +12,8 @@ Return_t TO_FUNCTION(DEVICE_NAME, _self_register)(void) {
 }
 Return_t TO_FUNCTION(DEVICE_NAME, _init)(Device_t *device_) {
   FUNCTION_ENTER;
+  device_->available = true;
+  __ReturnOk__();
   FUNCTION_EXIT;
 }
 Return_t TO_FUNCTION(DEVICE_NAME, _config)(Device_t *device_, Size_t *size_, Addr_t *config_) {

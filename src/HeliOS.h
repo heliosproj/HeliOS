@@ -907,8 +907,11 @@
    * that is not in DeviceStateRunning or whose mode does not allow the
    * transfer, and xDeviceIsAvailable() returns the available field. The kernel
    * never changes these fields after registration. Every driver should set
-   * the available field, and say in its documentation what it means for its
-   * device.
+   * the available field once its device can do I/O (for example at the end
+   * of init(), or when a configuration request succeeds) and clear it when it
+   * no longer can, and say in its documentation when that is. A driver that
+   * does I/O through another device should check that device with
+   * xDeviceIsAvailable() before it marks itself available.
    *
    * A driver's self-register function, in a driver source file that includes
    * the kernel headers:
@@ -965,17 +968,24 @@
    *
    * Returns the available field of the device with UID uid_. The kernel sets
    * the field to zero when the device is registered and never changes it;
-   * only the device's driver does, so what "available" means (for example,
-   * that received data is waiting) is defined by the driver's author. The
-   * drivers shipped in drivers/ set it as follows:
-   * - RAMDISK0: set by xDeviceInitDevice().
+   * only the device's driver does. A driver sets it once the device can do
+   * I/O and clears it when it no longer can; when that is (after
+   * initialization, after a configuration request, after a link comes up) is
+   * up to the driver's author. It does not mean that data is waiting: a read
+   * from an available device can still return no data. The drivers shipped
+   * in drivers/ set it as follows:
+   * - RAMDISK0: set by xDeviceInitDevice(). Before that it refuses I/O.
    * - BLOCKDEV: set when it accepts a BLOCK_CMD_CONFIG request, cleared by
-   *   xDeviceInitDevice().
+   *   xDeviceInitDevice(). The request is refused unless the device it names
+   *   is itself available.
    * - CHARDEV0: set when it accepts a CHAR_CMD_CONFIG request, cleared by
-   *   xDeviceInitDevice().
-   * - USART_TX: set while received bytes wait in its receive buffer. Its
-   *   receive interrupt sets it; a read that empties the buffer, or
-   *   xDeviceInitDevice(), clears it.
+   *   xDeviceInitDevice(). The request is refused unless the device it names
+   *   is itself available.
+   * - USART_TX: set when it accepts a USART_CMD_INIT request, cleared by
+   *   xDeviceInitDevice() and by a USART_CMD_INIT the HAL fails.
+   *
+   * The console prints nothing until CHARDEV0 is available, so a banner is
+   * not lost when CHARDEV0 is configured after the scheduler starts.
    *
    * The call reads the field only: it calls no driver code, allocates no
    * memory, and works whatever the device's state and mode.
@@ -5782,8 +5792,9 @@
      * - the volume the console mounted, if any, is unmounted with
      *   xFSUnmount();
      * - the console counts its character device as disconnected, so the next
-     *   time vConsoleTask() runs and finds the device running, it prints the
-     *   banner, mounts the filesystem again and prints the prompt.
+     *   time vConsoleTask() runs and finds the device running and available,
+     *   it prints the banner, mounts the filesystem again and prints the
+     *   prompt.
      *
      * An application does not have to call it. When xTaskStartScheduler()
      * starts the scheduler for the first time (at least one task exists and
@@ -5847,20 +5858,27 @@
      * 0x0200) and CHARDEV0 itself, then configure CHARDEV0 with a
      * CHAR_CMD_CONFIG request through xDeviceConfigDevice() that names that
      * I/O device and sets the protocol CHAR_PROTOCOL_RAW (CHARDEV0 refuses to
-     * read or write with any other). CHARDEV0 is in DeviceStateRunning from
-     * registration on, so the console connects the first time its task runs;
-     * if the device is not configured by then, the banner and the first prompt
-     * are lost. For the filesystem commands, also set up the block device as
-     * shown in xFSMount().
+     * read or write with any other). CHARDEV0 refuses the request unless that
+     * I/O device is available (see xDeviceIsAvailable()), so set the I/O
+     * device up first. The console waits for CHARDEV0 to be available, which
+     * it is once the request succeeds, so it does not matter whether that
+     * happens before or after the scheduler starts. For the filesystem
+     * commands, also set up the block device as shown in xFSMount().
+     *
+     * The console reads with CHAR_IO_MODE_NONBLOCKING, so a run with no input
+     * waiting returns at once, and writes with CHAR_IO_MODE_INTERRUPT, falling
+     * back to CHAR_IO_MODE_BLOCKING if that write fails.
      *
      * @par Connecting
-     * Each time it runs, the task looks for the device in DeviceStateRunning.
-     * - If the device is missing or not running, the task does nothing else.
-     *   If the console was connected, it disconnects: it discards a partly
-     *   typed line and unmounts its volume. The working directory and the echo
-     *   setting are kept.
-     * - If the device is running and the console was not connected (the first
-     *   run, after xConsoleInit(), or after the device stopped running), the
+     * Each time it runs, the task looks for the device in DeviceStateRunning
+     * with its available field set.
+     * - If the device is missing, not running or not available, the task does
+     *   nothing else. If the console was connected, it disconnects: it
+     *   discards a partly typed line and unmounts its volume. The working
+     *   directory and the echo setting are kept.
+     * - If the device is running and available and the console was not
+     *   connected (the first run, after xConsoleInit(), or after the device
+     *   stopped running or being available), the
      *   console connects: it prints the banner (the HeliOS logo, "HeliOS
      *   Embedded Operating System", the version OS_VERSION_STRING, and the
      *   copyright and license lines), mounts the filesystem with xFSMount(),

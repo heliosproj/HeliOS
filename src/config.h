@@ -641,9 +641,10 @@
  *
  * The console provides a minimal shell with the commands help, version,
  * tasks, mem, clear, echo, ls, cd, pwd, cat, mv, rm and mkdir. When it finds
- * its character device running (at first, again after the device stopped
- * running, and again after a call to xConsoleInit()), it prints a banner,
- * tries to mount the filesystem with xFSMount(), and prints the prompt.
+ * its character device running and available (at first, again after the
+ * device stopped running or being available, and again after a call to
+ * xConsoleInit()), it prints a banner, tries to mount the filesystem with
+ * xFSMount(), and prints the prompt.
  *
  * @note Enabling the console requires CONFIG_ENABLE_IO_SUBSYSTEM to be defined
  * as the console is part of the I/O subsystem; without it the build fails.
@@ -693,10 +694,11 @@
  * (for CHARDEV0, with a CHAR_CMD_CONFIG request through xDeviceConfigDevice()
  * whose protocol is CHAR_PROTOCOL_RAW; CHARDEV0 refuses to read or write in
  * any other protocol). The console task looks the device up each time it runs
- * and does nothing until it finds it in DeviceStateRunning. CHARDEV0 is in
- * DeviceStateRunning from the moment it is registered, so configure it before
- * xTaskStartScheduler(): otherwise the console prints its banner before
- * CHARDEV0 can send it, and the banner is lost.
+ * and does nothing until it finds it in DeviceStateRunning with its available
+ * field set (see xDeviceIsAvailable()). CHARDEV0 sets that field when its
+ * CHAR_CMD_CONFIG request succeeds, so it can be configured before or after
+ * xTaskStartScheduler() without losing the banner. CHARDEV0 refuses the
+ * request until the I/O device it names is available.
  *
  * @note This setting only has effect when CONFIG_ENABLE_CONSOLE is defined.
  *

@@ -18,7 +18,7 @@ static RAMDiskState_t state = {
           state.writeOperations++; \
         } while (0x0u)
 #define __ValidateBufferParams__(size_, data_) \
-        (__PointerIsNotNull__(size_) && __PointerIsNotNull__(data_) && (0x0u < *(size_)))
+        (state.initialized && __PointerIsNotNull__(size_) && __PointerIsNotNull__(data_) && (0x0u < *(size_)))
 Return_t TO_FUNCTION(DEVICE_NAME, _self_register)(void) {
   FUNCTION_ENTER;
   if(OK(__RegisterDevice__(DEVICE_UID,
@@ -161,7 +161,7 @@ Return_t TO_FUNCTION(DEVICE_NAME, _write)(Device_t *device_, Size_t *size_, Addr
 Return_t TO_FUNCTION(DEVICE_NAME, _simple_read)(Device_t *device_, Byte_t *data_) {
   FUNCTION_ENTER;
   (void) device_;
-  if(__PointerIsNotNull__(data_)) {
+  if(__PointerIsNotNull__(data_) && state.initialized) {
     if(state.currentPosition < CONFIG_RAMDISK_SIZE_BYTES) {
       *data_ = ramdisk[state.currentPosition];
       __UpdateReadStats__(0x1u);
@@ -177,7 +177,7 @@ Return_t TO_FUNCTION(DEVICE_NAME, _simple_read)(Device_t *device_, Byte_t *data_
 Return_t TO_FUNCTION(DEVICE_NAME, _simple_write)(Device_t *device_, Byte_t data_) {
   FUNCTION_ENTER;
   (void) device_;
-  if(state.currentPosition < CONFIG_RAMDISK_SIZE_BYTES) {
+  if(state.initialized && (state.currentPosition < CONFIG_RAMDISK_SIZE_BYTES)) {
     ramdisk[state.currentPosition] = data_;
     __UpdateWriteStats__(0x1u);
     __ReturnOk__();

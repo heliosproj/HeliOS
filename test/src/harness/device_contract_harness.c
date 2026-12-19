@@ -703,7 +703,9 @@ static void conioAppend(const Byte_t *bytes_, const Size_t size_) {
 
 
 static Return_t conioInit(Device_t *device_) {
-  (void) device_;
+  if(__PointerIsNotNull__(device_)) {
+    device_->available = true;
+  }
 
   return(ReturnOK);
 }
@@ -769,10 +771,7 @@ static Return_t conioRead(Device_t *device_, Size_t *size_, Addr_t **data_) {
     buf[i] = conio.in[conio.inPos++];
   }
 
-  if(__PointerIsNotNull__(device_)) {
-    device_->available = (conio.inPos < conio.inLen) ? true : false;
-  }
-
+  (void) device_;
   *data_ = (Addr_t *) buf;
   *size_ = n;
 
@@ -3574,8 +3573,8 @@ static Base_t isAvailable(const HalfWord_t uid_) {
 }
 
 
-/* Sends BLOCK_CMD_CONFIG to BLOCKDEV with the given protocol. */
-static Return_t blockConfig(const Byte_t protocol_) {
+/* Sends BLOCK_CMD_CONFIG to BLOCKDEV over the given lower device. */
+static Return_t blockConfigOver(const HalfWord_t ioUid_, const Byte_t protocol_, const HalfWord_t blockSize_, const Word_t totalBlocks_) {
   BlockDeviceConfig_t *cfg = null;
   Size_t size = sizeof(BlockDeviceConfig_t);
   Return_t ret = ReturnError;
@@ -3583,10 +3582,10 @@ static Return_t blockConfig(const Byte_t protocol_) {
 
   if(OK(xMemAlloc((volatile Addr_t **) &cfg, sizeof(BlockDeviceConfig_t))) && __PointerIsNotNull__(cfg)) {
     cfg->command = BLOCK_CMD_CONFIG;
-    cfg->ioDriverUID = ramdiskUid;
+    cfg->ioDriverUID = ioUid_;
     cfg->protocol = protocol_;
-    cfg->blockSize = CONFIG_DEFAULT_SECTOR_SIZE;
-    cfg->totalBlocks = CONFIG_RAMDISK_SIZE_BYTES / CONFIG_DEFAULT_SECTOR_SIZE;
+    cfg->blockSize = blockSize_;
+    cfg->totalBlocks = totalBlocks_;
     ret = xDeviceConfigDevice(CONFIG_FS_BLOCK_DEVICE_UID, &size, (Addr_t *) cfg);
     xMemFree(cfg);
   }
@@ -3595,8 +3594,14 @@ static Return_t blockConfig(const Byte_t protocol_) {
 }
 
 
-/* Sends CHAR_CMD_CONFIG to CHARDEV0 with the given protocol and line mode. */
-static Return_t charConfig(const Byte_t protocol_, const Byte_t lineMode_) {
+/* Sends BLOCK_CMD_CONFIG to BLOCKDEV over RAMDISK0 with the given protocol. */
+static Return_t blockConfig(const Byte_t protocol_) {
+  return(blockConfigOver(ramdiskUid, protocol_, CONFIG_DEFAULT_SECTOR_SIZE, CONFIG_RAMDISK_SIZE_BYTES / CONFIG_DEFAULT_SECTOR_SIZE));
+}
+
+
+/* Sends CHAR_CMD_CONFIG to CHARDEV0 over the given lower device. */
+static Return_t charConfigOver(const HalfWord_t ioUid_, const Byte_t protocol_, const Byte_t lineMode_) {
   CharDeviceConfig_t *cfg = null;
   Size_t size = sizeof(CharDeviceConfig_t);
   Return_t ret = ReturnError;
@@ -3604,7 +3609,7 @@ static Return_t charConfig(const Byte_t protocol_, const Byte_t lineMode_) {
 
   if(OK(xMemAlloc((volatile Addr_t **) &cfg, sizeof(CharDeviceConfig_t))) && __PointerIsNotNull__(cfg)) {
     cfg->command = CHAR_CMD_CONFIG;
-    cfg->ioDriverUID = CONIO_UID;
+    cfg->ioDriverUID = ioUid_;
     cfg->protocol = protocol_;
     cfg->lineMode = lineMode_;
     cfg->baudRate = 115200u;
@@ -3618,8 +3623,17 @@ static Return_t charConfig(const Byte_t protocol_, const Byte_t lineMode_) {
 }
 
 
+/* Sends CHAR_CMD_CONFIG to CHARDEV0 over CONIO. */
+static Return_t charConfig(const Byte_t protocol_, const Byte_t lineMode_) {
+  return(charConfigOver(CONIO_UID, protocol_, lineMode_));
+}
+
+
 static void sectionDriverAvailable(void) {
   HalfWord_t live = 0x0u;
+  Byte_t byte = 0x0u;
+  Size_t size = 0x0u;
+  Byte_t *data = null;
 
 
   /* RAMDISK0: available once initialised */
@@ -3635,6 +3649,24 @@ static void sectionDriverAvailable(void) {
   unit_assert_equal(isAvailable(ramdiskUid), true);
   unit_assert_ok(xDeviceInitDevice(ramdiskUid));
   unit_assert_equal(isAvailable(ramdiskUid), true);
+  unit_end();
+
+
+  /* Available means I/O is possible, so a RAMDISK0 that has not been
+   * initialised must refuse I/O rather than serve whatever the array holds. */
+  unit_begin("ramdisk: I/O before init is refused");
+  reset();
+  unit_assert_ok(xDeviceRegisterDevice(RAMDISK0_self_register));
+  unit_assert_not_ok(xDeviceSimpleWrite(ramdiskUid, 0x5Au));
+  unit_assert_not_ok(xDeviceSimpleRead(ramdiskUid, &byte));
+  size = 0x4u;
+  unit_assert_not_ok(xDeviceWrite(ramdiskUid, &size, (Addr_t *) "abcd"));
+  size = 0x4u;
+  data = null;
+  unit_assert_not_ok(xDeviceRead(ramdiskUid, &size, (Addr_t **) &data));
+  unit_assert_null(data);
+  unit_assert_ok(xDeviceInitDevice(ramdiskUid));
+  unit_assert_ok(xDeviceSimpleWrite(ramdiskUid, 0x5Au));
   unit_end();
 
 
@@ -3655,6 +3687,48 @@ static void sectionDriverAvailable(void) {
   unit_assert_ok(xDeviceRegisterDevice(BLOCKDEV_self_register));
   unit_assert_ok(xDeviceInitDevice(CONFIG_FS_BLOCK_DEVICE_UID));
   unit_assert_not_ok(blockConfig(0x7Eu));
+  unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), false);
+  unit_end();
+
+
+  /* BLOCKDEV can only do I/O when the device under it can. */
+  unit_begin("block config: refused over a lower device that is not available");
+  reset();
+  unit_assert_ok(xDeviceRegisterDevice(RAMDISK0_self_register));
+  unit_assert_ok(xDeviceRegisterDevice(BLOCKDEV_self_register));
+  unit_assert_ok(xDeviceInitDevice(CONFIG_FS_BLOCK_DEVICE_UID));
+  unit_assert_not_ok(blockConfig(BLOCK_PROTOCOL_RAW));
+  unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), false);
+  unit_assert_ok(xDeviceInitDevice(ramdiskUid));
+  unit_assert_ok(blockConfig(BLOCK_PROTOCOL_RAW));
+  unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), true);
+  unit_end();
+
+
+  unit_begin("block config: refused over an unregistered lower device");
+  unit_assert_true(ramdiskSetup());
+  unit_assert_ok(xDeviceRegisterDevice(BLOCKDEV_self_register));
+  unit_assert_ok(xDeviceInitDevice(CONFIG_FS_BLOCK_DEVICE_UID));
+  unit_assert_not_ok(blockConfigOver(0x7777u, BLOCK_PROTOCOL_RAW, CONFIG_DEFAULT_SECTOR_SIZE, 0x10u));
+  unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), false);
+  unit_end();
+
+
+  /* Once BLOCKDEV is available it would pass its own availability check, and
+   * every block read would call itself until the stack ran out. */
+  unit_begin("block config: refused over itself");
+  unit_assert_true(blockSetup());
+  unit_assert_not_ok(blockConfigOver(CONFIG_FS_BLOCK_DEVICE_UID, BLOCK_PROTOCOL_RAW, CONFIG_DEFAULT_SECTOR_SIZE, 0x10u));
+  unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), true);
+  unit_end();
+
+
+  unit_begin("block config: zero block size or zero block count is refused");
+  unit_assert_true(ramdiskSetup());
+  unit_assert_ok(xDeviceRegisterDevice(BLOCKDEV_self_register));
+  unit_assert_ok(xDeviceInitDevice(CONFIG_FS_BLOCK_DEVICE_UID));
+  unit_assert_not_ok(blockConfigOver(ramdiskUid, BLOCK_PROTOCOL_RAW, 0x0u, 0x10u));
+  unit_assert_not_ok(blockConfigOver(ramdiskUid, BLOCK_PROTOCOL_RAW, CONFIG_DEFAULT_SECTOR_SIZE, 0x0u));
   unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), false);
   unit_end();
 
@@ -3688,6 +3762,37 @@ static void sectionDriverAvailable(void) {
   unit_assert_not_ok(charConfig(0x7Eu, CHAR_LINE_RAW));
   unit_assert_not_ok(charConfig(CHAR_PROTOCOL_RAW, 0x7Eu));
   unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), false);
+  unit_end();
+
+
+  unit_begin("char config: refused over a lower device that is not available");
+  reset();
+  memset(&conio, 0x0, sizeof(conio));
+  unit_assert_ok(xDeviceRegisterDevice(CONIO_self_register));
+  unit_assert_ok(xDeviceRegisterDevice(CHARDEV0_self_register));
+  unit_assert_ok(xDeviceInitDevice(CONFIG_CHAR_DEVICE_UID));
+  unit_assert_not_ok(charConfig(CHAR_PROTOCOL_RAW, CHAR_LINE_RAW));
+  unit_assert_not_ok(charConfig(CHAR_PROTOCOL_RAW, CHAR_LINE_COOKED));
+  unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), false);
+  unit_assert_ok(xDeviceInitDevice(CONIO_UID));
+  unit_assert_ok(charConfig(CHAR_PROTOCOL_RAW, CHAR_LINE_RAW));
+  unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), true);
+  unit_end();
+
+
+  unit_begin("char config: refused over an unregistered lower device");
+  unit_assert_true(charDevSetup(false));
+  unit_assert_not_ok(charConfigOver(0x7777u, CHAR_PROTOCOL_RAW, CHAR_LINE_RAW));
+  unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), false);
+  unit_end();
+
+
+  unit_begin("char config: refused over itself");
+  unit_assert_true(charDevSetup(true));
+  unit_assert_not_ok(charConfigOver(CONFIG_CHAR_DEVICE_UID, CHAR_PROTOCOL_RAW, CHAR_LINE_RAW));
+  unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), true);
+  unit_assert_ok(xDeviceSimpleWrite(CONFIG_CHAR_DEVICE_UID, 'k'));
+  unit_assert_equal(conio.outLen, 0x1u);
   unit_end();
 
 
@@ -4611,6 +4716,45 @@ static void sectionConsoleLifecycle(void) {
     conRun();
     unit_assert_equal(conio.outLen, 0x0u);
     dev->state = DeviceStateRunning;
+  }
+
+  unit_end();
+
+
+  /* The console connects only to a CHARDEV0 that can do I/O: until
+   * CHAR_CMD_CONFIG succeeds nothing is printed, and the banner then appears
+   * on the next pass instead of being lost. */
+  unit_begin("con: waits for CHARDEV0 to be available before the banner");
+  unit_assert_true(charDevSetup(false));
+  unit_assert_ok(xConsoleInit());
+  vConsoleTask(null, null);
+  vConsoleTask(null, null);
+  unit_assert_equal(conio.outLen, 0x0u);
+  unit_assert_equal(conio.writeCalls, 0x0u);
+  unit_assert_true(charDevAttach());
+  vConsoleTask(null, null);
+  unit_assert_true(has(conOut(), "HeliOS"));
+  unit_assert_true(has(conOut(), CON_PROMPT));
+  conioClearOutput();
+  vConsoleTask(null, null);
+  unit_assert_equal(conio.outLen, 0x0u);
+  unit_end();
+
+
+  unit_begin("con: an unavailable CHARDEV0 disconnects and reconnects the console");
+  unit_assert_true(conSetup(false));
+  dev = charDevice();
+  unit_assert_not_null(dev);
+
+  if(__PointerIsNotNull__(dev)) {
+    dev->available = false;
+    conioInput("pwd\r");
+    conRun();
+    unit_assert_equal(conio.outLen, 0x0u);
+    dev->available = true;
+    conioInput("\r");
+    conRun();
+    unit_assert_true(has(conOut(), "HeliOS"));
   }
 
   unit_end();

@@ -440,7 +440,7 @@
     FUNCTION_ENTER;
     Base_t needLookup = true;
     if(__PointerIsNotNull__(cachedDevice) && (CONFIG_CHAR_DEVICE_UID == cachedDeviceUID)) {
-      if(DeviceStateRunning == cachedDevice->state) {
+      if((DeviceStateRunning == cachedDevice->state) && (0x0u != cachedDevice->available)) {
         needLookup = false;
       } else {
         cachedDevice = null;
@@ -449,7 +449,7 @@
     }
     if(needLookup) {
       if(OK(__DeviceListFind__(CONFIG_CHAR_DEVICE_UID, &cachedDevice))) {
-        if(__PointerIsNotNull__(cachedDevice) && (DeviceStateRunning == cachedDevice->state)) {
+        if(__PointerIsNotNull__(cachedDevice) && (DeviceStateRunning == cachedDevice->state) && (0x0u != cachedDevice->available)) {
           cachedDeviceUID = CONFIG_CHAR_DEVICE_UID;
         } else {
           cachedDevice = null;
@@ -462,7 +462,7 @@
         __AssertOnElse__();
       }
     }
-    if(!needLookup || (__PointerIsNotNull__(cachedDevice) && (DeviceStateRunning == cachedDevice->state))) {
+    if(!needLookup || (__PointerIsNotNull__(cachedDevice) && (DeviceStateRunning == cachedDevice->state) && (0x0u != cachedDevice->available))) {
       __ReturnOk__();
     } else {
       __AssertOnElse__();
@@ -556,7 +556,7 @@
       if(__PointerIsNotNull__(device)) {
         cmd.command = CHAR_CMD_SET_PARAMS;
         cmd.byteCount = 0x1u;
-        cmd.transferMode = CHAR_IO_MODE_BLOCKING;
+        cmd.transferMode = CHAR_IO_MODE_NONBLOCKING;
         size = sizeof(CharDeviceCommand_t);
         if(OK((*device->config)(device, &size, (Addr_t *) &cmd))) {
           size = 0x1u;

@@ -63,7 +63,6 @@ static LoopbackState_t state = {
 
 /* Forward declarations for helper functions */
 static Return_t __ValidateAndTruncateSize__(Size_t requested_, Size_t *actual_);
-static void __UpdateAvailability__(Device_t *device_);
 
 
 /*UNCRUSTIFY-OFF*/
@@ -109,8 +108,8 @@ Return_t TO_FUNCTION(DEVICE_NAME, _init)(Device_t *device_) {
     /* Clear buffer to zeros */
     __memset__(loopbackBuffer, 0x00u, LOOPBACK_BUFFER_SIZE);
 
-    /* Set device as not available (no data to read) */
-    device_->available = false;
+    /* The loopback can do I/O as soon as it is initialised */
+    device_->available = true;
 
     __ReturnOk__();
   } else {
@@ -201,7 +200,6 @@ Return_t TO_FUNCTION(DEVICE_NAME, _config)(Device_t *device_, Size_t *size_, Add
         state.bytesWritten = 0x0u;
         state.readOperations = 0x0u;
         state.writeOperations = 0x0u;
-        device_->available = false;
 
         __ReturnOk__();
       }
@@ -281,7 +279,6 @@ Return_t TO_FUNCTION(DEVICE_NAME, _read)(Device_t *device_, Size_t *size_, Addr_
           __UpdateReadStats__(bytesToRead);
 
           /* Update device availability flag */
-          __UpdateAvailability__(device_);
 
           /* Return buffer and actual size read */
           *data_ = buffer;
@@ -339,7 +336,6 @@ Return_t TO_FUNCTION(DEVICE_NAME, _write)(Device_t *device_, Size_t *size_, Addr
       __UpdateWriteStats__(bytesToWrite);
 
       /* Update device availability flag */
-      __UpdateAvailability__(device_);
 
       /* Update actual size written */
       *size_ = bytesToWrite;
@@ -378,7 +374,6 @@ Return_t TO_FUNCTION(DEVICE_NAME, _simple_read)(Device_t *device_, Byte_t *data_
       __UpdateReadStats__(1);
 
       /* Update device availability flag */
-      __UpdateAvailability__(device_);
 
       __ReturnOk__();
     } else {
@@ -414,7 +409,6 @@ Return_t TO_FUNCTION(DEVICE_NAME, _simple_write)(Device_t *device_, Byte_t data_
       __UpdateWriteStats__(1);
 
       /* Update device availability flag */
-      __UpdateAvailability__(device_);
 
       __ReturnOk__();
     } else {
@@ -453,18 +447,6 @@ static Return_t __ValidateAndTruncateSize__(Size_t requested_, Size_t *actual_) 
 }
 
 
-/* Helper function to update device availability flag */
-static void __UpdateAvailability__(Device_t *device_) {
-  if(LOOPBACK_MODE_ECHO == state.mode) {
-    /* In echo mode, data is immediately available if written */
-    device_->available = (state.bytesAvailable > 0) ? true : false;
-  } else {
-    /* In FIFO mode, data is available if present */
-    device_->available = (state.bytesAvailable > 0) ? true : false;
-  }
-
-  return;
-}
 
 
 #if defined(POSIX_ARCH_OTHER)
