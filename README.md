@@ -103,7 +103,7 @@ Applications written for 0.4.x need a few source changes. Every syscall from 0.4
 
 For example, ``void blinkTask_main(xTask task_, xTaskParm parm_)`` becomes ``void blinkTask_main(Task_t *task_, TaskParm_t *parm_)``.
 
-**Memory size.** ``CONFIG_MEMORY_REGION_SIZE_IN_BLOCKS`` and ``CONFIG_MEMORY_REGION_BLOCK_SIZE`` were replaced by ``CONFIG_MEMORY_REGION_SIZE``, the size in bytes of each of the two memory regions (heap and kernel). The 0.4.x default of 16 blocks of 32 bytes is ``CONFIG_MEMORY_REGION_SIZE=0x200u``.
+**Memory size.** ``CONFIG_MEMORY_REGION_SIZE_IN_BLOCKS`` and ``CONFIG_MEMORY_REGION_BLOCK_SIZE`` were replaced by ``CONFIG_MEMORY_REGION_SIZE``, the size in bytes of each of the two memory regions (heap and kernel). The default is ``0x200u`` (512 bytes), the same amount as the 0.4.x default of 16 blocks of 32 bytes.
 
 **``xByte2String()``.** This Arduino-only helper moved out of ``HeliOS.h``. Sketches that use it also need ``#include <arduino_helpers.h>``.
 
