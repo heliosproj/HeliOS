@@ -4610,6 +4610,7 @@ static void ct_section_task_timers(void) {
  */
 static void ct_section_runtime_run(void) {
   Task_t *task = null;
+  Task_t *guard = null;
   Task_t *list[0x3];
   TaskRunTimeStats_t *stats = null;
   TaskInfo_t *info = null;
@@ -4729,6 +4730,77 @@ static void ct_section_runtime_run(void) {
 
   if(null != stats) {
     unit_assert_true(stats->totalRunTime >= (total1 + 0x2u));
+    (void) xMemFree(stats);
+  } else {
+    unit_assert_not_null(stats);
+  }
+
+  unit_end();
+
+  /* Issue #11: the scheduler runs the running task with the least total runtime, and a total that reaches the largest Ticks_t value must not stop the task from
+   * running. A waiting guard that runs every tick stops the scheduler if no running task is ever chosen. */
+  unit_begin("Run-time stats - a task whose total is the largest value still runs");
+  ct_fresh();
+  ct_rec(&ctA, 0x1u);
+  ctA.stopAfterRuns = 0x3u;
+  task = ct_spawn("MAXED", &ctA, TaskStateRunning);
+  ct_rec(&ctG, 0x9u);
+  ctG.stopAfterTicks = CT_STOP_TICKS;
+  guard = ct_spawn("GUARD", &ctG, TaskStateWaiting);
+  unit_assert_ok(xTaskChangePeriod(guard, 0x1u));
+
+  if(null != task) {
+    task->totalRunTime = (Ticks_t) ~((Ticks_t) 0x0u);
+  }
+
+  unit_assert_ok(ct_run(CT_LONG_CAP));
+  unit_assert_equal(ctA.runs, 0x3u);
+  unit_end();
+  unit_begin("Run-time stats - tasks whose totals are the largest value take turns");
+  ct_fresh();
+  ct_rec(&ctA, 0x1u);
+  ctA.stopAfterRuns = 0x4u;
+  list[0x0] = ct_spawn("MAXED_A", &ctA, TaskStateRunning);
+  ct_rec(&ctB, 0x2u);
+  list[0x1] = ct_spawn("MAXED_B", &ctB, TaskStateRunning);
+  ct_rec(&ctG, 0x9u);
+  ctG.stopAfterTicks = CT_STOP_TICKS;
+  guard = ct_spawn("GUARD", &ctG, TaskStateWaiting);
+  unit_assert_ok(xTaskChangePeriod(guard, 0x1u));
+
+  for(i = 0x0u; i < 0x2u; i++) {
+    if(null != list[i]) {
+      list[i]->totalRunTime = (Ticks_t) ~((Ticks_t) 0x0u);
+    }
+  }
+
+  unit_assert_ok(ct_run(CT_LONG_CAP));
+  unit_assert_equal(ctA.runs, 0x4u);
+  unit_assert_true(0x1u <= ctB.runs);
+  unit_end();
+
+  /* A total that wraps past the largest value starts again from the task's last runtime, and the task keeps running */
+  unit_begin("Run-time stats - a total that wraps is reset and the task keeps running");
+  ct_fresh();
+  ct_rec(&ctA, 0x1u);
+  ctA.busyTicks = 0x2u;
+  ctA.stopAfterRuns = 0x3u;
+  task = ct_spawn("WRAPPER", &ctA, TaskStateRunning);
+
+  if(null != task) {
+    task->totalRunTime = (Ticks_t) ~((Ticks_t) 0x0u) - 0x1u;
+  }
+
+  before = __PortGetSysTicks__();
+  unit_assert_ok(ct_run(CT_CAP));
+  after = __PortGetSysTicks__();
+  unit_assert_equal(ctA.runs, 0x3u);
+  stats = null;
+  unit_assert_ok(xTaskGetTaskRunTimeStats(task, &stats));
+
+  if(null != stats) {
+    unit_assert_true(0x2u <= stats->totalRunTime);
+    unit_assert_true(stats->totalRunTime <= (after - before));
     (void) xMemFree(stats);
   } else {
     unit_assert_not_null(stats);

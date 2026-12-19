@@ -802,8 +802,8 @@ Return_t xTaskStartScheduler(void) {
             __TaskRun__(cursor);
             cursor->timerStartTime = __PortGetSysTicks__();
           }
-        } else if((TaskStateRunning == cursor->state) && ((least > cursor->totalRunTime) || ((least == cursor->totalRunTime) && __PointerIsNotNull__(task) &&
-          (cursor->lastRunCycle < task->lastRunCycle)))) {
+        } else if((TaskStateRunning == cursor->state) && (__PointerIsNull__(task) || (least > cursor->totalRunTime) || ((least == cursor->totalRunTime) && (
+          cursor->lastRunCycle < task->lastRunCycle)))) {
           least = cursor->totalRunTime;
           task = cursor;
         }
