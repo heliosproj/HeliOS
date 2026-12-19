@@ -85,6 +85,95 @@ HeliOS 0.5.0 focuses on capability, portability, and developer experience.
 - New CI workflows and expanded harness‑based testing
 - Documentation and templates refreshed across the project
 
+## Upgrading from 0.4.x
+
+Applications written for 0.4.x need a few source changes. Every syscall from 0.4.1 is still there with the same name and parameters; what changed is how some of them are spelled and configured.
+
+**Type names.** The ``x``-prefixed types were removed. Use the underlying types instead, adding ``*`` where the old type was a pointer:
+
+| 0.4.x | 0.5.0 |
+|---|---|
+| ``xTask``, ``xTimer``, ``xQueue``, ``xStreamBuffer`` | ``Task_t *``, ``Timer_t *``, ``Queue_t *``, ``StreamBuffer_t *`` |
+| ``xTaskParm``, ``xAddr`` | ``TaskParm_t *``, ``Addr_t *`` |
+| ``xTaskInfo``, ``xTaskRunTimeStats``, ``xTaskNotification`` | ``TaskInfo_t *``, ``TaskRunTimeStats_t *``, ``TaskNotification_t *`` |
+| ``xQueueMessage``, ``xSystemInfo``, ``xMemoryRegionStats`` | ``QueueMessage_t *``, ``SystemInfo_t *``, ``MemoryRegionStats_t *`` |
+| ``xReturn``, ``xBase``, ``xByte``, ``xSize`` | ``Return_t``, ``Base_t``, ``Byte_t``, ``Size_t`` |
+| ``xHalfWord``, ``xWord``, ``xTicks`` | ``HalfWord_t``, ``Word_t``, ``Ticks_t`` |
+| ``xTaskState``, ``xSchedulerState`` | ``TaskState_t``, ``SchedulerState_t`` |
+
+For example, ``void blinkTask_main(xTask task_, xTaskParm parm_)`` becomes ``void blinkTask_main(Task_t *task_, TaskParm_t *parm_)``.
+
+**Memory size.** ``CONFIG_MEMORY_REGION_SIZE_IN_BLOCKS`` and ``CONFIG_MEMORY_REGION_BLOCK_SIZE`` were replaced by ``CONFIG_MEMORY_REGION_SIZE``, the size in bytes of each of the two memory regions (heap and kernel). The 0.4.x default of 16 blocks of 32 bytes is ``CONFIG_MEMORY_REGION_SIZE=0x200u``.
+
+**``xByte2String()``.** This Arduino-only helper moved out of ``HeliOS.h``. Sketches that use it also need ``#include <arduino_helpers.h>``.
+
+**Source files.** ``src/stream.c`` and ``src/stream.h`` were renamed ``src/streams.c`` and ``src/streams.h``, and ``src/`` gained ``arduino_helpers.cpp``, ``console.c``, ``fat.c`` and ``fs.c``. The Arduino IDE and PlatformIO pick these up on their own; if your build lists HeliOS's sources by name, update the list.
+
+## Using the Filesystem
+
+The FAT32 filesystem is part of the I/O subsystem, which is off by default. Its RAM disk and block device drivers are in ``/drivers`` rather than ``/src``, so neither the Arduino IDE nor PlatformIO compiles them for you.
+
+1. Define ``CONFIG_ENABLE_IO_SUBSYSTEM`` for the whole build.
+2. Add the drivers in ``drivers/block`` and ``drivers/ramdisk`` to your build, keeping the two folders side by side (``ramdisk_driver.h`` includes ``../block/block_io_interface.h``).
+3. Register the drivers, point the block device at the RAM disk, then format and mount it:
+
+```C
+#include <HeliOS.h>
+#include "ramdisk_driver.h"
+#include "block_driver.h"
+
+#define RAMDISK_UID 0x0100u  /* RAMDISK0 */
+#define BLOCKDEV_UID 0x1000u /* BLOCKDEV, the default CONFIG_FS_BLOCK_DEVICE_UID */
+
+
+/* Back the block device with the RAM disk, then format and mount it. */
+Return_t startFilesystem(Volume_t **volume_) {
+  Return_t ret = ReturnError;
+  BlockDeviceConfig_t *config = null;
+  Size_t size = sizeof(BlockDeviceConfig_t);
+
+  if(OK(xDeviceRegisterDevice(RAMDISK0_self_register)) && OK(xDeviceInitDevice(RAMDISK_UID)) &&
+    OK(xDeviceRegisterDevice(BLOCKDEV_self_register)) && OK(xDeviceInitDevice(BLOCKDEV_UID)) &&
+    OK(xMemAlloc((volatile Addr_t **) &config, sizeof(BlockDeviceConfig_t)))) {
+    config->command = BLOCK_CMD_CONFIG;
+    config->ioDriverUID = RAMDISK_UID;
+    config->protocol = BLOCK_PROTOCOL_RAW;
+    config->blockSize = 512;
+    config->totalBlocks = CONFIG_RAMDISK_SIZE_BYTES / 512;
+
+    if(OK(xDeviceConfigDevice(BLOCKDEV_UID, &size, (Addr_t *) config)) &&
+      OK(xFSFormat((const Byte_t *) "HELIOS     ")) && OK(xFSMount(volume_))) {
+      ret = ReturnOK;
+    }
+
+    (void) xMemFree((Addr_t *) config);
+  }
+
+  return ret;
+}
+```
+
+After ``xSystemInit()``, files can then be used like this:
+
+```C
+Volume_t *volume = null;
+File_t *file = null;
+
+if(OK(startFilesystem(&volume))) {
+  if(OK(xFileOpen(&file, volume, (const Byte_t *) "/hello.txt", FS_MODE_CREATE | FS_MODE_WRITE))) {
+    (void) xFileWrite(file, 5, (const Byte_t *) "hello");
+    (void) xFileClose(file);
+  }
+}
+```
+
+Two things to size for your target:
+
+- **Memory.** The filesystem allocates its buffers from the HeliOS heap and does not fit in the default memory regions. Built for a 64-bit host, the example above needs ``CONFIG_MEMORY_REGION_SIZE`` of ``0x2000u`` (8 KB per region); it fails at the first file write with ``0x1000u``.
+- **RAM disk.** The RAM disk is a static array of ``CONFIG_RAMDISK_SIZE_BYTES`` (1 MB by default), and ``xFSFormat()`` lays out the volume with fixed settings in ``/src/config.h`` (``CONFIG_FAT_DEFAULT_TOTAL_SECTORS`` and the ``CONFIG_FS_FORMAT_*`` options) that match the 1 MB disk. A smaller disk needs smaller settings: for example, a 64 KB RAM disk works with ``CONFIG_RAMDISK_SIZE_BYTES=0x10000u``, ``CONFIG_FAT_DEFAULT_TOTAL_SECTORS=0x80u``, ``CONFIG_FS_FORMAT_SECTORS_PER_FAT=0x1u`` and ``CONFIG_FS_FORMAT_SECTORS_PER_CLUSTER=0x1u``.
+
+The unit tests in ``/test/src/harness/fs_harness.c`` exercise the rest of the file and directory API.
+
 ***
 
 # :computer_mouse: HeliOS Around The Web
@@ -145,12 +234,12 @@ The build guide demonstrates building and deploying HeliOS 0.5.0 on an **ST NUCL
 1. Download the [latest release](https://github.com/heliosproj/HeliOS/releases)
 2. Extract into your project's source directory
 3. Download CMSIS headers and your vendor's HAL/BSP headers
-4. Edit **`/src/port.h`** line 52 to include your vendor's HAL header:
+4. Edit **`/src/port.h`** line 30 to include your vendor's HAL header:
    ```c
    #elif defined(CMSIS_ARCH_CORTEXM)
    #include "stm32f4xx_hal.h"  // Example for STM32F4
    ```
-5. Configure **`/src/config.h`**:
+5. In the same file, lines 33 and 34:
    - Set **`SYSTEM_CORE_CLOCK_FREQUENCY`** to your core clock frequency
    - Set **`SYSTEM_CORE_CLOCK_PRESCALER`** to your desired prescaler value
 6. Add **`-DCMSIS_ARCH_CORTEXM`** to your compiler flags

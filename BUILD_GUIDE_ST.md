@@ -223,7 +223,7 @@ Before starting, ensure you have:
 
 2. Open the file **`port.h`**
 
-3. Locate **line 52** (or search for **`stm32f429xx.h`**):
+3. Locate **line 30** (or search for **`stm32f429xx.h`**):
    ```c
    #include "stm32f429xx.h"
    ```
@@ -235,9 +235,9 @@ Before starting, ensure you have:
 
 ### Update System Core Clock Frequency
 
-5. In the same file **`port.h`**, locate **line 58** (or search for **`SYSTEM_CORE_CLOCK_FREQUENCY`**):
+5. In the same file **`port.h`**, locate **line 33** (or search for **`SYSTEM_CORE_CLOCK_FREQUENCY`**):
    ```c
-   #define SYSTEM_CORE_CLOCK_FREQUENCY 0xF42400u /* 16000000u */
+   #define SYSTEM_CORE_CLOCK_FREQUENCY 0xF42400u
    ```
 
 6. Change it to:
