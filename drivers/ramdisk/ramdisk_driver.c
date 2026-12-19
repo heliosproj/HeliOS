@@ -188,15 +188,16 @@ Return_t TO_FUNCTION(DEVICE_NAME, _simple_write)(Device_t *device_, Byte_t data_
 }
 Return_t __ValidateAndTruncateSize__(Size_t requested_, Size_t *actual_) {
   FUNCTION_ENTER;
-  if((state.currentPosition + requested_) > CONFIG_RAMDISK_SIZE_BYTES) {
-    *actual_ = CONFIG_RAMDISK_SIZE_BYTES - state.currentPosition;
-    if(0x0u == *actual_) {
-      __AssertOnElse__();
+  if((0x0u < requested_) && (state.currentPosition < CONFIG_RAMDISK_SIZE_BYTES)) {
+    if(requested_ > (CONFIG_RAMDISK_SIZE_BYTES - state.currentPosition)) {
+      *actual_ = CONFIG_RAMDISK_SIZE_BYTES - state.currentPosition;
+    } else {
+      *actual_ = requested_;
     }
+    __ReturnOk__();
   } else {
-    *actual_ = requested_;
+    __AssertOnElse__();
   }
-  __ReturnOk__();
   FUNCTION_EXIT;
 }
 #if defined(POSIX_ARCH_OTHER)

@@ -105,8 +105,9 @@
     typedef struct ConsoleState_s {
       Base_t deviceReady;
       Base_t echoEnabled;
-      Byte_t commandBuffer[CONFIG_CONSOLE_MAX_COMMAND_LENGTH];
+      Byte_t commandBuffer[CONFIG_CONSOLE_MAX_COMMAND_LENGTH + 0x1u];
       HalfWord_t bufferPosition;
+      Byte_t previousChar;
       Byte_t currentWorkingDirectory[CONFIG_FS_MAX_PATH_LENGTH];
     } ConsoleState_t;
     typedef struct ConsoleCommand_s {
@@ -153,6 +154,8 @@
     Return_t __ConsoleProcessCommand__(void);
     void __ConsolePrintPrompt__(void);
     Return_t __ConsoleHandleBackspace__(void);
+    Return_t __ConsoleResolvePath__(Byte_t *dest_, const Byte_t *args_);
+    Base_t __ConsoleIsDirectory__(const Byte_t *path_);
     void __SkipWhitespace__(const Byte_t **str_);
     void __uitoah__(Word_t value_, Byte_t *buffer_, Word_t bufferSize_);
     #ifdef __cplusplus

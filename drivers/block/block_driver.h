@@ -117,6 +117,7 @@
   Return_t __PrepareBlockIORequest__(const Byte_t operation_, BlockIORequest_t **request_, Size_t *configSize_);
   Return_t __BlockDeviceReadBlockRAW__(Byte_t **data_);
   Return_t __BlockDeviceWriteBlockRAW__(const Byte_t *data_);
+  Base_t __BlockDeviceRangeIsValid__(void);
   #if defined(POSIX_ARCH_OTHER)
     void __BlockDeviceStateClear__(void);
   #endif

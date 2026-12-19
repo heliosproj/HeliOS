@@ -1629,6 +1629,7 @@ static void sectionConfig(void) {
   Byte_t *guard = null;
   Byte_t stackCfg[PROBE_SMALL_BYTES];
   Size_t size = 0x0u;
+  Size_t i = 0x0u;
   Size_t used = 0x0u;
   HalfWord_t live = 0x0u;
   Return_t r = ReturnError;
@@ -1689,17 +1690,15 @@ static void sectionConfig(void) {
   unit_end();
 
 
-#if defined(CONTRACT_KNOWN_CRASHES)
-
-  /* KNOWN CRASH: xDeviceConfigDevice() dereferences size_ before checking it
-   * for null (src/device.c, "(0x0u < *size_)"). */
   unit_begin("dev cfg: null size pointer is rejected");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_SMALL_BYTES, PROBE_SEED_A);
+  live = kernelLive();
   unit_assert_not_ok(xDeviceConfigDevice(PROBE_UID_A, null, (Addr_t *) buf));
   unit_assert_equal(probe[0x0u].configCalls, 0x0u);
+  unit_assert_true(isPattern(buf, PROBE_SMALL_BYTES, PROBE_SEED_A));
+  unit_assert_equal(kernelLive(), live);
   unit_end();
-#endif /* if defined(CONTRACT_KNOWN_CRASHES) */
 
 
   unit_begin("dev cfg: driver receives the exact bytes and size");
@@ -1839,15 +1838,25 @@ static void sectionConfig(void) {
   unit_end();
 
 
-  /* HeliOS.h: "The config_ buffer MUST be allocated from user heap" and the
-   * call returns ReturnError for "config not from heap". */
-  unit_begin("dev cfg: config buffer not from the heap is rejected");
+  /* The kernel copies the caller's configuration into a buffer of its own, so
+   * the caller's buffer may live anywhere: a stack buffer must work exactly
+   * like a heap one, in both directions, and leave no kernel memory behind. */
+  unit_begin("dev cfg: config buffer on the stack is accepted");
   unit_assert_true(setupRunningA());
-  memset(stackCfg, PROBE_SENTINEL, sizeof(stackCfg));
+
+  for(i = 0x0u; i < sizeof(stackCfg); i++) {
+    stackCfg[i] = pat(i, PROBE_SEED_A);
+  }
+
   size = sizeof(stackCfg);
-  unit_assert_not_ok(xDeviceConfigDevice(PROBE_UID_A, &size, (Addr_t *) stackCfg));
-  unit_assert_equal(probe[0x0u].configCalls, 0x0u);
-  unit_assert_true(isFilled(stackCfg, sizeof(stackCfg), PROBE_SENTINEL));
+  live = kernelLive();
+  unit_assert_ok(xDeviceConfigDevice(PROBE_UID_A, &size, (Addr_t *) stackCfg));
+  unit_assert_equal(probe[0x0u].configCalls, 0x1u);
+  unit_assert_equal(probe[0x0u].lastConfigSize, sizeof(stackCfg));
+  unit_assert_true(isPattern(probe[0x0u].lastConfig, sizeof(stackCfg), PROBE_SEED_A));
+  unit_assert_equal(size, sizeof(stackCfg));
+  unit_assert_true(isInvertedPattern(stackCfg, sizeof(stackCfg), PROBE_SEED_A));
+  unit_assert_equal(kernelLive(), live);
   unit_end();
 
 
@@ -1888,6 +1897,7 @@ static void sectionWrite(void) {
   Byte_t *buf = null;
   Byte_t stackBuf[PROBE_SMALL_BYTES];
   Size_t size = 0x0u;
+  Size_t i = 0x0u;
   Size_t used = 0x0u;
   HalfWord_t live = 0x0u;
   Device_t *dev = null;
@@ -2063,13 +2073,32 @@ static void sectionWrite(void) {
   unit_end();
 
 
-  /* HeliOS.h: the data buffer "MUST be allocated from the user heap" and the
-   * call returns ReturnError for "data not from heap". */
-  unit_begin("dev write: data buffer not from the heap is rejected");
+  /* The kernel copies the caller's data into a buffer of its own, so the
+   * caller's buffer may live anywhere: the device must receive exactly the
+   * bytes of a stack buffer, and no kernel memory may be left behind. */
+  unit_begin("dev write: data buffer on the stack is accepted");
   unit_assert_true(setupRunningA());
-  memset(stackBuf, PROBE_SENTINEL, sizeof(stackBuf));
+
+  for(i = 0x0u; i < sizeof(stackBuf); i++) {
+    stackBuf[i] = pat(i, PROBE_SEED_B);
+  }
+
   size = sizeof(stackBuf);
-  writeRejected(PROBE_UID_A, &size, (Addr_t *) stackBuf);
+  live = kernelLive();
+  unit_assert_ok(xDeviceWrite(PROBE_UID_A, &size, (Addr_t *) stackBuf));
+  unit_assert_equal(size, sizeof(stackBuf));
+  unit_assert_equal(probe[0x0u].writeCalls, 0x1u);
+  unit_assert_equal(probe[0x0u].writtenLen, sizeof(stackBuf));
+  unit_assert_true(isPattern(probe[0x0u].written, sizeof(stackBuf), PROBE_SEED_B));
+  unit_assert_true(isPattern(stackBuf, sizeof(stackBuf), PROBE_SEED_B));
+  unit_assert_equal(kernelLive(), live);
+  dev = findDevice(PROBE_UID_A);
+  unit_assert_not_null(dev);
+
+  if(__PointerIsNotNull__(dev)) {
+    unit_assert_equal(dev->bytesWritten, sizeof(stackBuf));
+  }
+
   unit_end();
 
 

@@ -50,31 +50,24 @@ Return_t TO_FUNCTION(DEVICE_NAME, _config)(Device_t *device_, Size_t *size_, Add
     case CHAR_CMD_CONFIG:
       if(*size_ >= sizeof(CharDeviceConfig_t)) {
         CharDeviceConfig_t *cfg = (CharDeviceConfig_t *) config_;
-        state.ioDriverUID = cfg->ioDriverUID;
-        state.protocol = cfg->protocol;
-        state.lineMode = cfg->lineMode;
-        state.baudRate = cfg->baudRate;
-        state.rxBufferSize = (0x0u == cfg->rxBufferSize) ? CONFIG_CHAR_DEFAULT_RX_BUFFER_SIZE : cfg->rxBufferSize;
-        state.txBufferSize = (0x0u == cfg->txBufferSize) ? CONFIG_CHAR_DEFAULT_TX_BUFFER_SIZE : cfg->txBufferSize;
-        if((CHAR_PROTOCOL_RAW == state.protocol) && (CHAR_LINE_RAW == state.lineMode)) {
-          state.initialized = true;
-          cfg->rxBufferSize = state.rxBufferSize;
-          cfg->txBufferSize = state.txBufferSize;
+        HalfWord_t rxBufferSize = (0x0u == cfg->rxBufferSize) ? CONFIG_CHAR_DEFAULT_RX_BUFFER_SIZE : cfg->rxBufferSize;
+        HalfWord_t txBufferSize = (0x0u == cfg->txBufferSize) ? CONFIG_CHAR_DEFAULT_TX_BUFFER_SIZE : cfg->txBufferSize;
+        Byte_t *rxBuffer = null;
+        Byte_t *txBuffer = null;
+        if((CHAR_PROTOCOL_RAW == cfg->protocol) && (CHAR_LINE_RAW == cfg->lineMode)) {
+          __CharDeviceReleaseBuffers__();
+          __CharDeviceApplyConfig__(cfg, rxBufferSize, txBufferSize);
           __ReturnOk__();
-        } else if(CHAR_LINE_COOKED == state.lineMode) {
-          if(OK(__KernelAllocateMemory__((volatile Addr_t **) &state.rxBuffer, state.rxBufferSize))) {
-            if(OK(__KernelAllocateMemory__((volatile Addr_t **) &state.txBuffer, state.txBufferSize))) {
-              state.rxHead = 0x0u;
-              state.rxTail = 0x0u;
-              state.txHead = 0x0u;
-              state.txTail = 0x0u;
-              state.initialized = true;
-              cfg->rxBufferSize = state.rxBufferSize;
-              cfg->txBufferSize = state.txBufferSize;
+        } else if(CHAR_LINE_COOKED == cfg->lineMode) {
+          if(OK(__KernelAllocateMemory__((volatile Addr_t **) &rxBuffer, rxBufferSize))) {
+            if(OK(__KernelAllocateMemory__((volatile Addr_t **) &txBuffer, txBufferSize))) {
+              __CharDeviceReleaseBuffers__();
+              state.rxBuffer = rxBuffer;
+              state.txBuffer = txBuffer;
+              __CharDeviceApplyConfig__(cfg, rxBufferSize, txBufferSize);
               __ReturnOk__();
             } else {
-              __KernelFreeMemory__(state.rxBuffer);
-              state.rxBuffer = null;
+              __KernelFreeMemory__(rxBuffer);
               __AssertOnElse__();
             }
           } else {
@@ -138,8 +131,11 @@ Return_t TO_FUNCTION(DEVICE_NAME, _read)(Device_t *device_, Size_t *size_, Addr_
   Byte_t *charData = null;
   Size_t bytesRead = 0x0u;
   (void) device_;
-  if(__PointerIsNotNull__(size_) && __PointerIsNotNull__(data_) && state.initialized) {
+  if(__PointerIsNotNull__(size_) && ((Size_t) ((HalfWord_t) *size_) == *size_) && __PointerIsNotNull__(data_) && state.initialized) {
     if(CHAR_PROTOCOL_RAW == state.protocol) {
+      if(0x0u < *size_) {
+        state.currentByteCount = (HalfWord_t) *size_;
+      }
       if(OK(__CharDeviceReadRAW__(&charData, &bytesRead))) {
         *data_ = charData;
         *size_ = bytesRead;
@@ -157,8 +153,9 @@ Return_t TO_FUNCTION(DEVICE_NAME, _read)(Device_t *device_, Size_t *size_, Addr_
 Return_t TO_FUNCTION(DEVICE_NAME, _write)(Device_t *device_, Size_t *size_, Addr_t *data_) {
   FUNCTION_ENTER;
   (void) device_;
-  if(__PointerIsNotNull__(size_) && __PointerIsNotNull__(data_) && state.initialized) {
+  if(__PointerIsNotNull__(size_) && (0x0u < *size_) && ((Size_t) ((HalfWord_t) *size_) == *size_) && __PointerIsNotNull__(data_) && state.initialized) {
     if(CHAR_PROTOCOL_RAW == state.protocol) {
+      state.currentByteCount = (HalfWord_t) *size_;
       if(OK(__CharDeviceWriteRAW__((Byte_t *) data_))) {
         __ReturnOk__();
       } else {
@@ -273,6 +270,35 @@ Return_t __CharDeviceWriteRAW__(const Byte_t *data_) {
   } else {
   }
   FUNCTION_EXIT;
+}
+void __CharDeviceReleaseBuffers__(void) {
+  if(null != state.rxBuffer) {
+    __KernelFreeMemory__(state.rxBuffer);
+    state.rxBuffer = null;
+  }
+  if(null != state.txBuffer) {
+    __KernelFreeMemory__(state.txBuffer);
+    state.txBuffer = null;
+  }
+  state.rxHead = 0x0u;
+  state.rxTail = 0x0u;
+  state.txHead = 0x0u;
+  state.txTail = 0x0u;
+  return;
+}
+void __CharDeviceApplyConfig__(CharDeviceConfig_t *config_,
+  const HalfWord_t rxBufferSize_,
+  const HalfWord_t txBufferSize_) {
+  state.ioDriverUID = config_->ioDriverUID;
+  state.protocol = config_->protocol;
+  state.lineMode = config_->lineMode;
+  state.baudRate = config_->baudRate;
+  state.rxBufferSize = rxBufferSize_;
+  state.txBufferSize = txBufferSize_;
+  state.initialized = true;
+  config_->rxBufferSize = rxBufferSize_;
+  config_->txBufferSize = txBufferSize_;
+  return;
 }
 HalfWord_t __CircularBufferSpace__(const HalfWord_t head_,
   const HalfWord_t tail_,

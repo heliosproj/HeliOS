@@ -163,6 +163,7 @@
     FUNCTION_ENTER;
     Size_t baseLen = 0x0u;
     Size_t pathLen = 0x0u;
+    Size_t offset = 0x0u;
     Base_t needSlash = false;
     if(__PointerIsNotNull__(dest_) && __PointerIsNotNull__(base_) && __PointerIsNotNull__(path_) && (0x0u != destSize) && (0x0u != baseSize) && (0x0u !=
       pathSize)) {
@@ -171,7 +172,8 @@
       if((0x0u != baseLen) && (0x0u != pathLen)) {
         if(CHAR_SLASH == path_[0x0u]) {
           if(pathLen < destSize) {
-            if(OK(__strcpy__(dest_, path_, destSize))) {
+            if(OK(__memcpy__(dest_, path_, pathLen))) {
+              dest_[pathLen] = CHAR_NULL;
               __ReturnOk__();
             } else {
               __AssertOnElse__();
@@ -180,14 +182,15 @@
             __AssertOnElse__();
           }
         } else {
-          needSlash = (CHAR_SLASH != base_[baseLen - 0x1u]) && (CHAR_SLASH != path_[0x0u]);
-          if((baseLen + pathLen + (needSlash ? 0x1u : 0x0u)) < destSize) {
-            if(OK(__strcpy__(dest_, base_, destSize))) {
+          needSlash = (CHAR_SLASH != base_[baseLen - 0x1u]);
+          offset = baseLen + (needSlash ? 0x1u : 0x0u);
+          if((offset + pathLen) < destSize) {
+            if(OK(__memcpy__(dest_, base_, baseLen))) {
               if(needSlash) {
                 dest_[baseLen] = CHAR_SLASH;
-                dest_[baseLen + 0x1u] = CHAR_NULL;
               }
-              if(OK(__strcat__(dest_, path_, destSize))) {
+              if(OK(__memcpy__(&dest_[offset], path_, pathLen))) {
+                dest_[offset + pathLen] = CHAR_NULL;
                 __ReturnOk__();
               } else {
                 __AssertOnElse__();
@@ -224,10 +227,11 @@
     Size_t segIdx = 0x0u;
     if(__PointerIsNotNull__(path_) && (0x0u != size_)) {
       len = __strnlen__(path_, size_);
-      if((0x0u != len) && (len < CONFIG_FS_MAX_PATH_LENGTH)) {
-        for(i = 0x0u; i <= len; i++) {
+      if((0x0u != len) && (len < size_) && (len < CONFIG_FS_MAX_PATH_LENGTH)) {
+        for(i = 0x0u; i < len; i++) {
           temp[i] = path_[i];
         }
+        temp[len] = CHAR_NULL;
         i = 0x0u;
         if(CHAR_SLASH == temp[0x0u]) {
           i = 0x1u;
@@ -308,6 +312,12 @@
           } else {
             __AssertOnElse__();
           }
+        } else if(0x1u == i) {
+          if(OK(__strcpy__(dest_, (const Byte_t *) "/", destSize))) {
+            __ReturnOk__();
+          } else {
+            __AssertOnElse__();
+          }
         } else {
           if(i <= destSize) {
             if(OK(__strncpy__(dest_, path_, i - 0x1u))) {
@@ -346,12 +356,18 @@
             break;
           }
         }
-        if((len - start) < destSize) {
-          if(OK(__strcpy__(dest_, &path_[start], destSize))) {
+        if((0x1u == len) && (CHAR_SLASH == path_[0x0u])) {
+          if(OK(__strcpy__(dest_, (const Byte_t *) "/", destSize))) {
             __ReturnOk__();
           } else {
             __AssertOnElse__();
           }
+        } else if((len - start) < destSize) {
+          for(i = 0x0u; i < (len - start); i++) {
+            dest_[i] = path_[start + i];
+          }
+          dest_[len - start] = CHAR_NULL;
+          __ReturnOk__();
         } else {
           __AssertOnElse__();
         }
@@ -370,9 +386,13 @@
       consoleState.echoEnabled = false;
   #endif
     consoleState.bufferPosition = 0x0u;
-    __memset__(consoleState.commandBuffer, CHAR_NULL, CONFIG_CONSOLE_MAX_COMMAND_LENGTH);
+    consoleState.previousChar = CHAR_NULL;
+    __memset__(consoleState.commandBuffer, CHAR_NULL, CONFIG_CONSOLE_MAX_COMMAND_LENGTH + 0x1u);
     __strcpy__(consoleState.currentWorkingDirectory, (const Byte_t *) "/", CONFIG_FS_MAX_PATH_LENGTH);
-    mountedVolume = null;
+    if(__PointerIsNotNull__(mountedVolume)) {
+      xFSUnmount(mountedVolume);
+      mountedVolume = null;
+    }
     __ReturnOk__();
     FUNCTION_EXIT;
   }
@@ -403,7 +423,8 @@
       return;
     }
     if(OK(__ConsoleReadChar__(&ch))) {
-      if((CHAR_BACKSPACE == ch) || (CHAR_DEL == ch)) {
+      if((CHAR_LF == ch) && (CHAR_CR == consoleState.previousChar)) {
+      } else if((CHAR_BACKSPACE == ch) || (CHAR_DEL == ch)) {
         __ConsoleHandleBackspace__();
       } else if((CHAR_CR == ch) || (CHAR_LF == ch)) {
         __ConsoleWriteString__((const Byte_t *) "\r\n");
@@ -414,7 +435,7 @@
         }
         __ConsolePrintPrompt__();
       } else if((ch >= CHAR_PRINTABLE_MIN) && (ch <= CHAR_PRINTABLE_MAX)) {
-        if(consoleState.bufferPosition < (CONFIG_CONSOLE_MAX_COMMAND_LENGTH - 0x1u)) {
+        if(consoleState.bufferPosition < CONFIG_CONSOLE_MAX_COMMAND_LENGTH) {
           consoleState.commandBuffer[consoleState.bufferPosition++] = ch;
           if(consoleState.echoEnabled) {
             Byte_t echoChar[CONFIG_CONSOLE_ECHO_BUFFER_SIZE] = {
@@ -426,6 +447,7 @@
           }
         }
       }
+      consoleState.previousChar = ch;
     }
   }
   Return_t __ConsoleCheckDevice__(void) {
@@ -784,12 +806,21 @@
       0x0u
     };
     Base_t success = false;
+    Base_t pathBuilt = false;
     if(__PointerIsNotNull__(mountedVolume)) {
       if(__PointerIsNotNull__(args_) && (CHAR_NULL != args_[0x0u])) {
-        __strcpy__(path, args_, CONFIG_FS_MAX_PATH_LENGTH);
+        if(OK(__ConsoleResolvePath__(path, args_))) {
+          pathBuilt = true;
+        } else {
+          __ConsoleWriteString__((const Byte_t *) "Error: Path too long.\r\n");
+          __AssertOnElse__();
+        }
       } else {
         __strcpy__(path, consoleState.currentWorkingDirectory, CONFIG_FS_MAX_PATH_LENGTH);
+        pathBuilt = true;
       }
+    }
+    if(pathBuilt) {
       if(OK(xDirOpen(&dir, mountedVolume, path))) {
         __ConsoleWriteString__((const Byte_t *) "Directory listing for: ");
         __ConsoleWriteString__(path);
@@ -822,8 +853,10 @@
         __ConsoleWriteString__((const Byte_t *) "Error: Unable to open directory.\r\n");
         __AssertOnElse__();
       }
-    } else {
+    } else if(__PointerIsNull__(mountedVolume)) {
       __ConsoleWriteString__((const Byte_t *) "Error: No filesystem mounted.\r\n");
+      __AssertOnElse__();
+    } else {
       __AssertOnElse__();
     }
     if(success) {
@@ -835,7 +868,6 @@
   }
   Return_t __ConsoleCmdCd__(const Byte_t *args_) {
     FUNCTION_ENTER;
-    Base_t exists = false;
     Byte_t newPath[CONFIG_FS_MAX_PATH_LENGTH] = {
       0x0u
     };
@@ -866,7 +898,7 @@
       }
       if(pathBuilt) {
         if(OK(__path_normalize__(newPath, CONFIG_FS_MAX_PATH_LENGTH))) {
-          if(OK(xFileExists(mountedVolume, newPath, &exists)) && exists) {
+          if(__ConsoleIsDirectory__(newPath)) {
             __strcpy__(consoleState.currentWorkingDirectory, newPath, CONFIG_FS_MAX_PATH_LENGTH);
             success = true;
           } else {
@@ -928,40 +960,38 @@
           fileOpened = true;
           if(OK(xFileGetSize(file, &fileSize))) {
             if(0x0u < fileSize) {
-              if(OK(xMemAlloc((volatile Addr_t **) &buffer, CONFIG_CONSOLE_CAT_BUFFER_SIZE))) {
-                Base_t readError = false;
-                while((totalRead < fileSize) && !readError) {
-                  bytesToRead = (fileSize - totalRead) > CONFIG_CONSOLE_CAT_BUFFER_SIZE ? CONFIG_CONSOLE_CAT_BUFFER_SIZE : (fileSize - totalRead);
-                  if(OK(xFileRead(file, bytesToRead, &buffer))) {
-                    Word_t i = 0x0u;
-                    Byte_t ch[CONFIG_CONSOLE_ECHO_BUFFER_SIZE] = {
-                      0x00u, 0x00u
-                    };
-                    for(i = 0x0u; i < bytesToRead; i++) {
-                      ch[0x0u] = buffer[i];
-                      if(CHAR_LF == ch[0x0u]) {
-                        __ConsoleWriteString__((const Byte_t *) "\r\n");
-                      } else {
-                        __ConsoleWriteString__(ch);
-                      }
+              Base_t readError = false;
+              Byte_t lastByte = CHAR_NULL;
+              while((totalRead < fileSize) && !readError) {
+                bytesToRead = (fileSize - totalRead) > CONFIG_CONSOLE_CAT_BUFFER_SIZE ? CONFIG_CONSOLE_CAT_BUFFER_SIZE : (fileSize - totalRead);
+                buffer = null;
+                if(OK(xFileRead(file, bytesToRead, &buffer))) {
+                  Word_t i = 0x0u;
+                  Byte_t ch[CONFIG_CONSOLE_ECHO_BUFFER_SIZE] = {
+                    0x00u, 0x00u
+                  };
+                  for(i = 0x0u; i < bytesToRead; i++) {
+                    ch[0x0u] = buffer[i];
+                    if(CHAR_LF == ch[0x0u]) {
+                      __ConsoleWriteString__((const Byte_t *) "\r\n");
+                    } else {
+                      __ConsoleWriteString__(ch);
                     }
-                    totalRead += bytesToRead;
-                  } else {
-                    __ConsoleWriteString__((const Byte_t *) "Error: Failed to read file.\r\n");
-                    readError = true;
-                    __AssertOnElse__();
                   }
+                  lastByte = buffer[bytesToRead - 0x1u];
+                  totalRead += bytesToRead;
+                  xMemFree(buffer);
+                } else {
+                  __ConsoleWriteString__((const Byte_t *) "Error: Failed to read file.\r\n");
+                  readError = true;
+                  __AssertOnElse__();
                 }
-                if(!readError) {
-                  if(buffer[bytesToRead - 0x1u] != CHAR_LF) {
-                    __ConsoleWriteString__((const Byte_t *) "\r\n");
-                  }
-                  success = true;
+              }
+              if(!readError) {
+                if(CHAR_LF != lastByte) {
+                  __ConsoleWriteString__((const Byte_t *) "\r\n");
                 }
-                xMemFree(buffer);
-              } else {
-                __ConsoleWriteString__((const Byte_t *) "Error: Unable to allocate buffer.\r\n");
-                __AssertOnElse__();
+                success = true;
               }
             } else {
               __ConsoleWriteString__((const Byte_t *) "(empty file)\r\n");
@@ -1014,14 +1044,18 @@
           break;
         }
       }
-      if(__PointerIsNotNull__(dst) && (CHAR_NULL != dst[0x0u])) {
-        __memcpy__(oldPath, src, i);
-        oldPath[i] = CHAR_NULL;
-        __strcpy__(newPath, dst, CONFIG_FS_MAX_PATH_LENGTH);
-        if(OK(xFileRename(mountedVolume, oldPath, newPath))) {
-          success = true;
+      if(__PointerIsNotNull__(dst) && (CHAR_NULL != dst[0x0u]) && (i < CONFIG_FS_MAX_PATH_LENGTH)) {
+        __memcpy__(newPath, src, i);
+        newPath[i] = CHAR_NULL;
+        if(OK(__ConsoleResolvePath__(oldPath, newPath)) && OK(__ConsoleResolvePath__(newPath, dst))) {
+          if(OK(xFileRename(mountedVolume, oldPath, newPath))) {
+            success = true;
+          } else {
+            __ConsoleWriteString__((const Byte_t *) "Error: Unable to rename/move file.\r\n");
+            __AssertOnElse__();
+          }
         } else {
-          __ConsoleWriteString__((const Byte_t *) "Error: Unable to rename/move file.\r\n");
+          __ConsoleWriteString__((const Byte_t *) "Error: Path too long.\r\n");
           __AssertOnElse__();
         }
       } else {
@@ -1129,6 +1163,53 @@
     }
     FUNCTION_EXIT;
   }
+  Return_t __ConsoleResolvePath__(Byte_t *dest_, const Byte_t *args_) {
+    FUNCTION_ENTER;
+    if(__PointerIsNotNull__(dest_) && __PointerIsNotNull__(args_) && (CHAR_NULL != args_[0x0u])) {
+      if(__path_is_absolute__(args_, CONFIG_FS_MAX_PATH_LENGTH)) {
+        if(__strnlen__(args_, CONFIG_FS_MAX_PATH_LENGTH) < CONFIG_FS_MAX_PATH_LENGTH) {
+          if(OK(__strcpy__(dest_, args_, CONFIG_FS_MAX_PATH_LENGTH))) {
+            if(OK(__path_normalize__(dest_, CONFIG_FS_MAX_PATH_LENGTH))) {
+              __ReturnOk__();
+            } else {
+              __AssertOnElse__();
+            }
+          } else {
+            __AssertOnElse__();
+          }
+        } else {
+          __AssertOnElse__();
+        }
+      } else if(OK(__path_join__(dest_, consoleState.currentWorkingDirectory, args_, CONFIG_FS_MAX_PATH_LENGTH, CONFIG_FS_MAX_PATH_LENGTH,
+        CONFIG_FS_MAX_PATH_LENGTH))) {
+        if(OK(__path_normalize__(dest_, CONFIG_FS_MAX_PATH_LENGTH))) {
+          __ReturnOk__();
+        } else {
+          __AssertOnElse__();
+        }
+      } else {
+        __AssertOnElse__();
+      }
+    } else {
+      __AssertOnElse__();
+    }
+    FUNCTION_EXIT;
+  }
+  Base_t __ConsoleIsDirectory__(const Byte_t *path_) {
+    Base_t ret = false;
+    DirEntry_t *entry = null;
+    if(__PointerIsNotNull__(mountedVolume) && __PointerIsNotNull__(path_)) {
+      if((CHAR_SLASH == path_[0x0u]) && (CHAR_NULL == path_[0x1u])) {
+        ret = true;
+      } else if(OK(xFileGetInfo(mountedVolume, path_, &entry))) {
+        if(__PointerIsNotNull__(entry)) {
+          ret = entry->isDirectory;
+          xMemFree(entry);
+        }
+      }
+    }
+    return (ret);
+  }
   void __SkipWhitespace__(const Byte_t **str_) {
     if(__PointerIsNotNull__(str_) && __PointerIsNotNull__(*str_)) {
       while(CHAR_SPACE == **str_ || CHAR_TAB == **str_) {
@@ -1180,9 +1261,15 @@
         consoleState.echoEnabled = false;
     #endif
       consoleState.bufferPosition = 0x0u;
-      __memset__(consoleState.commandBuffer, CHAR_NULL, CONFIG_CONSOLE_MAX_COMMAND_LENGTH);
+      consoleState.previousChar = CHAR_NULL;
+      __memset__(consoleState.commandBuffer, CHAR_NULL, CONFIG_CONSOLE_MAX_COMMAND_LENGTH + 0x1u);
       __strcpy__(consoleState.currentWorkingDirectory, (const Byte_t *) "/", CONFIG_FS_MAX_PATH_LENGTH);
-      mountedVolume = null;
+      if(__PointerIsNotNull__(mountedVolume)) {
+        xFSUnmount(mountedVolume);
+        mountedVolume = null;
+      }
+      cachedDevice = null;
+      cachedDeviceUID = 0x0u;
     }
   #endif
 #endif

@@ -4,9 +4,21 @@
   static DeviceList_t *dlist = null;
   Return_t xDeviceRegisterDevice(Return_t (*device_self_register_)()) {
     FUNCTION_ENTER;
+    Device_t *tail = null;
     if(__PointerIsNotNull__(device_self_register_)) {
+      if(__PointerIsNotNull__(dlist)) {
+        tail = dlist->head;
+        while(__PointerIsNotNull__(tail) && __PointerIsNotNull__(tail->next)) {
+          tail = tail->next;
+        }
+      }
       if(OK((*device_self_register_)())) {
-        __ReturnOk__();
+        if(__PointerIsNotNull__(dlist) && ((__PointerIsNull__(tail) && __PointerIsNotNull__(dlist->head)) || (__PointerIsNotNull__(tail) &&
+          __PointerIsNotNull__(tail->next)))) {
+          __ReturnOk__();
+        } else {
+          __AssertOnElse__();
+        }
       } else {
         __AssertOnElse__();
       }
@@ -239,18 +251,30 @@
         if(__PointerIsNotNull__(device)) {
           if(((DeviceModeReadWrite == device->mode) || (DeviceModeReadOnly == device->mode)) && (DeviceStateRunning == device->state)) {
             if(OK((*device->read)(device, size_, &data))) {
-              if((0x0u < *size_) && __PointerIsNotNull__(data)) {
+              if(0x0u == *size_) {
+                if(__PointerIsNull__(data) || OK(__KernelFreeMemory__(data))) {
+                  *data_ = null;
+                  __ReturnOk__();
+                } else {
+                  __AssertOnElse__();
+                }
+              } else if(__PointerIsNotNull__(data)) {
                 if(OK(__HeapAllocateMemory__((volatile Addr_t **) data_, *size_))) {
                   if(__PointerIsNotNull__(*data_)) {
                     if(OK(__memcpy__(*data_, data, *size_))) {
                       if(OK(__KernelFreeMemory__(data))) {
                         device->bytesRead += *size_;
                         __ReturnOk__();
+                      } else {
+                        __AssertOnElse__();
+                        __HeapFreeMemory__(*data_);
+                        *data_ = null;
                       }
                     } else {
                       __AssertOnElse__();
                       __KernelFreeMemory__(data);
                       __HeapFreeMemory__(*data_);
+                      *data_ = null;
                     }
                   } else {
                     __AssertOnElse__();
@@ -355,21 +379,29 @@
     FUNCTION_ENTER;
     Device_t *device = null;
     Addr_t *config = null;
-    if(__DeviceUidNonZero__() && (0x0u < *size_) && __PointerIsNotNull__(config_) && __PointerIsNotNull__(dlist)) {
+    Size_t size = 0x0u;
+    if(__DeviceUidNonZero__() && __PointerIsNotNull__(size_) && (0x0u < *size_) && __PointerIsNotNull__(config_) && __PointerIsNotNull__(dlist)) {
+      size = *size_;
       if(OK(__DeviceListFind__(uid_, &device))) {
         if(__PointerIsNotNull__(device)) {
-          if(OK(__KernelAllocateMemory__((volatile Addr_t **) &config, *size_))) {
+          if(OK(__KernelAllocateMemory__((volatile Addr_t **) &config, size))) {
             if(__PointerIsNotNull__(config)) {
-              if(OK(__memcpy__(config, config_, *size_))) {
+              if(OK(__memcpy__(config, config_, size))) {
                 if(OK((*device->config)(device, size_, config))) {
-                  if(OK(__memcpy__(config_, config, *size_))) {
-                    if(OK(__KernelFreeMemory__(config))) {
-                      __ReturnOk__();
+                  if((0x0u < *size_) && (size >= *size_)) {
+                    if(OK(__memcpy__(config_, config, *size_))) {
+                      if(OK(__KernelFreeMemory__(config))) {
+                        __ReturnOk__();
+                      } else {
+                        __AssertOnElse__();
+                      }
                     } else {
                       __AssertOnElse__();
+                      __KernelFreeMemory__(config);
                     }
                   } else {
                     __AssertOnElse__();
+                    *size_ = size;
                     __KernelFreeMemory__(config);
                   }
                 } else {
@@ -400,7 +432,7 @@
   Return_t __DeviceConfigDevice__(const HalfWord_t uid_, Size_t *size_, Addr_t *config_) {
     FUNCTION_ENTER;
     Device_t *device = null;
-    if(__DeviceUidNonZero__() && (0x0u < *size_) && __PointerIsNotNull__(config_) && __PointerIsNotNull__(dlist)) {
+    if(__DeviceUidNonZero__() && __PointerIsNotNull__(size_) && (0x0u < *size_) && __PointerIsNotNull__(config_) && __PointerIsNotNull__(dlist)) {
       if(OK(__DeviceListFind__(uid_, &device))) {
         if(__ObjectIsValid__(device)) {
           if(OK((*device->config)(device, size_, config_))) {

@@ -132,6 +132,8 @@ typedef struct CharDeviceState_s {
   Return_t __PrepareCharIORequest__(const Byte_t operation_, CharIORequest_t **request_, Size_t *configSize_);
 Return_t __CharDeviceReadRAW__(Byte_t **data_, Size_t *bytesRead_);
 Return_t __CharDeviceWriteRAW__(const Byte_t *data_);
+void __CharDeviceReleaseBuffers__(void);
+void __CharDeviceApplyConfig__(CharDeviceConfig_t *config_, const HalfWord_t rxBufferSize_, const HalfWord_t txBufferSize_);
 HalfWord_t __CircularBufferSpace__(const HalfWord_t head_, const HalfWord_t tail_, const HalfWord_t size_);
 HalfWord_t __CircularBufferAvailable__(const HalfWord_t head_, const HalfWord_t tail_, const HalfWord_t size_);
   #if defined(POSIX_ARCH_OTHER)

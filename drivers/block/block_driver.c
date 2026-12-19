@@ -43,11 +43,11 @@ Return_t TO_FUNCTION(DEVICE_NAME, _config)(Device_t *device_, Size_t *size_, Add
     case BLOCK_CMD_CONFIG:
       if(*size_ >= sizeof(BlockDeviceConfig_t)) {
         BlockDeviceConfig_t *cfg = (BlockDeviceConfig_t *) config_;
-        state.ioDriverUID = cfg->ioDriverUID;
-        state.protocol = cfg->protocol;
-        state.blockSize = cfg->blockSize;
-        state.totalBlocks = cfg->totalBlocks;
-        if(BLOCK_PROTOCOL_RAW == state.protocol) {
+        if(BLOCK_PROTOCOL_RAW == cfg->protocol) {
+          state.ioDriverUID = cfg->ioDriverUID;
+          state.protocol = cfg->protocol;
+          state.blockSize = cfg->blockSize;
+          state.totalBlocks = cfg->totalBlocks;
           state.initialized = true;
           cfg->blockSize = state.blockSize;
           cfg->totalBlocks = state.totalBlocks;
@@ -97,7 +97,7 @@ Return_t TO_FUNCTION(DEVICE_NAME, _read)(Device_t *device_, Size_t *size_, Addr_
   Byte_t *blockData = null;
   (void) device_;
   if(__PointerIsNotNull__(size_) && __PointerIsNotNull__(data_) && state.initialized) {
-    if(BLOCK_PROTOCOL_RAW == state.protocol) {
+    if((BLOCK_PROTOCOL_RAW == state.protocol) && __BlockDeviceRangeIsValid__()) {
       if(OK(__BlockDeviceReadBlockRAW__(&blockData))) {
         *data_ = blockData;
         *size_ = (Size_t) state.blockSize * state.currentBlockCount;
@@ -117,8 +117,10 @@ Return_t TO_FUNCTION(DEVICE_NAME, _write)(Device_t *device_, Size_t *size_, Addr
   FUNCTION_ENTER;
   (void) device_;
   if(__PointerIsNotNull__(size_) && __PointerIsNotNull__(data_) && state.initialized) {
-    if(BLOCK_PROTOCOL_RAW == state.protocol) {
+    if((BLOCK_PROTOCOL_RAW == state.protocol) && __BlockDeviceRangeIsValid__() && (*size_ >= ((Size_t) state.blockSize *
+      state.currentBlockCount))) {
       if(OK(__BlockDeviceWriteBlockRAW__((Byte_t *) data_))) {
+        *size_ = (Size_t) state.blockSize * state.currentBlockCount;
         __ReturnOk__();
       } else {
         __AssertOnElse__();
@@ -214,6 +216,10 @@ Return_t __BlockDeviceWriteBlockRAW__(const Byte_t *data_) {
     __AssertOnElse__();
   }
   FUNCTION_EXIT;
+}
+Base_t __BlockDeviceRangeIsValid__(void) {
+  return ((0x0u < state.currentBlockCount) && (state.currentBlockNumber < state.totalBlocks) && ((Word_t) state.currentBlockCount <= (state.totalBlocks -
+         state.currentBlockNumber)));
 }
 #if defined(POSIX_ARCH_OTHER)
   void __BlockDeviceStateClear__(void) {
