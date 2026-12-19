@@ -1259,6 +1259,80 @@ static Base_t mc_low_water_setup(const Size_t case_) {
   }
 
 
+  /* After corruption is found, xMemFreeAll() wipes the heap and it works
+   * again */
+  static int mc_iso_freeall_after_detected_overrun(void) {
+    Byte_t *a = null;
+    Byte_t *b = null;
+    volatile Addr_t *addr = null;
+
+
+    if(!mc_overrun(&a, &b)) {
+      return(0x2);
+    }
+
+    if(OK(xMemAlloc(&addr, 0x8u))) {
+      return(0x1);
+    }
+
+    if(ERROR(xMemFreeAll())) {
+      return(0x1);
+    }
+
+    return((null != mc_alloc(MC_REGION - MC_HEADER)) ? 0x0 : 0x1);
+  }
+
+
+  /* Corruption found in the heap does not stop the kernel region: kernel
+   * objects can still be created */
+  static int mc_iso_kernel_after_heap_overrun(void) {
+    Byte_t *a = null;
+    Byte_t *b = null;
+    volatile Addr_t *addr = null;
+    Queue_t *queue = null;
+
+
+    if(!mc_overrun(&a, &b)) {
+      return(0x2);
+    }
+
+    if(OK(xMemAlloc(&addr, 0x8u))) {
+      return(0x1);
+    }
+
+    if(ERROR(xQueueCreate(&queue, CONFIG_QUEUE_MINIMUM_LIMIT))) {
+      return(0x1);
+    }
+
+    return(OK(xQueueDelete(queue)) ? 0x0 : 0x1);
+  }
+
+
+  /* Once corruption is found the heap refuses to free blocks, so it does not
+   * build further on a corrupt block list */
+  static int mc_iso_free_refused_after_overrun(void) {
+    Byte_t *a = null;
+    Byte_t *b = null;
+    volatile Addr_t *addr = null;
+    Size_t size = 0x0u;
+
+
+    if(!mc_overrun(&a, &b)) {
+      return(0x2);
+    }
+
+    if(OK(xMemAlloc(&addr, 0x8u))) {
+      return(0x1);
+    }
+
+    if(OK(xMemFree(a))) {
+      return(0x1);
+    }
+
+    return((OK(xMemGetSize(a, &size)) && (MC_OVERRUN_BYTES == size)) ? 0x0 : 0x1);
+  }
+
+
   static int mc_iso_halt(void) {
     if(mc_fresh()) {
       (void) xSystemHalt();
@@ -2130,6 +2204,26 @@ static void mc_free_negative(void) {
   unit_assert_equal(xMemFree(stale1), ReturnError);
   mc_snap(&s1);
   unit_assert_true(mc_snap_same(&s0, &s1));
+  unit_end();
+
+
+  /* A bad pointer from the application is its own mistake, not a sign that
+   * the heap is corrupt: it is rejected, and the heap keeps working */
+  unit_begin("xMemFree - rejected pointers do not stop later allocations");
+  unit_assert_true(mc_fixture(&fx));
+  p = mc_alloc(0x40u);
+  unit_assert_not_null(p);
+  unit_assert_equal(xMemFree(p), ReturnOK);
+  unit_assert_equal(xMemFree(p), ReturnError);
+  unit_assert_equal(xMemFree(fx.w2 + MC_ALIGNMENT), ReturnError);
+  unit_assert_equal(xMemFree(fx.w2 + 0x1u), ReturnError);
+  unit_assert_equal(xMemFree(fx.w2 - MC_HEADER), ReturnError);
+  unit_assert_equal(xMemFree(&local[0x20]), ReturnError);
+  unit_assert_equal(xMemFree(fx.task), ReturnError);
+  q = mc_alloc(0x40u);
+  unit_assert_not_null(q);
+  unit_assert_equal(xMemFree(q), ReturnOK);
+  unit_assert_equal(xMemFree(fx.w2), ReturnOK);
   unit_end();
 
   return;
@@ -3347,6 +3441,21 @@ static void mc_corruption(void) {
     unit_end();
     unit_begin("xMemFreeAll - recovers a heap with a clobbered header");
     result = mc_isolate(mc_iso_freeall_after_overrun, MC_ISO_TIMEOUT_MS, &code);
+    unit_assert_equal(result, MC_ISO_EXITED);
+    unit_assert_equal(code, 0x0);
+    unit_end();
+    unit_begin("xMemFreeAll - recovers the heap after corruption was found");
+    result = mc_isolate(mc_iso_freeall_after_detected_overrun, MC_ISO_TIMEOUT_MS, &code);
+    unit_assert_equal(result, MC_ISO_EXITED);
+    unit_assert_equal(code, 0x0);
+    unit_end();
+    unit_begin("xQueueCreate - works after heap corruption was found");
+    result = mc_isolate(mc_iso_kernel_after_heap_overrun, MC_ISO_TIMEOUT_MS, &code);
+    unit_assert_equal(result, MC_ISO_EXITED);
+    unit_assert_equal(code, 0x0);
+    unit_end();
+    unit_begin("xMemFree - refused after heap corruption was found");
+    result = mc_isolate(mc_iso_free_refused_after_overrun, MC_ISO_TIMEOUT_MS, &code);
     unit_assert_equal(result, MC_ISO_EXITED);
     unit_assert_equal(code, 0x0);
     unit_end();

@@ -229,7 +229,6 @@
       Base_t valid;
       Base_t running;
       Base_t overflow;
-      Base_t memfault;
       Base_t littleend;
       Base_t initialized;
     } Flags_t;

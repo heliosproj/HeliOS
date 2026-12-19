@@ -129,6 +129,7 @@
       Word_t allocations;
       Word_t frees;
       Word_t minAvailableEver;
+      Base_t fault;
     } MemoryRegion_t;
   #endif
   #ifdef __cplusplus
@@ -145,13 +146,14 @@
   Return_t __KernelFreeMemory__(const volatile Addr_t *addr_);
   Return_t __HeapAllocateMemory__(volatile Addr_t **addr_, const Size_t size_);
   Return_t __HeapFreeMemory__(const volatile Addr_t *addr_);
+  Return_t __BlockInUseCheck__(const volatile MemoryRegion_t *region_, const volatile Addr_t *addr_);
   Return_t __KernelObjectCheck__(const volatile Addr_t *addr_);
   void __NameCopy__(Byte_t *dest_, const Byte_t *src_, const Size_t size_);
   Return_t __memcpy__(const volatile Addr_t *dest_, const volatile Addr_t *src_, const Size_t size_);
   Return_t __memset__(const volatile Addr_t *dest_, const Byte_t val_, const Size_t size_);
   Return_t __memcmp__(const volatile Addr_t *s1_, const volatile Addr_t *s2_, const Size_t size_, Base_t *res_);
   Return_t __MemoryInit__(void);
-  Return_t __ValidateBlockHeader__(const BlockHeader_t *header_, const volatile MemoryRegion_t *region_);
+  Return_t __ValidateBlockHeader__(const BlockHeader_t *header_, volatile MemoryRegion_t *region_);
   Return_t __calloc__(volatile MemoryRegion_t *region_, volatile Addr_t **addr_, const Size_t size_);
   Return_t __free__(volatile MemoryRegion_t *region_, const volatile Addr_t *addr_);
   Return_t __MemGetRegionStats__(const volatile MemoryRegion_t *region_, MemoryRegionStats_t **stats_);

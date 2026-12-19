@@ -28,10 +28,6 @@
     #undef RUNTIMEOVERFLOW
   #endif
   #define RUNTIMEOVERFLOW flag.overflow
-  #if defined(MEMFAULT)
-    #undef MEMFAULT
-  #endif
-  #define MEMFAULT flag.memfault
   #if defined(LITTLEEND)
     #undef LITTLEEND
   #endif

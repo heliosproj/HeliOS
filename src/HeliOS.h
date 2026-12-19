@@ -1928,13 +1928,15 @@
    * block header.
    *
    * xMemAlloc() checks the header of every block in the heap. If a header is
-   * corrupt, for example because a buffer overrun overwrote it, the call fails.
-   * On builds other than POSIX it also sets the memory-fault flag. While that
-   * flag is set, every allocation and every free (other than of null) fails in
-   * both memory regions, so syscalls that create kernel objects, such as
-   * xTaskCreate() and xQueueSend(), fail too. Only a reset of the
-   * microcontroller clears the flag: xMemFreeAll() does not, and xSystemInit()
-   * can be called only once.
+   * corrupt, for example because a buffer overrun overwrote it, the call fails
+   * and the heap's memory-fault flag is set. The other calls that walk the
+   * heap, xMemFree() (when it merges free blocks), xMemGetUsed() and
+   * xMemGetHeapStats(), do the same. While the flag is set, every allocation
+   * from the heap and every free (other than of null) fails. xMemFreeAll()
+   * clears the heap and its flag. The kernel memory region has a flag of its
+   * own, so corruption in the heap does not stop syscalls that create kernel
+   * objects, such as xTaskCreate() and xQueueSend(). The kernel region's flag
+   * is cleared only by a reset of the microcontroller.
    *
    * Memory from xMemAlloc() must be freed with xMemFree(). Syscalls that return
    * memory, such as xMemGetHeapStats(), xTaskGetTaskInfo(), xQueueReceive() and
@@ -2022,11 +2024,12 @@
    *         flag is set (see xMemAlloc()).
    *
    * @warning Pass only addresses that xMemAlloc() or a syscall returned and
-   * that have not been freed. On builds other than POSIX, an address in the
-   * heap whose block header is not intact, such as an address in the middle of
-   * a block or a stale address whose block has since been merged or reused
-   * (including after xMemFreeAll()), is treated as heap corruption and sets the
-   * memory-fault flag.
+   * that have not been freed. An address that is not the start of a block in
+   * use, such as an address in the middle of a block or a stale address whose
+   * block has since been freed, merged or reused (including after
+   * xMemFreeAll()), is rejected with ReturnError and does not set the
+   * memory-fault flag. A stale address whose memory now holds another block
+   * in use frees that block instead.
    *
    * @warning Do not use a block after it has been freed.
    *
@@ -2073,9 +2076,8 @@
    * @warning Make sure no task still uses heap memory, e.g. by calling
    * xMemFreeAll() before the scheduler starts or after xTaskSuspendAll().
    *
-   * @note xMemFreeAll() does not clear the memory-fault flag (see
-   * xMemAlloc()), so on builds other than POSIX it does not make allocation
-   * work again after the kernel has detected heap corruption.
+   * @note xMemFreeAll() also clears the heap's memory-fault flag (see
+   * xMemAlloc()), so allocation works again after heap corruption was found.
    *
    * @sa xMemFree()
    * @sa xMemAlloc()
@@ -2115,8 +2117,8 @@
    *                   success.
    *
    * @return ReturnOK on success. ReturnError if size_ is null or a block header
-   *         is corrupt. On builds other than POSIX, a corrupt header also sets
-   *         the memory-fault flag (see xMemAlloc()).
+   *         is corrupt. A corrupt header also sets the heap's memory-fault
+   *         flag (see xMemAlloc()).
    *
    * @sa xMemGetSize()
    * @sa xMemGetHeapStats()
@@ -2160,9 +2162,8 @@
    *         not in the heap (e.g. a stack, static or kernel object address), the
    *         block is not in use (e.g. it was freed), or its header is corrupt.
    *
-   * @warning As with xMemFree(), on builds other than POSIX an address in the
-   * heap whose block header is not intact, such as an address in the middle of
-   * a block, sets the memory-fault flag (see xMemAlloc()).
+   * @note As with xMemFree(), an address that is not the start of a block in
+   * use is rejected without setting the memory-fault flag.
    *
    * @sa xMemAlloc()
    * @sa xMemGetUsed()
@@ -3205,7 +3206,7 @@
    * - checks that CONFIG_MEMORY_ALIGNMENT is a power of two and that both
    * memory regions start on a CONFIG_MEMORY_ALIGNMENT boundary;
    * - clears the heap and the kernel memory region, resets their statistics and
-   * clears the memory-fault flag (see xMemAlloc());
+   * clears their memory-fault flags (see xMemAlloc());
    * - detects the byte order of the system (see SystemInfo_t);
    * - runs the initialisation of the port (on Cortex-M it starts the SysTick
    * timer).

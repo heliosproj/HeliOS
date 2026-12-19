@@ -4,7 +4,6 @@ Flags_t flag = {
   0x0u,
   0x0u,
   0x0u,
-  0x0u,
   0x0u
 };
 Return_t xSystemAssert(const char *file_, const int line_) {
