@@ -215,11 +215,11 @@ Return_t __calloc__(volatile MemoryRegion_t *region_, volatile Addr_t **addr_, c
         next = candidate->next;
         candidate->next = (BlockHeader_t *) (((Byte_t *) candidate) + ALIGNED_HEADER_SIZE + requested);
         candidate->next->next = next;
-        candidate->next->size = candidate->size - requested - ALIGNED_HEADER_SIZE;
+        candidate->next->size = (Word_t) (candidate->size - requested - ALIGNED_HEADER_SIZE);
         candidate->next->slack = 0x0u;
         candidate->next->free = FREE;
         candidate->next->checksum = __checksum__(candidate->next);
-        candidate->size = requested;
+        candidate->size = (Word_t) requested;
         available -= ALIGNED_HEADER_SIZE;
       }
 
@@ -233,7 +233,7 @@ Return_t __calloc__(volatile MemoryRegion_t *region_, volatile Addr_t **addr_, c
         available -= candidate->size;
 
         if(available < region_->minAvailableEver) {
-          region_->minAvailableEver = available;
+          region_->minAvailableEver = (Word_t) available;
         }
 
         __ReturnOk__();

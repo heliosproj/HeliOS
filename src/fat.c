@@ -20,7 +20,7 @@
 
 
   HalfWord_t __ReadLE16__(const Byte_t *data_) {
-    return ((HalfWord_t) data_[0x0u] | ((HalfWord_t) data_[FAT_LE16_HIGH_BYTE_OFFSET] << FAT_BYTE_SHIFT_8));
+    return ((HalfWord_t) ((HalfWord_t) data_[0x0u] | ((HalfWord_t) data_[FAT_LE16_HIGH_BYTE_OFFSET] << FAT_BYTE_SHIFT_8)));
   }
 
 

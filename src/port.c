@@ -64,7 +64,7 @@ Ticks_t __PortGetSysTicks__(void) {
 
     gettimeofday(&t, null);
 
-    return((t.tv_sec) * MS_PER_SECOND + (t.tv_usec) / MS_PER_SECOND);
+    return((Ticks_t) ((t.tv_sec) * MS_PER_SECOND + (t.tv_usec) / MS_PER_SECOND));
 
 #endif /* if defined(PORT_ARCH_ARDUINO) */
 }

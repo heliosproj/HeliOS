@@ -599,7 +599,7 @@
     Base_t success = false;
 
     if(__PointerIsNotNull__(str_)) {
-      len = __strnlen__(str_, CONFIG_CONSOLE_MAX_STRING_LENGTH);
+      len = (Word_t) __strnlen__(str_, CONFIG_CONSOLE_MAX_STRING_LENGTH);
 
       if(0x0u < len) {
         if(__PointerIsNotNull__(cachedDevice) && (CONFIG_CHAR_DEVICE_UID == cachedDeviceUID)) {

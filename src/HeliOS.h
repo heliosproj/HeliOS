@@ -1273,7 +1273,7 @@
    * @sa CONFIG_ENABLE_IO_SUBSYSTEM
    * @sa CONFIG_DEVICE_NAME_BYTES
    */
-  Return_t xDeviceRegisterDevice(Return_t (*device_self_register_)());
+  Return_t xDeviceRegisterDevice(Return_t (*device_self_register_)(void));
 
 
   /**

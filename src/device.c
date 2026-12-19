@@ -18,7 +18,7 @@
   static DeviceList_t *dlist = null;
 
 
-  Return_t xDeviceRegisterDevice(Return_t (*device_self_register_)()) {
+  Return_t xDeviceRegisterDevice(Return_t (*device_self_register_)(void)) {
     FUNCTION_ENTER;
     Device_t *tail = null;
 
