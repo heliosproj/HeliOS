@@ -203,6 +203,7 @@ Return_t __QueuePeek__(const Queue_t *queue_, QueueMessage_t **message_) {
             __AssertOnElse__();
             (*message_)->valid = OBJECT_INVALID;
             __HeapFreeMemory__(*message_);
+            *message_ = null;
           }
         } else {
           __AssertOnElse__();
@@ -265,6 +266,8 @@ Return_t xQueueReceive(Queue_t *queue_, QueueMessage_t **message_) {
           __ReturnOk__();
         } else {
           __AssertOnElse__();
+          __HeapFreeMemory__(*message_);
+          *message_ = null;
         }
       } else {
         __AssertOnElse__();

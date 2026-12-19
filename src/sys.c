@@ -58,11 +58,13 @@ Return_t xSystemGetSystemInfo(SystemInfo_t **info_) {
             __AssertOnElse__();
             (*info_)->valid = OBJECT_INVALID;
             __HeapFreeMemory__(*info_);
+            *info_ = null;
           }
         } else {
           __AssertOnElse__();
           (*info_)->valid = OBJECT_INVALID;
           __HeapFreeMemory__(*info_);
+          *info_ = null;
         }
       } else {
         __AssertOnElse__();

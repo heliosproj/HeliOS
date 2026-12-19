@@ -276,6 +276,7 @@ Return_t xTaskGetTaskInfo(const Task_t *task_, TaskInfo_t **info_) {
             __AssertOnElse__();
             (*info_)->valid = OBJECT_INVALID;
             __HeapFreeMemory__(*info_);
+            *info_ = null;
           }
         } else {
           __AssertOnElse__();
@@ -319,6 +320,7 @@ Return_t xTaskGetAllTaskInfo(TaskInfo_t **info_, Base_t *tasks_) {
               __AssertOnElse__();
               (*info_)->valid = OBJECT_INVALID;
               __HeapFreeMemory__(*info_);
+              *info_ = null;
               FUNCTION_EXIT;
             }
           }
@@ -363,6 +365,7 @@ Return_t xTaskGetName(const Task_t *task_, Byte_t **name_) {
           } else {
             __AssertOnElse__();
             __HeapFreeMemory__(*name_);
+            *name_ = null;
           }
         } else {
           __AssertOnElse__();
@@ -469,11 +472,13 @@ Return_t xTaskNotifyTake(Task_t *task_, TaskNotification_t **notification_) {
                 __AssertOnElse__();
                 (*notification_)->valid = OBJECT_INVALID;
                 __HeapFreeMemory__(*notification_);
+                *notification_ = null;
               }
             } else {
               __AssertOnElse__();
               (*notification_)->valid = OBJECT_INVALID;
               __HeapFreeMemory__(*notification_);
+              *notification_ = null;
             }
           } else {
             __AssertOnElse__();

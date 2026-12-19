@@ -61,10 +61,12 @@ Return_t xStreamReceive(const StreamBuffer_t *stream_, HalfWord_t *bytes_, Byte_
             } else {
               __AssertOnElse__();
               __HeapFreeMemory__(*data_);
+              *data_ = null;
             }
           } else {
             __AssertOnElse__();
             __HeapFreeMemory__(*data_);
+            *data_ = null;
           }
         } else {
           __AssertOnElse__();
