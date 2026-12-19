@@ -187,19 +187,19 @@ static void ct_fill(Byte_t *buf_, Word_t len_, Word_t seed_) {
 }
 
 
-static Base_t ct_devices(void) {
+/* Points BLOCKDEV at the RAM disk with a block size and a block count */
+static Base_t ct_config(Word_t blockSize_, Word_t blocks_) {
   BlockDeviceConfig_t *cfg = null;
   Size_t size = sizeof(BlockDeviceConfig_t);
   Base_t ok = false;
 
 
-  if(OK(xDeviceRegisterDevice(RAMDISK0_self_register)) && OK(xDeviceInitDevice(CT_RAMDISK_UID)) && OK(xDeviceRegisterDevice(BLOCKDEV_self_register)) &&
-    OK(xDeviceInitDevice(CT_BLOCKDEV_UID)) && OK(xMemAlloc((volatile Addr_t **) &cfg, sizeof(BlockDeviceConfig_t)))) {
+  if(OK(xMemAlloc((volatile Addr_t **) &cfg, sizeof(BlockDeviceConfig_t)))) {
     cfg->command = BLOCK_CMD_CONFIG;
     cfg->ioDriverUID = CT_RAMDISK_UID;
     cfg->protocol = BLOCK_PROTOCOL_RAW;
-    cfg->blockSize = CONFIG_DEFAULT_SECTOR_SIZE;
-    cfg->totalBlocks = CT_DEVICE_BLOCKS;
+    cfg->blockSize = (HalfWord_t) blockSize_;
+    cfg->totalBlocks = blocks_;
 
     if(OK(xDeviceConfigDevice(CT_BLOCKDEV_UID, &size, (Addr_t *) cfg))) {
       ok = true;
@@ -209,6 +209,12 @@ static Base_t ct_devices(void) {
   }
 
   return(ok);
+}
+
+
+static Base_t ct_devices(void) {
+  return(OK(xDeviceRegisterDevice(RAMDISK0_self_register)) && OK(xDeviceInitDevice(CT_RAMDISK_UID)) && OK(xDeviceRegisterDevice(BLOCKDEV_self_register)) &&
+    OK(xDeviceInitDevice(CT_BLOCKDEV_UID)) && ct_config(CONFIG_DEFAULT_SECTOR_SIZE, CT_DEVICE_BLOCKS));
 }
 
 
@@ -1422,6 +1428,57 @@ static void ct_section_format(void) {
   unit_assert_true(ct_fresh_unmounted());
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
+
+
+  /* HeliOS.h xFSFormat: a volume on the device is mounted, so the call is
+   * refused and the volume, its files and its handle are left as they were */
+  unit_begin("xFSFormat - refuses a mounted volume, whose files survive");
+  unit_assert_true(ct_fresh(&vol));
+  ct_fill(ct_a, 5000u, 31u);
+  unit_assert_true(ct_put(vol, "/keep.bin", ct_a, 5000u));
+  unit_assert_ok(xDirMake(vol, CT_PATH("/kdir")));
+  ct_snap(&before);
+  unit_assert_not_ok(xFSFormat(CT_PATH(CT_LABEL)));
+  ct_assert_unchanged(before);
+  unit_assert_true(ct_check(vol, "/keep.bin", ct_a, 5000u));
+  unit_assert_equal(ct_info_isdir(vol, "/kdir"), 1);
+  unit_assert_ok(xFSUnmount(vol));
+  unit_assert_equal(ct_fsck(), CT_FSCK_OK);
+  unit_end();
+
+
+  /* HeliOS.h xFSFormat: the device must have at least
+   * CONFIG_FAT_DEFAULT_TOTAL_SECTORS blocks. The RAM disk is configured one
+   * block short, and is configured back to its full size to compare it. */
+  unit_begin("xFSFormat - refuses a device smaller than the volume, writes nothing");
+  reset();
+  unit_assert_true(ct_devices());
+  h0 = ct_disk_hash();
+  unit_assert_true(ct_config(CT_SECTOR_BYTES, CONFIG_FAT_DEFAULT_TOTAL_SECTORS - 1u));
+  k0 = ct_kernel_free();
+  c = ct_heap_free();
+  unit_assert_not_ok(xFSFormat(CT_PATH(CT_LABEL)));
+  unit_assert_equal(ct_kernel_free(), k0);
+  unit_assert_equal(ct_heap_free(), c);
+  unit_assert_true(ct_config(CT_SECTOR_BYTES, CT_DEVICE_BLOCKS));
+  unit_assert_equal(ct_disk_hash(), h0);
+  unit_end();
+
+
+  /* HeliOS.h xFSFormat: the device's block size must equal the sector size */
+  unit_begin("xFSFormat - refuses a device whose blocks are not sectors, writes nothing");
+  reset();
+  unit_assert_true(ct_devices());
+  h0 = ct_disk_hash();
+  unit_assert_true(ct_config(CT_SECTOR_BYTES / 2u, 2u * CT_DEVICE_BLOCKS));
+  k0 = ct_kernel_free();
+  c = ct_heap_free();
+  unit_assert_not_ok(xFSFormat(CT_PATH(CT_LABEL)));
+  unit_assert_equal(ct_kernel_free(), k0);
+  unit_assert_equal(ct_heap_free(), c);
+  unit_assert_true(ct_config(CT_SECTOR_BYTES, CT_DEVICE_BLOCKS));
+  unit_assert_equal(ct_disk_hash(), h0);
+  unit_end();
 }
 
 
@@ -1648,8 +1705,12 @@ static void ct_stale_volume(int which_, const char *name_) {
 static void ct_section_unmount(void) {
   Volume_t *vol = null;
   File_t *f = null;
+  Dir_t *d = null;
+  Dir_t *d2 = null;
+  DirEntry_t *e = null;
   CtSnap_t before;
   Word_t k0 = 0u;
+  Word_t h0 = 0u;
 
 
   unit_print("--- FS contract: xFSUnmount ---");
@@ -1700,6 +1761,56 @@ static void ct_section_unmount(void) {
   unit_end();
 
 
+  /* HeliOS.h xFSUnmount: directory handles left open are ended with the
+   * volume, and their memory goes back with the rest of the mount's */
+  unit_begin("xFSUnmount - ends the directory handles left open");
+  unit_assert_true(ct_fresh_unmounted());
+  k0 = ct_kernel_free();
+  vol = null;
+  unit_assert_ok(xFSMount(&vol));
+  unit_assert_ok(xDirMake(vol, CT_PATH("/sub")));
+  d = null;
+  d2 = null;
+  unit_assert_ok(xDirOpen(&d, vol, CT_PATH("/")));
+  unit_assert_ok(xDirOpen(&d2, vol, CT_PATH("/sub")));
+  unit_assert_ok(xFSUnmount(vol));
+  unit_assert_equal(ct_kernel_free(), k0);
+  h0 = ct_disk_hash();
+  e = null;
+  unit_assert_not_ok(xDirRead(d2, &e));
+  unit_assert_null(e);
+  unit_assert_not_ok(xDirRewind(d));
+  unit_assert_not_ok(xDirClose(d));
+  unit_assert_not_ok(xDirClose(d2));
+  unit_assert_equal(ct_kernel_free(), k0);
+  unit_assert_equal(ct_disk_hash(), h0);
+  unit_end();
+
+
+  /* A directory handle from before an unmount stays ended after the device
+   * is mounted again */
+  unit_begin("xDirRead - rejects a handle from before an unmount and a mount");
+  unit_assert_true(ct_fresh(&vol));
+  ct_fill(ct_a, 100u, 5u);
+  unit_assert_true(ct_put(vol, "/a.txt", ct_a, 100u));
+  d = null;
+  unit_assert_ok(xDirOpen(&d, vol, CT_PATH("/")));
+  unit_assert_ok(xFSUnmount(vol));
+  vol = null;
+  unit_assert_ok(xFSMount(&vol));
+  ct_snap(&before);
+  e = null;
+  unit_assert_not_ok(xDirRead(d, &e));
+  unit_assert_null(e);
+  unit_assert_not_ok(xDirRewind(d));
+  unit_assert_not_ok(xDirClose(d));
+  ct_assert_unchanged(before);
+  unit_assert_equal(ct_ls(vol, "/"), CT_LS_ENDED);
+  unit_assert_equal(ct_ls_real(), 1u);
+  unit_assert_true(ct_check(vol, "/a.txt", ct_a, 100u));
+  unit_end();
+
+
   ct_stale_volume(CT_STALE_OPEN, "xFileOpen - rejects an unmounted volume");
   ct_stale_volume(CT_STALE_DIROPEN, "xDirOpen - rejects an unmounted volume");
   ct_stale_volume(CT_STALE_EXISTS, "xFileExists - rejects an unmounted volume");
@@ -1739,6 +1850,7 @@ static void ct_section_volinfo(void) {
   CtSnap_t before;
   Word_t f0 = 0u;
   Word_t h0 = 0u;
+  Byte_t spc = 0u;
 
 
   unit_print("--- FS contract: xFSGetVolumeInfo ---");
@@ -1862,6 +1974,38 @@ static void ct_section_volinfo(void) {
   unit_assert_ok(xFSMount(&vol));
   unit_assert_equal(ct_free(vol), f0);
   unit_assert_equal(ct_disk_hash(), h0);
+  unit_end();
+
+
+  /* HeliOS.h VolumeInfo_t: totalBytes and freeBytes stop at 0xFFFFFFFF on a
+   * volume of 4 GiB or more, and the cluster counts stay exact. The boot
+   * sector is patched to describe a 5 GiB volume of 32 KiB clusters; the FAT
+   * sectors xFSGetVolumeInfo() reads all lie on the RAM disk. */
+  unit_begin("xFSGetVolumeInfo - byte counts of a 5 GiB volume saturate");
+  unit_assert_true(ct_fresh_unmounted());
+  spc = 64u;
+  unit_assert_true(ct_patch(0u, CT_BS_SEC_PER_CLUS, &spc, 1u));
+  unit_assert_true(ct_patch32(0u, CT_BS_FAT_SZ32, 1300u));
+  unit_assert_true(ct_patch32(0u, CT_BS_TOT_SEC32, 10485760u));
+  vol = null;
+  unit_assert_ok(xFSMount(&vol));
+  info = null;
+  unit_assert_ok(xFSGetVolumeInfo(vol, &info));
+  unit_assert_not_null(info);
+
+  if(null != info) {
+    unit_assert_equal(info->bytesPerSector, 512u);
+    unit_assert_equal(info->sectorsPerCluster, 64u);
+    unit_assert_equal(info->bytesPerCluster, 32768u);
+    unit_assert_equal(info->totalClusters, (10485760u - CT_FAT_START - (2u * 1300u)) / 64u);
+    unit_assert_true(info->totalClusters > (0xFFFFFFFFu / info->bytesPerCluster));
+    unit_assert_equal(info->totalBytes, 0xFFFFFFFFu);
+    unit_assert_equal(info->freeClusters, CONFIG_FS_VOL_INFO_CLUSTER_LIMIT - 1u);
+    unit_assert_equal(info->freeBytes, info->freeClusters * info->bytesPerCluster);
+    (void) xMemFree((Addr_t *) info);
+  }
+
+  unit_assert_ok(xFSUnmount(vol));
   unit_end();
 }
 
@@ -2170,6 +2314,60 @@ static void ct_stale_handle(int which_, const char *name_) {
 }
 
 
+/* HeliOS.h Volume_t, File_t, Dir_t: a handle of one type passed where
+ * another is expected is refused, and both handles keep working */
+#define CT_WRONG_DREWIND_VOL 0
+#define CT_WRONG_DCLOSE_VOL 1
+#define CT_WRONG_UNMOUNT_FILE 2
+
+
+static void ct_wrong_handle(int which_, const char *name_) {
+  Volume_t *vol = null;
+  File_t *f = null;
+  Dir_t *d = null;
+  Word_t h0 = 0u;
+  Word_t k0 = 0u;
+  Return_t r = ReturnOK;
+
+
+  unit_begin(name_);
+  unit_assert_true(ct_fresh(&vol));
+  ct_fill(ct_a, 100u, 41u);
+  unit_assert_true(ct_put(vol, "/w.txt", ct_a, 100u));
+  unit_assert_ok(xFileOpen(&f, vol, CT_PATH("/w.txt"), FS_MODE_READ | FS_MODE_WRITE));
+  unit_assert_ok(xFileSeek(f, 100u, FS_SEEK_SET));
+  unit_assert_ok(xDirOpen(&d, vol, CT_PATH("/")));
+  h0 = ct_disk_hash();
+  k0 = ct_kernel_free();
+
+  switch(which_) {
+    case CT_WRONG_DREWIND_VOL:
+      r = xDirRewind((Dir_t *) vol);
+      break;
+
+    case CT_WRONG_DCLOSE_VOL:
+      r = xDirClose((Dir_t *) vol);
+      break;
+
+    default:
+      r = xFSUnmount((Volume_t *) f);
+      break;
+  }
+
+  unit_assert_not_ok(r);
+  unit_assert_equal(ct_kernel_free(), k0);
+  unit_assert_equal(ct_disk_hash(), h0);
+  unit_assert_equal(ct_tell(f), 100u);
+  unit_assert_ok(xDirRewind(d));
+  unit_assert_ok(xDirClose(d));
+  unit_assert_ok(xFileClose(f));
+  unit_assert_true(ct_check(vol, "/w.txt", ct_a, 100u));
+  unit_assert_ok(xFSUnmount(vol));
+  unit_assert_equal(ct_fsck(), CT_FSCK_OK);
+  unit_end();
+}
+
+
 static void ct_section_stale(void) {
   unit_print("--- FS contract: closed handles ---");
   ct_stale_handle(CT_STALE_FREAD, "xFileRead - rejects a closed handle");
@@ -2184,6 +2382,9 @@ static void ct_section_stale(void) {
   ct_stale_handle(CT_STALE_DREAD, "xDirRead - rejects a closed handle");
   ct_stale_handle(CT_STALE_DREWIND, "xDirRewind - rejects a closed handle");
   ct_stale_handle(CT_STALE_DCLOSE, "xDirClose - rejects a second close");
+  ct_wrong_handle(CT_WRONG_DREWIND_VOL, "xDirRewind - rejects a Volume_t handle");
+  ct_wrong_handle(CT_WRONG_DCLOSE_VOL, "xDirClose - rejects a Volume_t handle");
+  ct_wrong_handle(CT_WRONG_UNMOUNT_FILE, "xFSUnmount - rejects a File_t handle");
 }
 
 

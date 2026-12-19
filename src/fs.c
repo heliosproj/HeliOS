@@ -10,6 +10,7 @@
     if(__PointerIsNotNull__(volume_) && !__IsDeviceMounted__(CONFIG_FS_BLOCK_DEVICE_UID)) {
       if(OK(__KernelAllocateMemory__((volatile Addr_t **) &vol, sizeof(Volume_t)))) {
         vol->valid = OBJECT_VALID;
+        vol->kind = FAT_KIND_VOLUME;
         vol->blockDeviceUID = CONFIG_FS_BLOCK_DEVICE_UID;
         vol->bytesPerSector = CONFIG_DEFAULT_SECTOR_SIZE;
         vol->mounted = false;
@@ -23,6 +24,7 @@
           __ReturnOk__();
         } else {
           vol->valid = OBJECT_INVALID;
+          vol->kind = FAT_KIND_NONE;
           __KernelFreeMemory__(vol);
           __AssertOnElse__();
         }
@@ -38,7 +40,8 @@
     FUNCTION_ENTER;
     File_t *file = null;
     Base_t flushed = true;
-    if(__ObjectIsValid__(volume_) && volume_->mounted) {
+    Base_t released = false;
+    if(OK(__VolumeCheck__(volume_))) {
       file = __OpenFileOnVolume__(volume_);
       while(__PointerIsNotNull__(file)) {
         if(file->isDirty && ERROR(__UpdateDirEntry__(volume_, file->entryCluster, file->entryOffset, file->firstCluster, file->fileSize))) {
@@ -47,13 +50,16 @@
         __OpenFileRemove__(file);
         file->isOpen = false;
         file->valid = OBJECT_INVALID;
+        file->kind = FAT_KIND_NONE;
         __KernelFreeMemory__(file);
         file = __OpenFileOnVolume__(volume_);
       }
+      released = OK(__CloseDirsOnVolume__(volume_)) ? true : false;
       __RemoveMountedDevice__(volume_->blockDeviceUID);
       volume_->mounted = false;
       volume_->valid = OBJECT_INVALID;
-      if(OK(__KernelFreeMemory__(volume_)) && flushed) {
+      volume_->kind = FAT_KIND_NONE;
+      if(OK(__KernelFreeMemory__(volume_)) && flushed && released) {
         __ReturnOk__();
       } else {
         __AssertOnElse__();
@@ -67,19 +73,16 @@
     FUNCTION_ENTER;
     VolumeInfo_t *info = null;
     Word_t freeClusters = 0x0u;
-    if(__ObjectIsValid__(volume_) && volume_->mounted && __PointerIsNotNull__(info_)) {
+    if(OK(__VolumeCheck__(volume_)) && __PointerIsNotNull__(info_)) {
       if(OK(__CountFreeClusters__(volume_, &freeClusters))) {
         if(OK(xMemAlloc((volatile Addr_t **) &info, sizeof(VolumeInfo_t)))) {
-          info->valid = OBJECT_VALID;
-          info->bytesPerSector = volume_->bytesPerSector;
-          info->sectorsPerCluster = volume_->sectorsPerCluster;
-          info->bytesPerCluster = (Word_t) volume_->bytesPerSector * volume_->sectorsPerCluster;
-          info->totalClusters = volume_->clusterCount;
-          info->freeClusters = freeClusters;
-          info->totalBytes = info->totalClusters * info->bytesPerCluster;
-          info->freeBytes = freeClusters * info->bytesPerCluster;
-          *info_ = info;
-          __ReturnOk__();
+          if(OK(__FillVolumeInfo__(volume_, freeClusters, info))) {
+            *info_ = info;
+            __ReturnOk__();
+          } else {
+            xMemFree((Addr_t *) info);
+            __AssertOnElse__();
+          }
         } else {
           __AssertOnElse__();
         }
@@ -93,93 +96,17 @@
   }
   Return_t xFSFormat(const Byte_t *volumeLabel_) {
     FUNCTION_ENTER;
-    Volume_t tempVol = {
-      0x0u
-    };
-    Byte_t *sectorData = null;
-    FAT32BootSector_t *bs = null;
-    Word_t sector = 0x0u;
-    Byte_t fat = 0x0u;
-    Base_t success = false;
-    if(__PointerIsNotNull__(volumeLabel_)) {
-      tempVol.valid = OBJECT_VALID;
-      tempVol.blockDeviceUID = CONFIG_FS_BLOCK_DEVICE_UID;
-      tempVol.bytesPerSector = CONFIG_FS_FORMAT_BYTES_PER_SECTOR;
-      tempVol.sectorsPerCluster = CONFIG_FS_FORMAT_SECTORS_PER_CLUSTER;
-      tempVol.reservedSectors = CONFIG_FS_FORMAT_RESERVED_SECTORS;
-      tempVol.numFATs = CONFIG_FS_FORMAT_NUM_FATS;
-      tempVol.sectorsPerFAT = CONFIG_FS_FORMAT_SECTORS_PER_FAT;
-      tempVol.rootDirCluster = CONFIG_FS_FORMAT_ROOT_CLUSTER;
-      tempVol.fatStartSector = tempVol.reservedSectors;
-      tempVol.dataStartSector = tempVol.reservedSectors + (tempVol.numFATs * tempVol.sectorsPerFAT);
-      tempVol.clusterCount = (CONFIG_FAT_DEFAULT_TOTAL_SECTORS - tempVol.dataStartSector) / tempVol.sectorsPerCluster;
-      tempVol.mounted = false;
-      if(OK(__KernelAllocateMemory__((volatile Addr_t **) &sectorData, tempVol.bytesPerSector))) {
-        __memset__(sectorData, 0x0u, tempVol.bytesPerSector);
-        bs = (FAT32BootSector_t *) sectorData;
-        bs->jumpBoot[0x0u] = FAT_BOOT_JMP_EB;
-        bs->jumpBoot[0x1u] = FAT_BOOT_JMP_58;
-        bs->jumpBoot[0x2u] = FAT_BOOT_JMP_90;
-        __memcpy__(bs->oemName, "HELIOS  ", FAT_OEM_NAME_SIZE);
-        __WriteLE16__(bs->bytesPerSector, tempVol.bytesPerSector);
-        bs->sectorsPerCluster = tempVol.sectorsPerCluster;
-        __WriteLE16__(bs->reservedSectors, tempVol.reservedSectors);
-        bs->numFATs = tempVol.numFATs;
-        __WriteLE16__(bs->rootEntryCount, 0x0u);
-        __WriteLE16__(bs->totalSectors16, 0x0u);
-        bs->mediaType = FAT_MEDIA_TYPE_HARD_DISK;
-        __WriteLE16__(bs->FATSize16, 0x0u);
-        __WriteLE16__(bs->sectorsPerTrack, FAT_DEFAULT_SECTORS_PER_TRACK);
-        __WriteLE16__(bs->numHeads, FAT_DEFAULT_NUM_HEADS);
-        __WriteLE32__(bs->hiddenSectors, 0x0u);
-        __WriteLE32__(bs->totalSectors32, CONFIG_FAT_DEFAULT_TOTAL_SECTORS);
-        __WriteLE32__(bs->FATSize32, tempVol.sectorsPerFAT);
-        __WriteLE16__(bs->extFlags, 0x0u);
-        __WriteLE16__(bs->fsVersion, 0x0u);
-        __WriteLE32__(bs->rootCluster, tempVol.rootDirCluster);
-        __WriteLE16__(bs->fsInfo, FAT_FSINFO_SECTOR);
-        __WriteLE16__(bs->backupBootSector, FAT_BACKUP_BOOT_SECTOR);
-        bs->driveNumber = FAT_DRIVE_NUMBER_HDD;
-        bs->bootSignature = FAT_EXTENDED_BOOT_SIG;
-        __WriteLE32__(bs->volumeID, CONFIG_FAT_DEFAULT_VOLUME_ID);
-        __memcpy__(bs->volumeLabel, volumeLabel_, FAT_VOLUME_LABEL_SIZE);
-        __memcpy__(bs->fsType, "FAT32   ", FAT_FS_TYPE_SIZE);
-        sectorData[FAT_BOOT_SIG_OFFSET] = FAT_BOOT_SIG_55;
-        sectorData[FAT_BOOT_SIG_OFFSET + 0x1u] = FAT_BOOT_SIG_AA;
-        success = (OK(__WriteSector__(&tempVol, 0x0u, sectorData)) && OK(__WriteSector__(&tempVol, FAT_BACKUP_BOOT_SECTOR, sectorData))) ? true : false;
-        if(success) {
-          __memset__(sectorData, 0x0u, tempVol.bytesPerSector);
-          __WriteLE32__(sectorData, FAT_FSINFO_LEAD_SIG);
-          __WriteLE32__(sectorData + FAT_FSINFO_STRUCT_SIG_OFFSET, FAT_FSINFO_STRUCT_SIG);
-          __WriteLE32__(sectorData + FAT_FSINFO_FREE_COUNT_OFFSET, FAT_FSINFO_UNKNOWN);
-          __WriteLE32__(sectorData + FAT_FSINFO_NEXT_FREE_OFFSET, FAT_FSINFO_UNKNOWN);
-          __WriteLE32__(sectorData + FAT_FSINFO_TRAIL_SIG_OFFSET, FAT_FSINFO_TRAIL_SIG);
-          success = (OK(__WriteSector__(&tempVol, FAT_FSINFO_SECTOR, sectorData)) && OK(__WriteSector__(&tempVol, FAT_BACKUP_FSINFO_SECTOR, sectorData))) ?
-            true : false;
-        }
-        __memset__(sectorData, 0x0u, tempVol.bytesPerSector);
-        for(fat = 0x0u; (fat < tempVol.numFATs) && success; fat++) {
-          for(sector = 0x0u; (sector < tempVol.sectorsPerFAT) && success; sector++) {
-            if(ERROR(__WriteSector__(&tempVol, tempVol.fatStartSector + (fat * tempVol.sectorsPerFAT) + sector, sectorData))) {
-              success = false;
-            }
-          }
-        }
-        for(sector = 0x0u; (sector < tempVol.sectorsPerCluster) && success; sector++) {
-          if(ERROR(__WriteSector__(&tempVol, __ClusterToSector__(&tempVol, tempVol.rootDirCluster) + sector, sectorData))) {
-            success = false;
-          }
-        }
-        __KernelFreeMemory__(sectorData);
-        if(success && OK(__SetFATEntry__(&tempVol, 0x0u, FAT32_MEDIA_DESCRIPTOR_ENTRY)) && OK(__SetFATEntry__(&tempVol, 0x1u, FAT32_EOC_MAX)) && OK(
-          __SetFATEntry__(&tempVol, tempVol.rootDirCluster, FAT32_EOC_MAX))) {
-          __ReturnOk__();
-        } else {
-          __AssertOnElse__();
-        }
-      } else {
-        __AssertOnElse__();
-      }
+    FATFormat_t format;
+    format.totalSectors = CONFIG_FAT_DEFAULT_TOTAL_SECTORS;
+    format.bytesPerSector = CONFIG_FS_FORMAT_BYTES_PER_SECTOR;
+    format.sectorsPerCluster = CONFIG_FS_FORMAT_SECTORS_PER_CLUSTER;
+    format.reservedSectors = CONFIG_FS_FORMAT_RESERVED_SECTORS;
+    format.numFATs = CONFIG_FS_FORMAT_NUM_FATS;
+    format.sectorsPerFAT = CONFIG_FS_FORMAT_SECTORS_PER_FAT;
+    format.rootCluster = CONFIG_FS_FORMAT_ROOT_CLUSTER;
+    format.volumeID = CONFIG_FAT_DEFAULT_VOLUME_ID;
+    if(OK(__FormatVolume__(&format, volumeLabel_))) {
+      __ReturnOk__();
     } else {
       __AssertOnElse__();
     }
@@ -191,7 +118,7 @@
     FATPath_t path;
     Base_t writer = (0x0u != (mode_ & FAT_FS_MODE_WRITER)) ? true : false;
     Base_t valid = false;
-    if(__PointerIsNotNull__(file_) && __ObjectIsValid__(volume_) && volume_->mounted && (0x0u != mode_) && (mode_ == (mode_ & FAT_FS_MODE_MASK))) {
+    if(__PointerIsNotNull__(file_) && OK(__VolumeCheck__(volume_)) && (0x0u != mode_) && (mode_ == (mode_ & FAT_FS_MODE_MASK))) {
       if(OK(__ResolvePath__(volume_, path_, &path)) && !path.isRoot && !path.trailingSlash) {
         if(path.found) {
           valid = (!__EntryIsDirectory__(&path.entry) && !(writer && (0x0u != (path.entry.attr & FAT_ATTR_READ_ONLY))) && !__OpenFileConflict__(volume_,
@@ -203,6 +130,7 @@
       if(valid) {
         if(OK(__KernelAllocateMemory__((volatile Addr_t **) &file, sizeof(File_t)))) {
           file->valid = OBJECT_VALID;
+          file->kind = FAT_KIND_FILE;
           file->volume = volume_;
           file->next = null;
           file->mode = mode_;
@@ -243,6 +171,7 @@
             __ReturnOk__();
           } else {
             file->valid = OBJECT_INVALID;
+            file->kind = FAT_KIND_NONE;
             __KernelFreeMemory__(file);
             __AssertOnElse__();
           }
@@ -260,13 +189,14 @@
   Return_t xFileClose(File_t *file_) {
     FUNCTION_ENTER;
     Base_t flushed = true;
-    if(__FileIsOpen__(file_)) {
+    if(OK(__FileCheck__(file_))) {
       if(file_->isDirty && ERROR(__UpdateDirEntry__(file_->volume, file_->entryCluster, file_->entryOffset, file_->firstCluster, file_->fileSize))) {
         flushed = false;
       }
       __OpenFileRemove__(file_);
       file_->isOpen = false;
       file_->valid = OBJECT_INVALID;
+      file_->kind = FAT_KIND_NONE;
       if(OK(__KernelFreeMemory__(file_)) && flushed) {
         __ReturnOk__();
       } else {
@@ -290,7 +220,7 @@
     Word_t inSector = 0x0u;
     Word_t chunk = 0x0u;
     Base_t failed = false;
-    if(__FileIsOpen__(file_) && __PointerIsNotNull__(data_) && (0x0u != (file_->mode & FS_MODE_READ))) {
+    if(OK(__FileCheck__(file_)) && __PointerIsNotNull__(data_) && (0x0u != (file_->mode & FS_MODE_READ))) {
       vol = file_->volume;
       clusterSize = (Word_t) vol->bytesPerSector * vol->sectorsPerCluster;
       if(file_->position < file_->fileSize) {
@@ -344,7 +274,7 @@
     Word_t startIndex = 0x0u;
     Word_t startCluster = 0x0u;
     Base_t success = false;
-    if(__FileIsOpen__(file_) && __PointerIsNotNull__(data_) && (0x0u != (file_->mode & FAT_FS_MODE_WRITER))) {
+    if(OK(__FileCheck__(file_)) && __PointerIsNotNull__(data_) && (0x0u != (file_->mode & FAT_FS_MODE_WRITER))) {
       start = (0x0u != (file_->mode & FS_MODE_APPEND)) ? file_->fileSize : file_->position;
       if(0x0u == size_) {
         __ReturnOk__();
@@ -391,7 +321,7 @@
     Word_t magnitude = 0x0u;
     Word_t position = 0x0u;
     Base_t valid = true;
-    if(__FileIsOpen__(file_)) {
+    if(OK(__FileCheck__(file_))) {
       if(FS_SEEK_SET == origin_) {
         position = offset_;
       } else {
@@ -430,7 +360,7 @@
   }
   Return_t xFileTell(const File_t *file_, Word_t *position_) {
     FUNCTION_ENTER;
-    if(__FileIsOpen__(file_) && __PointerIsNotNull__(position_)) {
+    if(OK(__FileCheck__(file_)) && __PointerIsNotNull__(position_)) {
       *position_ = file_->position;
       __ReturnOk__();
     } else {
@@ -440,7 +370,7 @@
   }
   Return_t xFileGetSize(const File_t *file_, Word_t *size_) {
     FUNCTION_ENTER;
-    if(__FileIsOpen__(file_) && __PointerIsNotNull__(size_)) {
+    if(OK(__FileCheck__(file_)) && __PointerIsNotNull__(size_)) {
       *size_ = file_->fileSize;
       __ReturnOk__();
     } else {
@@ -450,7 +380,7 @@
   }
   Return_t xFileSync(File_t *file_) {
     FUNCTION_ENTER;
-    if(__FileIsOpen__(file_)) {
+    if(OK(__FileCheck__(file_))) {
       if(!file_->isDirty) {
         __ReturnOk__();
       } else if(OK(__UpdateDirEntry__(file_->volume, file_->entryCluster, file_->entryOffset, file_->firstCluster, file_->fileSize))) {
@@ -469,7 +399,7 @@
     Word_t oldSize = 0x0u;
     Word_t clusterSize = 0x0u;
     Base_t success = false;
-    if(__FileIsOpen__(file_) && (0x0u != (file_->mode & FAT_FS_MODE_WRITER))) {
+    if(OK(__FileCheck__(file_)) && (0x0u != (file_->mode & FAT_FS_MODE_WRITER))) {
       oldSize = file_->fileSize;
       clusterSize = (Word_t) file_->volume->bytesPerSector * file_->volume->sectorsPerCluster;
       if(size_ > oldSize) {
@@ -515,7 +445,7 @@
   }
   Return_t xFileEOF(const File_t *file_, Base_t *eof_) {
     FUNCTION_ENTER;
-    if(__FileIsOpen__(file_) && __PointerIsNotNull__(eof_)) {
+    if(OK(__FileCheck__(file_)) && __PointerIsNotNull__(eof_)) {
       *eof_ = (file_->position >= file_->fileSize) ? true : false;
       __ReturnOk__();
     } else {
@@ -528,19 +458,28 @@
     Dir_t *dir = null;
     FATPath_t path;
     Word_t cluster = 0x0u;
-    if(__PointerIsNotNull__(dir_) && __ObjectIsValid__(volume_) && volume_->mounted) {
+    if(__PointerIsNotNull__(dir_) && OK(__VolumeCheck__(volume_))) {
       if(OK(__ResolvePath__(volume_, path_, &path)) && path.found && (path.isRoot || (__EntryIsDirectory__(&path.entry) && __ClusterIsValid__(volume_,
         __EntryCluster__(&path.entry))))) {
         cluster = path.isRoot ? volume_->rootDirCluster : __EntryCluster__(&path.entry);
         if(OK(__KernelAllocateMemory__((volatile Addr_t **) &dir, sizeof(Dir_t)))) {
           dir->valid = OBJECT_VALID;
+          dir->kind = FAT_KIND_DIR;
           dir->volume = volume_;
           dir->firstCluster = cluster;
           dir->currentCluster = cluster;
           dir->entryIndex = 0x0u;
           dir->isOpen = true;
-          *dir_ = dir;
-          __ReturnOk__();
+          dir->next = null;
+          if(OK(__OpenDirAdd__(dir))) {
+            *dir_ = dir;
+            __ReturnOk__();
+          } else {
+            dir->valid = OBJECT_INVALID;
+            dir->kind = FAT_KIND_NONE;
+            __KernelFreeMemory__(dir);
+            __AssertOnElse__();
+          }
         } else {
           __AssertOnElse__();
         }
@@ -554,10 +493,8 @@
   }
   Return_t xDirClose(Dir_t *dir_) {
     FUNCTION_ENTER;
-    if(__ObjectIsValid__(dir_) && dir_->isOpen) {
-      dir_->isOpen = false;
-      dir_->valid = OBJECT_INVALID;
-      if(OK(__KernelFreeMemory__(dir_))) {
+    if(OK(__DirCheck__(dir_))) {
+      if(OK(__DirRelease__(dir_))) {
         __ReturnOk__();
       } else {
         __AssertOnElse__();
@@ -582,7 +519,7 @@
     Base_t found = false;
     Base_t done = false;
     Base_t failed = false;
-    if(__ObjectIsValid__(dir_) && dir_->isOpen && __PointerIsNotNull__(entry_) && __ObjectIsValid__(dir_->volume) && dir_->volume->mounted) {
+    if(OK(__DirCheck__(dir_)) && __PointerIsNotNull__(entry_)) {
       vol = dir_->volume;
       entriesPerSector = vol->bytesPerSector / FAT_DIR_ENTRY_SIZE;
       entriesPerCluster = entriesPerSector * vol->sectorsPerCluster;
@@ -642,7 +579,7 @@
   }
   Return_t xDirRewind(Dir_t *dir_) {
     FUNCTION_ENTER;
-    if(__ObjectIsValid__(dir_) && dir_->isOpen) {
+    if(OK(__DirCheck__(dir_))) {
       dir_->currentCluster = dir_->firstCluster;
       dir_->entryIndex = 0x0u;
       __ReturnOk__();
@@ -657,7 +594,7 @@
     Word_t cluster = 0x0u;
     Word_t entryCluster = 0x0u;
     Word_t entryOffset = 0x0u;
-    if(__ObjectIsValid__(volume_) && volume_->mounted) {
+    if(OK(__VolumeCheck__(volume_))) {
       if(OK(__ResolvePath__(volume_, path_, &path)) && !path.isRoot && !path.found && path.parentFound) {
         if(OK(__AllocateCluster__(volume_, FAT_MIN_VALID_CLUSTER, &cluster))) {
           __memset__(&path.entry, 0x0u, sizeof(FAT32DirEntry_t));
@@ -687,7 +624,7 @@
     FATPath_t path;
     Word_t cluster = 0x0u;
     Base_t empty = false;
-    if(__ObjectIsValid__(volume_) && volume_->mounted) {
+    if(OK(__VolumeCheck__(volume_))) {
       if(OK(__ResolvePath__(volume_, path_, &path)) && path.found && !path.isRoot && __EntryIsDirectory__(&path.entry)) {
         cluster = __EntryCluster__(&path.entry);
         if(OK(__DirIsEmpty__(volume_, cluster, &empty)) && empty) {
@@ -710,7 +647,7 @@
   Return_t xFileExists(Volume_t *volume_, const Byte_t *path_, Base_t *exists_) {
     FUNCTION_ENTER;
     FATPath_t path;
-    if(__ObjectIsValid__(volume_) && volume_->mounted && __PointerIsNotNull__(exists_)) {
+    if(OK(__VolumeCheck__(volume_)) && __PointerIsNotNull__(exists_)) {
       if(OK(__ResolvePath__(volume_, path_, &path))) {
         *exists_ = (path.found && !path.isRoot && !path.trailingSlash && !__EntryIsDirectory__(&path.entry)) ? true : false;
         __ReturnOk__();
@@ -726,7 +663,7 @@
     FUNCTION_ENTER;
     FATPath_t path;
     Word_t cluster = 0x0u;
-    if(__ObjectIsValid__(volume_) && volume_->mounted) {
+    if(OK(__VolumeCheck__(volume_))) {
       if(OK(__ResolvePath__(volume_, path_, &path)) && path.found && !path.isRoot && !path.trailingSlash && !__EntryIsDirectory__(&path.entry) &&
         !__OpenFileConflict__(volume_, path.entryCluster, path.entryOffset, true)) {
         cluster = __EntryCluster__(&path.entry);
@@ -752,7 +689,7 @@
     Word_t entryOffset = 0x0u;
     Base_t newTrailingSlash = false;
     Base_t isDirectory = false;
-    if(__ObjectIsValid__(volume_) && volume_->mounted) {
+    if(OK(__VolumeCheck__(volume_))) {
       if(OK(__ResolvePath__(volume_, newPath_, &path)) && !path.isRoot && !path.found && path.parentFound) {
         newParent = path.parentCluster;
         newTrailingSlash = path.trailingSlash;
@@ -790,7 +727,7 @@
     FUNCTION_ENTER;
     FATPath_t path;
     DirEntry_t *dirEntry = null;
-    if(__ObjectIsValid__(volume_) && volume_->mounted && __PointerIsNotNull__(entry_)) {
+    if(OK(__VolumeCheck__(volume_)) && __PointerIsNotNull__(entry_)) {
       if(OK(__ResolvePath__(volume_, path_, &path)) && path.found && !path.isRoot && (!path.trailingSlash || __EntryIsDirectory__(&path.entry))) {
         if(OK(xMemAlloc((volatile Addr_t **) &dirEntry, sizeof(DirEntry_t)))) {
           __FillDirEntry__(dirEntry, &path.entry);

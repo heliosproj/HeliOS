@@ -445,8 +445,28 @@
      * releases it; an application only passes the pointer to the filesystem
      * syscalls and never reads or writes what it points to.
      *
+     * Every filesystem syscall checks the handles it is given before it uses
+     * them. A Volume_t must point to a block of kernel memory in use that
+     * holds a volume still mounted. A File_t or Dir_t must point to a block of
+     * kernel memory in use that holds an open file or directory handle, and
+     * the volume it was opened on must still be mounted. Volume_t, File_t and
+     * Dir_t are all void, so the compiler does not tell them apart, but each
+     * handle carries its type: a handle of one type passed where another is
+     * expected, a pointer to any other memory, or a released handle whose
+     * memory now holds a handle of another type or another kernel object is
+     * rejected with ReturnError, and nothing is changed.
+     *
+     * One case cannot be detected, as with Task_t and Queue_t: after a handle
+     * is released, a new handle of the same type can be allocated at the same
+     * address, and the old pointer then refers to the new handle. A Volume_t
+     * from xFSMount() after xFSUnmount() often has the address the old one
+     * had. Set a handle to null when it is released, and never pass it to a
+     * syscall again.
+     *
      * @sa xFSMount()
      * @sa xFSUnmount()
+     * @sa File_t
+     * @sa Dir_t
      *
      */
     typedef VOID_TYPE Volume_t;
@@ -464,10 +484,18 @@
      *
      * A File_t is an opaque handle. xFileOpen() creates one and xFileClose()
      * releases it; an application only passes the pointer to the file syscalls
-     * and never reads or writes what it points to.
+     * and never reads or writes what it points to. xFSUnmount() also releases
+     * the File_t handles open on the volume.
+     *
+     * Every file syscall checks its handle as Volume_t describes: a File_t
+     * that was closed, one that xFSUnmount() released with its volume, and one
+     * whose memory now holds another kind of object are rejected with
+     * ReturnError. As with Task_t and Queue_t, a released File_t whose
+     * address a later xFileOpen() reused refers to the new file.
      *
      * @sa xFileOpen()
      * @sa xFileClose()
+     * @sa Volume_t
      *
      */
     typedef VOID_TYPE File_t;
@@ -485,10 +513,18 @@
      *
      * A Dir_t is an opaque handle. xDirOpen() creates one and xDirClose()
      * releases it; an application only passes the pointer to the directory
-     * syscalls and never reads or writes what it points to.
+     * syscalls and never reads or writes what it points to. xFSUnmount() also
+     * releases the Dir_t handles open on the volume.
+     *
+     * Every directory syscall checks its handle as Volume_t describes: a Dir_t
+     * that was closed, one that xFSUnmount() released with its volume, and one
+     * whose memory now holds another kind of object are rejected with
+     * ReturnError. As with Task_t and Queue_t, a released Dir_t whose
+     * address a later xDirOpen() reused refers to the new handle.
      *
      * @sa xDirOpen()
      * @sa xDirClose()
+     * @sa Volume_t
      *
      */
     typedef VOID_TYPE Dir_t;
@@ -584,11 +620,14 @@
        * volume with more clusters than that, the others are not counted, so
        * the value is too low. */
       Word_t freeClusters;
-      /** totalClusters multiplied by bytesPerCluster. It is computed as a
-       * Word_t, so it wraps around on a volume of 4 GiB or more. */
+      /** totalClusters multiplied by bytesPerCluster, or 0xFFFFFFFF if the
+       * product does not fit a Word_t: on a volume of 4 GiB or more, the value
+       * stops at 0xFFFFFFFF instead of wrapping around. totalClusters and
+       * bytesPerCluster are exact on any volume, so compute a larger size from
+       * them (see xFSGetVolumeInfo()). */
       Word_t totalBytes;
-      /** freeClusters multiplied by bytesPerCluster, computed the same
-       * way. */
+      /** freeClusters multiplied by bytesPerCluster, or 0xFFFFFFFF if the
+       * product does not fit a Word_t, like totalBytes. */
       Word_t freeBytes;
       /** The sector size in bytes, from the volume's boot sector: a power of
        * two from 512 to 4096. On a volume formatted by xFSFormat() it is
@@ -4456,12 +4495,28 @@
    * CONFIG_FS_FORMAT_NUM_FATS FATs (default 2) of
    * CONFIG_FS_FORMAT_SECTORS_PER_FAT sectors each (default 256), the root
    * directory in cluster CONFIG_FS_FORMAT_ROOT_CLUSTER (default 2) and the
-   * serial number CONFIG_FAT_DEFAULT_VOLUME_ID. xFSFormat() checks none of
-   * them against the device or against each other. The device's block size
-   * must equal the sector size, and the device should have at least
-   * CONFIG_FAT_DEFAULT_TOTAL_SECTORS blocks, or writes past its end fail
-   * later. Settings that do not describe a volume xFSMount() accepts still
-   * format, but the volume cannot be mounted.
+   * serial number CONFIG_FAT_DEFAULT_VOLUME_ID.
+   *
+   * Before it writes anything, xFSFormat() checks the settings and the device,
+   * and refuses to format if:
+   * - a volume on the device is mounted. Unmount it with xFSUnmount() first;
+   *   its files stay as they are until then.
+   * - the sector size is not a power of two from 512 to 4096, the number of
+   *   sectors per cluster is not a power of two from 1 to 128, a cluster
+   *   would be larger than 32 KiB (32768 bytes), there are fewer than 8 or
+   *   more than 65535 reserved sectors (the backup FSInfo sector is sector
+   *   7), or the number of FATs is not from 1 to 255.
+   * - the settings do not describe a volume that xFSMount() accepts (see its
+   *   checks): for example, the FATs leave no room for a cluster, a FAT is
+   *   too small to have an entry for every cluster, or the root directory's
+   *   cluster is not on the volume.
+   * - the device does not answer a BLOCK_CMD_GET_INFO request (see
+   *   BlockDeviceInfo_t in drivers/block/block_driver.h), its block size is
+   *   not the sector size, or it has fewer than
+   *   CONFIG_FAT_DEFAULT_TOTAL_SECTORS blocks. A larger device is fine: the
+   *   blocks after the volume are left alone.
+   *
+   * A refused format writes nothing to the device.
    *
    * xFSFormat() writes the boot sector (sector 0) and its backup (sector 6),
    * the FSInfo sector (sector 1, free count unknown) and its backup (sector
@@ -4483,17 +4538,13 @@
    *                         reads the label back.
    *
    * @return ReturnOK if the whole volume was written. ReturnError if
-   *         volumeLabel_ is null, kernel memory for a sector buffer could not
-   *         be allocated, or a write to the device failed (for example
-   *         because no device has the UID CONFIG_FS_BLOCK_DEVICE_UID, it has
-   *         not been configured, or it is too small for the FATs and the root
-   *         directory). After a failed write the device may hold a partly
-   *         written volume.
-   *
-   * @warning xFSFormat() does not refuse a mounted volume. Unmount it with
-   * xFSUnmount() first: the Volume_t, File_t and Dir_t handles of a mounted
-   * volume still describe the old volume, and using them after the format
-   * corrupts the new one.
+   *         volumeLabel_ is null, the format is refused for one of the
+   *         reasons above (for example because no device has the UID
+   *         CONFIG_FS_BLOCK_DEVICE_UID or it has not been configured), or
+   *         kernel memory for a sector buffer or the device query could not
+   *         be allocated; in each of these cases nothing is written. Also
+   *         ReturnError if a write to the device failed, after which the
+   *         device may hold a partly written volume.
    *
    * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
@@ -4600,21 +4651,17 @@
    *
    * Ends every file still open on the volume as xFileClose() would: writes
    * the directory entry of each file whose handle has changes not yet
-   * committed, then frees the handle. Then it frees the Volume_t, and the
-   * device can be mounted again. File data reaches the device in
-   * xFileWrite() and xFileTruncate() themselves, so these directory entries
-   * are all that is left to write; with no file open, unmounting writes
-   * nothing.
+   * committed, then frees the handle. Then it frees the Dir_t handles still
+   * open on the volume and the Volume_t, and the device can be mounted
+   * again. File data reaches the device in xFileWrite() and xFileTruncate()
+   * themselves, so these directory entries are all that is left to write;
+   * with no file open, unmounting writes nothing.
    *
-   * After the call the volume handle and the handles of the files that were
-   * open are freed and must not be used again. xFileClose() on such a file
-   * handle returns ReturnError. A second xFSUnmount() of the volume handle
-   * also returns ReturnError, but only as long as its memory has not been
-   * reused.
-   *
-   * Open Dir_t handles are not tracked and stay allocated. Close them with
-   * xDirClose() before unmounting; xDirClose() still frees one afterwards,
-   * but no other directory syscall may be given it.
+   * After the call the volume handle and the file and directory handles that
+   * were open on it are freed and must not be used again. Every syscall
+   * given one of them, xFileClose(), xDirClose() and a second xFSUnmount()
+   * included, returns ReturnError and changes nothing, unless a later call
+   * put a new handle of the same type at the same address (see Volume_t).
    *
    * @param[in] volume_ A handle returned by xFSMount() and not yet unmounted.
    *
@@ -4645,13 +4692,30 @@
    * clusters, so on a larger volume the free space it reports is too low.
    * Nothing is written to the device.
    *
+   * The cluster counts and the cluster size are exact on any FAT32 volume.
+   * The byte counts totalBytes and freeBytes are exact up to 0xFFFFFFFF bytes
+   * (4 GiB less one byte); a larger count stops at 0xFFFFFFFF. HeliOS has no
+   * 64-bit type, so compute larger sizes from the clusters, for example in
+   * KiB as below. The cluster size is a power of two of at least 512 bytes,
+   * and the KiB counts fit a Word_t on any volume of less than 4 TiB.
    * @code
+   * Word_t clustersToKiB(Word_t clusters_, Word_t bytesPerCluster_) {
+   *   if (bytesPerCluster_ < 0x400u) {
+   *     return clusters_ / (0x400u / bytesPerCluster_);
+   *   }
+   *
+   *   return clusters_ * (bytesPerCluster_ / 0x400u);
+   * }
+   *
    * void printFreeSpace(const Volume_t *volume_) {
    *   VolumeInfo_t *info = null;
    *
    *   if (OK(xFSGetVolumeInfo(volume_, &info))) {
-   *     printf("%lu of %lu bytes free\n", (unsigned long) info->freeBytes,
-   *            (unsigned long) info->totalBytes);
+   *     printf("%lu of %lu KiB free\n",
+   *            (unsigned long) clustersToKiB(info->freeClusters,
+   *                                          info->bytesPerCluster),
+   *            (unsigned long) clustersToKiB(info->totalClusters,
+   *                                          info->bytesPerCluster));
    *     xMemFree(info);
    *   }
    * }
@@ -5524,11 +5588,12 @@
    *         names nothing or a file, or there is no kernel memory for the
    *         handle.
    *
-   * @warning Open Dir_t handles are not tracked. xDirRemove() removes a
-   * directory even while a handle has it open, and a later xDirRead() on that
-   * handle reads freed clusters that new files may already use. xFSUnmount()
-   * does not close Dir_t handles either: close them before unmounting, because
-   * after the unmount xDirClose() is the only call a handle may be passed to.
+   * xFSUnmount() releases the directory handles still open on the volume,
+   * after which every directory syscall rejects them, xDirClose() included.
+   *
+   * @warning xDirRemove() removes a directory even while a handle has it
+   * open, and a later xDirRead() on that handle reads freed clusters that new
+   * files may already use. Close such handles before removing the directory.
    *
    * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
@@ -5542,16 +5607,17 @@
   /**
    * @brief Close a directory handle
    *
-   * Releases a handle from xDirOpen(). The handle must not be used again, not
-   * even to close it a second time: once its memory is reused, a second call
-   * can close another handle. Closing reads neither the disk nor the volume,
-   * so it is the one call that still works on a handle whose volume was
-   * unmounted. See xDirOpen() for an example.
+   * Releases a handle from xDirOpen(). Closing reads nothing from the disk.
+   * The handle must not be used again: a second xDirClose(), or closing a
+   * handle that xFSUnmount() already released, returns ReturnError and
+   * changes nothing, unless a later xDirOpen() put a new handle at the same
+   * address (see Dir_t). See xDirOpen() for an example.
    *
    * @param[in] dir_ A handle from xDirOpen() that is still open.
    *
    * @return ReturnOK if the handle was released. ReturnError if dir_ is null
-   *         or not an open directory handle.
+   *         or not an open directory handle (already closed, released by
+   *         xFSUnmount(), or not a Dir_t).
    *
    * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
@@ -5768,9 +5834,10 @@
    *         path_ names nothing, the root or a file, the directory is not
    *         empty, or a disk read or write failed.
    *
-   * @warning Open Dir_t handles are not tracked, so the directory is deleted
-   * even while a Dir_t has it open. Close such handles first: reading one
-   * afterwards reads freed clusters that new files may already use.
+   * @warning xDirRemove() does not look for Dir_t handles, so the directory
+   * is deleted even while a Dir_t has it open. Close such handles first:
+   * reading one afterwards reads freed clusters that new files may already
+   * use.
    *
    * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
