@@ -900,23 +900,31 @@
    *
    * Example Usage:
    * @code
-   * // In device driver file (e.g., uart_driver.c) Return_t
-   * UART0_self_register(void) {
-   *   // Register driver with HeliOS return __RegisterDevice__(
+   * // In device driver file (e.g., uart_driver.c)
+   * Return_t UART0_self_register(void) {
+   *   // Register driver with HeliOS
+   *   return __RegisterDevice__(
    *     0x0100,              // Unique ID for UART0
-   *     "UART0   ",          // 8-byte name DeviceStateRunning,  // Initial
-   * state DeviceModeReadWrite, // Access mode UART0_init,          // Init
-   * callback UART0_config,        // Config callback UART0_read,          //
-   * Read callback UART0_write,         // Write callback UART0_simple_read,
-   *   // Simple read callback UART0_simple_write   // Simple write callback
+   *     "UART0   ",          // 8-byte name
+   *     DeviceStateRunning,  // Initial state
+   *     DeviceModeReadWrite, // Access mode
+   *     UART0_init,          // Init callback
+   *     UART0_config,        // Config callback
+   *     UART0_read,          // Read callback
+   *     UART0_write,         // Write callback
+   *     UART0_simple_read,   // Simple read callback
+   *     UART0_simple_write   // Simple write callback
    *   );
    * }
    *
-   * // In application code (main.c) int main(void) {
-   *   // Register UART driver if
-   * (OK(xDeviceRegisterDevice(UART0_self_register))) {
-   *     // Initialize the device if (OK(xDeviceInitDevice(0x0100))) {
-   *       // Device ready for I/O xDeviceWrite(0x0100, &size, data);
+   * // In application code (main.c)
+   * int main(void) {
+   *   // Register UART driver
+   *   if (OK(xDeviceRegisterDevice(UART0_self_register))) {
+   *     // Initialize the device
+   *     if (OK(xDeviceInitDevice(0x0100))) {
+   *       // Device ready for I/O
+   *       xDeviceWrite(0x0100, &size, data);
    *     }
    *   }
    *
@@ -981,11 +989,11 @@
    * Return_t sendData(const Byte_t *data, Size_t len) {
    *   Base_t isAvailable;
    *
-   *   // Check if UART is available before writing if
-   * (OK(xDeviceIsAvailable(UART0_UID, &isAvailable))) {
+   *   // Check if UART is available before writing
+   *   if (OK(xDeviceIsAvailable(UART0_UID, &isAvailable))) {
    *     if (isAvailable) {
-   *       // Device ready - perform write return xDeviceWrite(UART0_UID, &len,
-   * (Addr_t *)data);
+   *       // Device ready - perform write
+   *       return xDeviceWrite(UART0_UID, &len, (Addr_t *)data);
    *     } else {
    *       logWarning("UART not available for write");
    *       return ReturnError;
@@ -1014,8 +1022,9 @@
    *       }
    *     }
    *
-   *     // Wait a bit before retrying xTaskDelayUntil(10);  // 10 ticks
-   * retries++;
+   *     // Wait a bit before retrying
+   *     xTaskDelayUntil(10);  // 10 ticks
+   *     retries++;
    *   }
    *
    *   logError("Sensor failed to become available");
@@ -1024,7 +1033,8 @@
    * @endcode
    *
    * Example 3: System diagnostic - check all devices
-   * @code typedef struct {
+   * @code
+   * typedef struct {
    *   HalfWord_t uid;
    *   const char *name;
    * } DeviceInfo_t;
@@ -1045,20 +1055,22 @@
    *     Base_t isAvailable;
    *
    *     if (OK(xDeviceIsAvailable(devices[i].uid, &isAvailable))) {
-   *       printf("  %-10s [0x%04X]: %s\n", devices[i].name, devices[i].uid,
-   * isAvailable ? "AVAILABLE" : "UNAVAILABLE");
+   *       printf("  %-10s [0x%04X]: %s\n",
+   *              devices[i].name,
+   *              devices[i].uid,
+   *              isAvailable ? "AVAILABLE" : "UNAVAILABLE");
    *
    *       if (isAvailable) {
    *         availableCount++;
    *       }
    *     } else {
    *       printf("  %-10s [0x%04X]: ERROR (not registered?)\n",
-   * devices[i].name, devices[i].uid);
+   *              devices[i].name, devices[i].uid);
    *     }
    *   }
    *
-   *   printf("\nSummary: %u/%u devices available\n", availableCount,
-   * deviceCount);
+   *   printf("\nSummary: %u/%u devices available\n",
+   *          availableCount, deviceCount);
    * }
    * @endcode
    *
@@ -1073,17 +1085,18 @@
    *   while (retries < MAX_RETRIES) {
    *     Base_t isAvailable;
    *
-   *     // Check availability if (OK(xDeviceIsAvailable(FLASH_UID,
-   * &isAvailable)) && isAvailable) {
-   *       // Try write operation if (OK(xDeviceWrite(FLASH_UID, &len, (Addr_t
-   * *)data))) {
+   *     // Check availability
+   *     if (OK(xDeviceIsAvailable(FLASH_UID, &isAvailable)) && isAvailable) {
+   *       // Try write operation
+   *       if (OK(xDeviceWrite(FLASH_UID, &len, (Addr_t *)data))) {
    *         return ReturnOK;  // Success
    *       }
    *     }
    *
    *     // Write failed or device unavailable - wait and retry
-   * logWarning("Flash write failed, retry %u/%u", retries + 1, MAX_RETRIES);
-   *     xTaskDelayUntil(100);  // Wait longer for flash retries++;
+   *     logWarning("Flash write failed, retry %u/%u", retries + 1, MAX_RETRIES);
+   *     xTaskDelayUntil(100);  // Wait longer for flash
+   *     retries++;
    *   }
    *
    *   logError("Flash write failed after %u retries", MAX_RETRIES);
@@ -1174,7 +1187,8 @@
    *   }
    * }
    *
-   * // Send a string character-by-character void sendString(const char *str) {
+   * // Send a string character-by-character
+   * void sendString(const char *str) {
    *   while (*str) {
    *     xDeviceSimpleWrite(UART0_UID, (Byte_t)*str);
    *     str++;
@@ -1202,17 +1216,18 @@
    * #define END_BYTE   0x55
    *
    * Return_t sendFrame(HalfWord_t deviceUID, Byte_t *payload, Size_t len) {
-   *   // Send start byte if (ERROR(xDeviceSimpleWrite(deviceUID, START_BYTE)))
-   * {
+   *   // Send start byte
+   *   if (ERROR(xDeviceSimpleWrite(deviceUID, START_BYTE))) {
    *     return ReturnError;
    *   }
    *
-   *   // Send payload (using bulk write) if (ERROR(xDeviceWrite(deviceUID,
-   * &len, (Addr_t *)payload))) {
+   *   // Send payload (using bulk write)
+   *   if (ERROR(xDeviceWrite(deviceUID, &len, (Addr_t *)payload))) {
    *     return ReturnError;
    *   }
    *
-   *   // Send end byte if (ERROR(xDeviceSimpleWrite(deviceUID, END_BYTE))) {
+   *   // Send end byte
+   *   if (ERROR(xDeviceSimpleWrite(deviceUID, END_BYTE))) {
    *     return ReturnError;
    *   }
    *
@@ -1299,32 +1314,35 @@
    * @code
    * #define UART0_UID 0x0100
    *
-   * // Write string to UART const char *message = "Hello, World!\n";
+   * // Write string to UART
+   * const char *message = "Hello, World!\n";
    * Size_t messageLen = strlen(message);
    * Byte_t *buffer = null;
    *
-   * // Allocate buffer from heap (required!) if (OK(xMemAlloc((volatile Addr_t
-   * *
-   * *)&buffer, messageLen))) {
-   *   // Copy data to heap buffer memcpy(buffer, message, messageLen);
+   * // Allocate buffer from heap (required!)
+   * if (OK(xMemAlloc((volatile Addr_t **)&buffer, messageLen))) {
+   *   // Copy data to heap buffer
+   *   memcpy(buffer, message, messageLen);
    *
-   *   // Write to device if (OK(xDeviceWrite(UART0_UID, &messageLen, (Addr_t
-   * *)buffer))) {
+   *   // Write to device
+   *   if (OK(xDeviceWrite(UART0_UID, &messageLen, (Addr_t *)buffer))) {
    *     // Data written successfully
    *   }
    *
-   *   // Free the buffer xMemFree((Addr_t *)buffer);
+   *   // Free the buffer
+   *   xMemFree((Addr_t *)buffer);
    * }
    *
-   * // Writing to a block device Byte_t *sectorData = null;
+   * // Writing to a block device
+   * Byte_t *sectorData = null;
    * Size_t sectorSize = 512;
    *
    * if (OK(xMemAlloc((volatile Addr_t **)&sectorData, sectorSize))) {
    *   // Fill sector data...
    *   prepareSectorData(sectorData, sectorSize);
    *
-   *   // Write to block device if (OK(xDeviceWrite(0x1000, &sectorSize, (Addr_t
-   * *)sectorData))) {
+   *   // Write to block device
+   *   if (OK(xDeviceWrite(0x1000, &sectorSize, (Addr_t *)sectorData))) {
    *     // Sector written
    *   }
    *
@@ -1403,8 +1421,8 @@
    *   }
    * }
    *
-   * // Read a line of text character-by-character Return_t readLine(char
-   * buffer, Size_t maxLen) {
+   * // Read a line of text character-by-character
+   * Return_t readLine(char *buffer, Size_t maxLen) {
    *   Size_t idx = 0;
    *   Byte_t c;
    *
@@ -1448,12 +1466,12 @@
    * @code
    * #define TEMP_SENSOR_UID 0x0400
    *
-   * // Read temperature sensor (returns 0-255 representing 0-100°C) Base_t
-   * readTemperature(Byte_t *tempOut) {
+   * // Read temperature sensor (returns 0-255 representing 0-100°C)
+   * Base_t readTemperature(Byte_t *tempOut) {
    *   if (OK(xDeviceSimpleRead(TEMP_SENSOR_UID, tempOut))) {
    *     // Convert to actual temperature (0-255 maps to 0-100°C)
-   *     // Caller can do: actualTemp = (*tempOut * 100) / 255 return 1;  //
-   * Success
+   *     // Caller can do: actualTemp = (*tempOut * 100) / 255
+   *     return 1;  // Success
    *   }
    *   return 0;  // Failed to read
    * }
@@ -1550,32 +1568,38 @@
    * @code
    * #define UART0_UID 0x0100
    *
-   * // Read data from UART Byte_t *rxBuffer = null;
+   * // Read data from UART
+   * Byte_t *rxBuffer = null;
    * Size_t rxSize = 0;
    *
    * if (OK(xDeviceRead(UART0_UID, &rxSize, (Addr_t **)&rxBuffer))) {
-   *   // Data successfully read if (rxSize > 0) {
-   *     // Process received data processUARTData(rxBuffer, rxSize);
+   *   // Data successfully read
+   *   if (rxSize > 0) {
+   *     // Process received data
+   *     processUARTData(rxBuffer, rxSize);
    *   }
    *
-   *   // IMPORTANT: Free the buffer allocated by driver xMemFree((Addr_t
-   * *)rxBuffer);
+   *   // IMPORTANT: Free the buffer allocated by driver
+   *   xMemFree((Addr_t *)rxBuffer);
    * }
    *
    * // Reading from a block device
-   * #define BLOCKDEV_UID 0x1000 Byte_t *sectorData = null;
+   * #define BLOCKDEV_UID 0x1000
+   * Byte_t *sectorData = null;
    * Size_t sectorSize = 0;
    *
    * if (OK(xDeviceRead(BLOCKDEV_UID, &sectorSize, (Addr_t **)&sectorData))) {
-   *   // Sector data read (typically 512 or 4096 bytes) if (sectorSize > 0) {
+   *   // Sector data read (typically 512 or 4096 bytes)
+   *   if (sectorSize > 0) {
    *     analyzeSectorData(sectorData, sectorSize);
    *   }
    *
-   *   // Free the buffer xMemFree((Addr_t *)sectorData);
+   *   // Free the buffer
+   *   xMemFree((Addr_t *)sectorData);
    * }
    *
-   * // Reading in a loop (e.g., serial communication) void
-   * serialReaderTask(Task_t *task, TaskParm_t *parm) {
+   * // Reading in a loop (e.g., serial communication)
+   * void serialReaderTask(Task_t *task, TaskParm_t *parm) {
    *   Byte_t *data = null;
    *   Size_t len = 0;
    *
@@ -1648,10 +1672,11 @@
    * @code
    * #define UART0_UID 0x0100
    *
-   * // Register UART driver (done during system startup) extern DeviceDriver_t
-   * uart0Driver;
+   * // Register UART driver (done during system startup)
+   * extern DeviceDriver_t uart0Driver;
    * if (OK(xDeviceRegisterDevice(UART0_UID, &uart0Driver))) {
-   *   // Initialize the UART hardware if (OK(xDeviceInitDevice(UART0_UID))) {
+   *   // Initialize the UART hardware
+   *   if (OK(xDeviceInitDevice(UART0_UID))) {
    *     // UART ready for use
    *   } else {
    *     logError("UART0 initialization failed");
@@ -1666,15 +1691,18 @@
    * #define I2C0_UID   0x0300
    *
    * Return_t initPeripherals(void) {
-   *   // Initialize UART if (ERROR(xDeviceInitDevice(UART0_UID))) {
+   *   // Initialize UART
+   *   if (ERROR(xDeviceInitDevice(UART0_UID))) {
    *     return ReturnError;
    *   }
    *
-   *   // Initialize SPI if (ERROR(xDeviceInitDevice(SPI0_UID))) {
+   *   // Initialize SPI
+   *   if (ERROR(xDeviceInitDevice(SPI0_UID))) {
    *     return ReturnError;
    *   }
    *
-   *   // Initialize I2C if (ERROR(xDeviceInitDevice(I2C0_UID))) {
+   *   // Initialize I2C
+   *   if (ERROR(xDeviceInitDevice(I2C0_UID))) {
    *     return ReturnError;
    *   }
    *
@@ -1698,13 +1726,13 @@
    *     retries++;
    *     if (retries < MAX_INIT_RETRIES) {
    *       logWarning("Device init failed, retrying %u/%u", retries,
-   * MAX_INIT_RETRIES);
+   *                  MAX_INIT_RETRIES);
    *       delayMs(100);  // Brief delay before retry
    *     }
    *   }
    *
    *   logError("Device 0x%04X failed to initialize after %u attempts",
-   * deviceUID, MAX_INIT_RETRIES);
+   *            deviceUID, MAX_INIT_RETRIES);
    *   return ReturnError;
    * }
    * @endcode
@@ -1794,18 +1822,19 @@
    *   UARTConfig_t *config = null;
    *   Size_t configSize = sizeof(UARTConfig_t);
    *
-   *   // Allocate config from heap if (OK(xMemAlloc((volatile Addr_t
-   * **)&config, configSize))) {
-   *     // Set desired configuration config->baudRate = baud;
+   *   // Allocate config from heap
+   *   if (OK(xMemAlloc((volatile Addr_t **)&config, configSize))) {
+   *     // Set desired configuration
+   *     config->baudRate = baud;
    *     config->dataBits = 8;
    *     config->stopBits = 1;
-   *     config->parity = 0;  // No parity config->mode =
-   * DeviceModeReadWrite;
+   *     config->parity = 0;  // No parity
+   *     config->mode = DeviceModeReadWrite;
    *
-   *     // Apply configuration and read back if
-   * (OK(xDeviceConfigDevice(UART0_UID,
-   * &configSize, (Addr_t *)config))) {
-   *       // Verify effective baud rate if (config->baudRate != baud) {
+   *     // Apply configuration and read back
+   *     if (OK(xDeviceConfigDevice(UART0_UID, &configSize, (Addr_t *)config))) {
+   *       // Verify effective baud rate
+   *       if (config->baudRate != baud) {
    *         logWarning("UART baud rate adjusted to %lu", config->baudRate);
    *       }
    *     }
@@ -1833,9 +1862,10 @@
    *   Size_t configSize = sizeof(SensorConfig_t);
    *
    *   if (OK(xMemAlloc((volatile Addr_t **)&config, configSize))) {
-   *     // Don't set any fields - just query current settings if
-   * (OK(xDeviceConfigDevice(SENSOR_UID, &configSize, (Addr_t *)config))) {
-   *       // Copy config to output parameter *outConfig = *config;
+   *     // Don't set any fields - just query current settings
+   *     if (OK(xDeviceConfigDevice(SENSOR_UID, &configSize, (Addr_t *)config))) {
+   *       // Copy config to output parameter
+   *       *outConfig = *config;
    *       xMemFree((Addr_t *)config);
    *       return ReturnOK;
    *     }
@@ -1846,7 +1876,8 @@
    * @endcode
    *
    * Example 3: Change device mode dynamically
-   * @code typedef struct {
+   * @code
+   * typedef struct {
    *   DeviceMode mode;
    *   DeviceState state;
    * } GenericDeviceConfig_t;
@@ -1856,13 +1887,15 @@
    *   Size_t configSize = sizeof(GenericDeviceConfig_t);
    *
    *   if (OK(xMemAlloc((volatile Addr_t **)&config, configSize))) {
-   *     // First query current config if (OK(xDeviceConfigDevice(deviceUID,
-   * &configSize, (Addr_t *)config))) {
-   *       // Change only the mode config->mode = newMode;
+   *     // First query current config
+   *     if (OK(xDeviceConfigDevice(deviceUID, &configSize, (Addr_t *)config))) {
+   *       // Change only the mode
+   *       config->mode = newMode;
    *
-   *       // Apply updated config if (OK(xDeviceConfigDevice(deviceUID,
-   * &configSize, (Addr_t *)config))) {
-   *         // Verify mode change if (config->mode == newMode) {
+   *       // Apply updated config
+   *       if (OK(xDeviceConfigDevice(deviceUID, &configSize, (Addr_t *)config))) {
+   *         // Verify mode change
+   *         if (config->mode == newMode) {
    *           xMemFree((Addr_t *)config);
    *           return ReturnOK;
    *         }
@@ -1957,7 +1990,8 @@
    *
    * Example Usage:
    * @code
-   * // Allocate memory for a structure typedef struct {
+   * // Allocate memory for a structure
+   * typedef struct {
    *   int temperature;
    *   int humidity;
    * } SensorData_t;
@@ -1965,18 +1999,21 @@
    * SensorData_t *data = null;
    *
    * if (OK(xMemAlloc((volatile Addr_t **)&data, sizeof(SensorData_t)))) {
-   *   // Memory allocated successfully and zeroed data->temperature =
-   * readTemperature();
+   *   // Memory allocated successfully and zeroed
+   *   data->temperature = readTemperature();
    *   data->humidity = readHumidity();
    *
    *   // Use the data...
    *
-   *   // Free when done xMemFree((Addr_t *)data);
+   *   // Free when done
+   *   xMemFree((Addr_t *)data);
    * } else {
-   *   // Handle allocation failure reportError("Out of memory");
+   *   // Handle allocation failure
+   *   reportError("Out of memory");
    * }
    *
-   * // Allocate an array uint8_t *buffer = null;
+   * // Allocate an array
+   * uint8_t *buffer = null;
    * if (OK(xMemAlloc((volatile Addr_t **)&buffer, 256))) {
    *   // Use buffer...
    *   xMemFree((Addr_t *)buffer);
@@ -2037,24 +2074,27 @@
    *
    * Example Usage:
    * @code
-   * // Proper memory management uint8_t *buffer = null;
+   * // Proper memory management
+   * uint8_t *buffer = null;
    *
    * if (OK(xMemAlloc((volatile Addr_t **)&buffer, 128))) {
-   *   // Use the buffer processData(buffer, 128);
+   *   // Use the buffer
+   *   processData(buffer, 128);
    *
-   *   // Free when done if (OK(xMemFree((Addr_t *)buffer))) {
+   *   // Free when done
+   *   if (OK(xMemFree((Addr_t *)buffer))) {
    *     buffer = null;  // Good practice: null the pointer
    *   }
    * }
    *
-   * // Freeing memory returned by HeliOS functions MemoryRegionStats_t **stats
-   * =
-   * null;
+   * // Freeing memory returned by HeliOS functions
+   * MemoryRegionStats_t **stats = null;
    * if (OK(xMemGetHeapStats(&stats))) {
    *   // Use stats...
    *   printf("Free bytes: %lu\n", stats->availableSpaceInBytes);
    *
-   *   // Must free the stats structure xMemFree((Addr_t *)stats);
+   *   // Must free the stats structure
+   *   xMemFree((Addr_t *)stats);
    *   stats = null;
    * }
    * @endcode
@@ -2109,14 +2149,19 @@
    * - Fatal error occurred and system is preparing to restart
    *
    * Example 1: Reset between application modes
-   * @code typedef enum {
-   *   MODE_INITIALIZATION, MODE_NORMAL_OPERATION, MODE_DIAGNOSTICS
+   * @code
+   * typedef enum {
+   *   MODE_INITIALIZATION,
+   *   MODE_NORMAL_OPERATION,
+   *   MODE_DIAGNOSTICS
    * } AppMode_t;
    *
    * void transitionToMode(AppMode_t newMode) {
-   *   // Free all current mode's allocations xMemFreeAll();
+   *   // Free all current mode's allocations
+   *   xMemFreeAll();
    *
-   *   // Initialize new mode switch (newMode) {
+   *   // Initialize new mode
+   *   switch (newMode) {
    *     case MODE_INITIALIZATION:
    *       initializeSystem();
    *       break;
@@ -2131,19 +2176,23 @@
    * @endcode
    *
    * Example 2: Unit test cleanup
-   * @code void setUp(void) {
-   *   // Start each test with clean heap xMemFreeAll();
+   * @code
+   * void setUp(void) {
+   *   // Start each test with clean heap
+   *   xMemFreeAll();
    * }
    *
    * void tearDown(void) {
-   *   // Clean up after test xMemFreeAll();
+   *   // Clean up after test
+   *   xMemFreeAll();
    * }
    *
    * void testMemoryAllocation(void) {
    *   Byte_t *buffer1 = null;
    *   Byte_t *buffer2 = null;
    *
-   *   // Allocate test data xMemAlloc((volatile Addr_t **)&buffer1, 128);
+   *   // Allocate test data
+   *   xMemAlloc((volatile Addr_t **)&buffer1, 128);
    *   xMemAlloc((volatile Addr_t **)&buffer2, 256);
    *
    *   // Perform test...
@@ -2153,25 +2202,33 @@
    * @endcode
    *
    * Example 3: Error recovery
-   * @code void handleFatalError(const char *errorMsg) {
-   *   // Log the error logError("Fatal error: %s", errorMsg);
+   * @code
+   * void handleFatalError(const char *errorMsg) {
+   *   // Log the error
+   *   logError("Fatal error: %s", errorMsg);
    *
-   *   // Free all memory before restart xMemFreeAll();
+   *   // Free all memory before restart
+   *   xMemFreeAll();
    *
-   *   // Reset system state resetSystemState();
+   *   // Reset system state
+   *   resetSystemState();
    *
-   *   // Restart application restartApplication();
+   *   // Restart application
+   *   restartApplication();
    * }
    * @endcode
    *
    * Example 4: Periodic memory defragmentation
-   * @code void performMaintenanceCycle(void) {
-   *   // Save critical state to non-volatile storage saveCriticalState();
+   * @code
+   * void performMaintenanceCycle(void) {
+   *   // Save critical state to non-volatile storage
+   *   saveCriticalState();
    *
-   *   // Free all heap memory xMemFreeAll();
+   *   // Free all heap memory
+   *   xMemFreeAll();
    *
    *   // Restore state with fresh allocations (reduces fragmentation)
-   * restoreCriticalState();
+   *   restoreCriticalState();
    * }
    * @endcode
    *
@@ -2235,17 +2292,17 @@
    * - **Performance tuning**: Identifying memory-intensive operations
    *
    * Example 1: Monitor heap usage in diagnostic task
-   * @code void memoryMonitorTask(Task_t *task, TaskParm_t *parm) {
+   * @code
+   * void memoryMonitorTask(Task_t *task, TaskParm_t *parm) {
    *   Size_t usedBytes;
-   *   Size_t totalHeap =   *
-   *                       ;
+   *   Size_t totalHeap = CONFIG_MEMORY_REGION_SIZE;
    *
    *   if (OK(xMemGetUsed(&usedBytes))) {
    *     Byte_t percentUsed = (Byte_t)((usedBytes * 100) / totalHeap);
    *
    *     if (percentUsed > 90) {
    *       logWarning("Heap usage critical: %u%% (%lu / %lu bytes)",
-   * percentUsed, usedBytes, totalHeap);
+   *                  percentUsed, usedBytes, totalHeap);
    *     } else if (percentUsed > 75) {
    *       logInfo("Heap usage high: %u%%", percentUsed);
    *     }
@@ -2254,17 +2311,20 @@
    * @endcode
    *
    * Example 2: Detect memory leaks
-   * @code Return_t checkForLeaks(void) {
+   * @code
+   * Return_t checkForLeaks(void) {
    *   Size_t beforeSize, afterSize;
    *
-   *   // Record usage before operation if (ERROR(xMemGetUsed(&beforeSize))) {
+   *   // Record usage before operation
+   *   if (ERROR(xMemGetUsed(&beforeSize))) {
    *     return ReturnError;
    *   }
    *
    *   // Perform operation that should clean up after itself
-   * performOperation();
+   *   performOperation();
    *
-   *   // Check usage after operation if (OK(xMemGetUsed(&afterSize))) {
+   *   // Check usage after operation
+   *   if (OK(xMemGetUsed(&afterSize))) {
    *     if (afterSize > beforeSize) {
    *       Size_t leaked = afterSize - beforeSize;
    *       logError("Memory leak detected: %lu bytes not freed", leaked);
@@ -2277,29 +2337,29 @@
    * @endcode
    *
    * Example 3: Pre-allocation size check
-   * @code Return_t allocateBuffer(Byte_t **buffer, Size_t requestedSize) {
+   * @code
+   * Return_t allocateBuffer(Byte_t **buffer, Size_t requestedSize) {
    *   Size_t currentUsage;
-   *   Size_t totalHeap =   *
-   *                       ;
+   *   Size_t totalHeap = CONFIG_MEMORY_REGION_SIZE;
    *
-   *   // Check if allocation would exceed safe threshold if
-   * (OK(xMemGetUsed(&currentUsage))) {
+   *   // Check if allocation would exceed safe threshold
+   *   if (OK(xMemGetUsed(&currentUsage))) {
    *     if (currentUsage + requestedSize > (totalHeap * 85 / 100)) {
    *       logWarning("Allocation would exceed 85%% heap capacity");
    *       return ReturnError;
    *     }
    *   }
    *
-   *   // Proceed with allocation return xMemAlloc((volatile Addr_t **)buffer,
-   * requestedSize);
+   *   // Proceed with allocation
+   *   return xMemAlloc((volatile Addr_t **)buffer, requestedSize);
    * }
    * @endcode
    *
    * Example 4: Runtime memory statistics reporting
-   * @code void reportMemoryStatus(void) {
+   * @code
+   * void reportMemoryStatus(void) {
    *   Size_t usedBytes;
-   *   Size_t totalBytes =   *
-   *                        ;
+   *   Size_t totalBytes = CONFIG_MEMORY_REGION_SIZE;
    *
    *   if (OK(xMemGetUsed(&usedBytes))) {
    *     Size_t freeBytes = totalBytes - usedBytes;
@@ -2366,13 +2426,14 @@
    * - **Debugging**: Inspecting allocation sizes during development
    *
    * Example 1: Generic buffer processing without size tracking
-   * @code void processBuffer(Byte_t *buffer) {
+   * @code
+   * void processBuffer(Byte_t *buffer) {
    *   Size_t bufferSize;
    *
-   *   // Discover buffer size dynamically if (OK(xMemGetSize((Addr_t *)buffer,
-   * &bufferSize))) {
-   *     // Process up to bufferSize bytes for (Size_t i = 0; i < bufferSize;
-   * i++) {
+   *   // Discover buffer size dynamically
+   *   if (OK(xMemGetSize((Addr_t *)buffer, &bufferSize))) {
+   *     // Process up to bufferSize bytes
+   *     for (Size_t i = 0; i < bufferSize; i++) {
    *       processData(buffer[i]);
    *     }
    *   }
@@ -2380,43 +2441,48 @@
    * @endcode
    *
    * Example 2: Safe buffer copy with size verification
-   * @code Return_t safeCopy(Byte_t *dest, const Byte_t *src, Size_t copySize) {
+   * @code
+   * Return_t safeCopy(Byte_t *dest, const Byte_t *src, Size_t copySize) {
    *   Size_t destSize, srcSize;
    *
-   *   // Verify destination has enough space if (ERROR(xMemGetSize((Addr_t
-   * *)dest,
-   * &destSize))) {
+   *   // Verify destination has enough space
+   *   if (ERROR(xMemGetSize((Addr_t *)dest, &destSize))) {
    *     return ReturnError;
    *   }
    *
-   *   // Verify source has enough data if (ERROR(xMemGetSize((Addr_t *)src,
-   * &srcSize))) {
+   *   // Verify source has enough data
+   *   if (ERROR(xMemGetSize((Addr_t *)src, &srcSize))) {
    *     return ReturnError;
    *   }
    *
-   *   // Check bounds if (copySize > destSize || copySize > srcSize) {
+   *   // Check bounds
+   *   if (copySize > destSize || copySize > srcSize) {
    *     logError("Copy size exceeds buffer capacity");
    *     return ReturnError;
    *   }
    *
-   *   // Safe to copy memcpy(dest, src, copySize);
+   *   // Safe to copy
+   *   memcpy(dest, src, copySize);
    *   return ReturnOK;
    * }
    * @endcode
    *
    * Example 3: Serialization with automatic size detection
-   * @code Return_t serializeToStream(Byte_t *data, StreamBuffer_t *stream) {
+   * @code
+   * Return_t serializeToStream(Byte_t *data, StreamBuffer_t *stream) {
    *   Size_t dataSize;
    *
-   *   // Get actual data size if (ERROR(xMemGetSize((Addr_t *)data,
-   * &dataSize))) {
+   *   // Get actual data size
+   *   if (ERROR(xMemGetSize((Addr_t *)data, &dataSize))) {
    *     return ReturnError;
    *   }
    *
-   *   // Send size header first xStreamSend(stream, (Byte_t)(dataSize >> 8));
-   *   // High byte xStreamSend(stream, (Byte_t)(dataSize & 0xFF)); // Low byte
+   *   // Send size header first
+   *   xStreamSend(stream, (Byte_t)(dataSize >> 8));   // High byte
+   *   xStreamSend(stream, (Byte_t)(dataSize & 0xFF)); // Low byte
    *
-   *   // Send data for (Size_t i = 0; i < dataSize; i++) {
+   *   // Send data
+   *   for (Size_t i = 0; i < dataSize; i++) {
    *     if (ERROR(xStreamSend(stream, data[i]))) {
    *       return ReturnError;
    *     }
@@ -2427,7 +2493,8 @@
    * @endcode
    *
    * Example 4: Memory usage reporting for debug
-   * @code typedef struct {
+   * @code
+   * typedef struct {
    *   Byte_t *rxBuffer;
    *   Byte_t *txBuffer;
    *   Byte_t *workBuffer;
@@ -2517,23 +2584,23 @@
    * - **Runtime monitoring**: Tracking memory trends over time
    *
    * Example 1: Display heap utilization
-   * @code void displayHeapStatus(void) {
+   * @code
+   * void displayHeapStatus(void) {
    *   MemoryRegionStats_t **stats = null;
    *
    *   if (OK(xMemGetHeapStats(&stats))) {
-   *     Byte_t usagePercent = (Byte_t)((stats->usedSpace * 100) /
-   * stats->totalSize);
+   *     Byte_t usagePercent = (Byte_t)((stats->usedSpace * 100) / stats->totalSize);
    *
    *     printf("Heap Memory Status:\n");
    *     printf("  Total:       %lu bytes\n", stats->totalSize);
-   *     printf("  Used:        %lu bytes (%u%%)\n", stats->usedSpace,
-   * usagePercent);
+   *     printf("  Used:        %lu bytes (%u%%)\n", stats->usedSpace, usagePercent);
    *     printf("  Free:        %lu bytes\n", stats->freeSpace);
    *     printf("  Allocations: %lu\n", stats->allocationCount);
    *     printf("  Largest free block: %lu bytes\n", stats->largestFreeBlock);
    *     printf("  Fragmentation: %u%%\n", stats->fragmentationPercent);
    *
-   *     // Always free the stats structure xMemFree((Addr_t *)stats);
+   *     // Always free the stats structure
+   *     xMemFree((Addr_t *)stats);
    *   }
    * }
    * @endcode
@@ -2549,11 +2616,11 @@
    *   if (OK(xMemGetHeapStats(&stats))) {
    *     if (stats->fragmentationPercent >= FRAG_CRITICAL_THRESHOLD) {
    *       logCritical("Heap fragmentation critical: %u%%",
-   * stats->fragmentationPercent);
+   *                   stats->fragmentationPercent);
    *       // Consider xMemFreeAll() or defragmentation strategy
    *     } else if (stats->fragmentationPercent >= FRAG_WARNING_THRESHOLD) {
    *       logWarning("Heap fragmentation high: %u%%",
-   * stats->fragmentationPercent);
+   *                  stats->fragmentationPercent);
    *     }
    *
    *     xMemFree((Addr_t *)stats);
@@ -2562,18 +2629,19 @@
    * @endcode
    *
    * Example 3: Check if allocation will succeed
-   * @code Return_t canAllocate(Size_t requestedSize) {
+   * @code
+   * Return_t canAllocate(Size_t requestedSize) {
    *   MemoryRegionStats_t **stats = null;
    *
    *   if (OK(xMemGetHeapStats(&stats))) {
-   *     // Check if largest free block can satisfy request if
-   * (stats->largestFreeBlock >= requestedSize) {
+   *     // Check if largest free block can satisfy request
+   *     if (stats->largestFreeBlock >= requestedSize) {
    *       xMemFree((Addr_t *)stats);
    *       return ReturnOK;  // Allocation likely to succeed
    *     }
    *
    *     logWarning("Insufficient contiguous space: need %lu, have %lu",
-   * requestedSize, stats->largestFreeBlock);
+   *                requestedSize, stats->largestFreeBlock);
    *     xMemFree((Addr_t *)stats);
    *   }
    *
@@ -2590,16 +2658,16 @@
    *   MemoryRegionStats_t **stats = null;
    *
    *   if (OK(xMemGetHeapStats(&stats))) {
-   *     Byte_t usagePercent = (Byte_t)((stats->usedSpace * 100) /
-   * stats->totalSize);
+   *     Byte_t usagePercent = (Byte_t)((stats->usedSpace * 100) / stats->totalSize);
    *
-   *     // Check for high usage if (usagePercent >= HEAP_WARNING_THRESHOLD) {
-   *       logWarning("Heap usage high: %u%% (%lu/%lu bytes)", usagePercent,
-   * stats->usedSpace, stats->totalSize);
+   *     // Check for high usage
+   *     if (usagePercent >= HEAP_WARNING_THRESHOLD) {
+   *       logWarning("Heap usage high: %u%% (%lu/%lu bytes)",
+   *                  usagePercent, stats->usedSpace, stats->totalSize);
    *     }
    *
-   *     // Check for memory leaks (continually increasing usage) if
-   * (stats->usedSpace > lastUsed) {
+   *     // Check for memory leaks (continually increasing usage)
+   *     if (stats->usedSpace > lastUsed) {
    *       Word_t increase = stats->usedSpace - lastUsed;
    *       logInfo("Heap usage increased by %lu bytes", increase);
    *     }
@@ -2679,27 +2747,28 @@
    * - **Diagnostics**: Troubleshooting kernel memory exhaustion
    *
    * Example 1: Display kernel memory status
-   * @code void displayKernelMemoryStatus(void) {
+   * @code
+   * void displayKernelMemoryStatus(void) {
    *   MemoryRegionStats_t **stats = null;
    *
    *   if (OK(xMemGetKernelStats(&stats))) {
-   *     Byte_t usagePercent = (Byte_t)((stats->usedSpace * 100) /
-   * stats->totalSize);
+   *     Byte_t usagePercent = (Byte_t)((stats->usedSpace * 100) / stats->totalSize);
    *
    *     printf("Kernel Memory Status:\n");
    *     printf("  Total:       %lu bytes\n", stats->totalSize);
-   *     printf("  Used:        %lu bytes (%u%%)\n", stats->usedSpace,
-   * usagePercent);
+   *     printf("  Used:        %lu bytes (%u%%)\n", stats->usedSpace, usagePercent);
    *     printf("  Free:        %lu bytes\n", stats->freeSpace);
    *     printf("  Allocations: %lu\n", stats->allocationCount);
    *
-   *     // Always free (from user heap, not kernel) xMemFree((Addr_t *)stats);
+   *     // Always free (from user heap, not kernel)
+   *     xMemFree((Addr_t *)stats);
    *   }
    * }
    * @endcode
    *
    * Example 2: Compare heap vs kernel memory usage
-   * @code void compareMemoryRegions(void) {
+   * @code
+   * void compareMemoryRegions(void) {
    *   MemoryRegionStats_t **heapStats = null;
    *   MemoryRegionStats_t **kernelStats = null;
    *
@@ -2708,12 +2777,11 @@
    *
    *     printf("Memory Comparison:\n");
    *     printf("  Heap   - Used: %lu / Total: %lu (%u%%)\n",
-   * heapStats->usedSpace, heapStats->totalSize, (Byte_t)((heapStats->usedSpace
-   * *
-   * 100) / heapStats->totalSize));
+   *            heapStats->usedSpace, heapStats->totalSize,
+   *            (Byte_t)((heapStats->usedSpace * 100) / heapStats->totalSize));
    *     printf("  Kernel - Used: %lu / Total: %lu (%u%%)\n",
-   * kernelStats->usedSpace, kernelStats->totalSize,
-   * (Byte_t)((kernelStats->usedSpace * 100) / kernelStats->totalSize));
+   *            kernelStats->usedSpace, kernelStats->totalSize,
+   *            (Byte_t)((kernelStats->usedSpace * 100) / kernelStats->totalSize));
    *
    *     xMemFree((Addr_t *)heapStats);
    *     xMemFree((Addr_t *)kernelStats);
@@ -2722,21 +2790,23 @@
    * @endcode
    *
    * Example 3: Monitor kernel memory for leaks
-   * @code void monitorKernelMemory(void) {
+   * @code
+   * void monitorKernelMemory(void) {
    *   static Word_t lastUsed = 0;
    *   static Base_t lastAllocCount = 0;
    *   MemoryRegionStats_t **stats = null;
    *
    *   if (OK(xMemGetKernelStats(&stats))) {
-   *     // Check for increasing usage if (stats->usedSpace > lastUsed) {
+   *     // Check for increasing usage
+   *     if (stats->usedSpace > lastUsed) {
    *       Word_t increase = stats->usedSpace - lastUsed;
    *       Base_t newAllocs = stats->allocationCount - lastAllocCount;
    *
    *       logInfo("Kernel memory increased: +%lu bytes, +%u allocations",
-   * increase, newAllocs);
+   *               increase, newAllocs);
    *
-   *       // Unexpected growth might indicate a leak if (newAllocs == 0 &&
-   * increase > 0) {
+   *       // Unexpected growth might indicate a leak
+   *       if (newAllocs == 0 && increase > 0) {
    *         logWarning("Kernel memory grew without new allocations!");
    *       }
    *     }
@@ -2759,7 +2829,7 @@
    *   if (OK(xMemGetKernelStats(&stats))) {
    *     if (stats->freeSpace < KERNEL_MIN_FREE_BYTES) {
    *       logWarning("Kernel memory low: %lu bytes free (min: %u)",
-   * stats->freeSpace, KERNEL_MIN_FREE_BYTES);
+   *                  stats->freeSpace, KERNEL_MIN_FREE_BYTES);
    *       xMemFree((Addr_t *)stats);
    *       return ReturnError;
    *     }
@@ -2854,19 +2924,21 @@
    * during critical operations, then unlocked with xQueueUnLockQueue().
    *
    * Example Usage:
-   * @code Queue_t *sensorDataQueue;
+   * @code
+   * Queue_t *sensorDataQueue;
    * Queue_t *commandQueue;
    *
-   * // Create a queue that can hold up to 10 messages if
-   * (OK(xQueueCreate(&sensorDataQueue, 10))) {
+   * // Create a queue that can hold up to 10 messages
+   * if (OK(xQueueCreate(&sensorDataQueue, 10))) {
    *   // Queue created successfully
    *
-   *   // Producer task: Send sensor readings void sensorTask(Task_t *task,
-   * TaskParm_t *parm) {
+   *   // Producer task: Send sensor readings
+   *   void sensorTask(Task_t *task, TaskParm_t *parm) {
    *     uint8_t sensorData[4];
    *     readSensor(sensorData, sizeof(sensorData));
    *
-   *     // Send to queue Size_t dataSize = sizeof(sensorData);
+   *     // Send to queue
+   *     Size_t dataSize = sizeof(sensorData);
    *     if (OK(xQueueSend(sensorDataQueue, dataSize, sensorData))) {
    *       // Data queued successfully
    *     } else {
@@ -2874,27 +2946,30 @@
    *     }
    *   }
    *
-   *   // Consumer task: Process sensor readings void processingTask(Task_t
-   * task, TaskParm_t *parm) {
+   *   // Consumer task: Process sensor readings
+   *   void processingTask(Task_t *task, TaskParm_t *parm) {
    *     QueueMessage_t *message;
    *
-   *     // Check if messages available Base_t messagesWaiting;
+   *     // Check if messages available
+   *     Base_t messagesWaiting;
    *     if (OK(xQueueMessagesWaiting(sensorDataQueue, &messagesWaiting))) {
    *       if (messagesWaiting > 0) {
-   *         // Receive message if (OK(xQueueReceive(sensorDataQueue,
-   * &message))) {
-   *           // Process the data processSensorData(message.message,
-   * message.size);
+   *         // Receive message
+   *         if (OK(xQueueReceive(sensorDataQueue, &message))) {
+   *           // Process the data
+   *           processSensorData(message.message, message.size);
    *         }
    *       }
    *     }
    *   }
    * }
    *
-   * // Create a command queue if (OK(xQueueCreate(&commandQueue, 5))) {
+   * // Create a command queue
+   * if (OK(xQueueCreate(&commandQueue, 5))) {
    *   // Use queue for command processing...
    *
-   *   // Clean up when done xQueueDelete(commandQueue);
+   *   // Clean up when done
+   *   xQueueDelete(commandQueue);
    * }
    * @endcode
    *
@@ -2953,7 +3028,8 @@
    * - **Error recovery**: Clean up queues after initialization failures
    *
    * Example 1: Queue lifecycle management
-   * @code Queue_t *commandQueue;
+   * @code
+   * Queue_t *commandQueue;
    *
    * void initCommandQueue(void) {
    *   if (OK(xQueueCreate(&commandQueue, 10))) {
@@ -2962,30 +3038,33 @@
    * }
    *
    * void shutdownCommandQueue(void) {
-   *   // Delete queue when no longer needed if (OK(xQueueDelete(commandQueue)))
-   * {
+   *   // Delete queue when no longer needed
+   *   if (OK(xQueueDelete(commandQueue))) {
    *     // Queue and all messages freed
    *   }
    * }
    * @endcode
    *
    * Example 2: Dynamic queue reconfiguration
-   * @code Queue_t *dataQueue;
+   * @code
+   * Queue_t *dataQueue;
    *
    * void resizeQueue(Base_t newLimit) {
-   *   // Delete existing queue if (dataQueue != null) {
+   *   // Delete existing queue
+   *   if (dataQueue != null) {
    *     xQueueDelete(dataQueue);
    *   }
    *
-   *   // Create new queue with different limit if (OK(xQueueCreate(&dataQueue,
-   * newLimit))) {
+   *   // Create new queue with different limit
+   *   if (OK(xQueueCreate(&dataQueue, newLimit))) {
    *     // New queue ready
    *   }
    * }
    * @endcode
    *
    * Example 3: Multiple queue cleanup
-   * @code Queue_t *queues[MAX_CHANNELS];
+   * @code
+   * Queue_t *queues[MAX_CHANNELS];
    * Base_t queueCount = 0;
    *
    * void initQueues(void) {
@@ -3005,7 +3084,8 @@
    * @endcode
    *
    * Example 4: Conditional queue cleanup
-   * @code Queue_t *eventQueue;
+   * @code
+   * Queue_t *eventQueue;
    * Base_t queueActive = 0;
    *
    * void disableEvents(void) {
@@ -3081,7 +3161,8 @@
    * - **Dynamic adjustment**: Determine if queue needs resizing
    *
    * Example 1: Validate queue configuration
-   * @code Queue_t *dataQueue;
+   * @code
+   * Queue_t *dataQueue;
    * Base_t expectedLimit = 10;
    *
    * if (OK(xQueueCreate(&dataQueue, expectedLimit))) {
@@ -3095,7 +3176,8 @@
    * @endcode
    *
    * Example 2: Calculate available queue space
-   * @code Queue_t *commandQueue;
+   * @code
+   * Queue_t *commandQueue;
    *
    * Base_t getAvailableSpace(void) {
    *   Base_t limit, waiting;
@@ -3109,7 +3191,8 @@
    * @endcode
    *
    * Example 3: Queue utilization monitoring
-   * @code Queue_t *eventQueue;
+   * @code
+   * Queue_t *eventQueue;
    *
    * void reportQueueStatus(void) {
    *   Base_t limit, waiting;
@@ -3117,8 +3200,8 @@
    *   if (OK(xQueueGetLength(eventQueue, &limit)) &&
    *       OK(xQueueMessagesWaiting(eventQueue, &waiting))) {
    *     Base_t utilization = (waiting * 100) / limit;
-   *     printf("Queue: %d/%d messages (%d%% full)\n", waiting, limit,
-   * utilization);
+   *     printf("Queue: %d/%d messages (%d%% full)\n",
+   *            waiting, limit, utilization);
    *   }
    * }
    * @endcode
@@ -3165,13 +3248,15 @@
    * - **Polling loops**: Detect when queue has been drained
    *
    * Example 1: Conditional message processing
-   * @code Queue_t *eventQueue;
+   * @code
+   * Queue_t *eventQueue;
    *
    * void processEvents(void) {
    *   Base_t isEmpty;
    *
    *   if (OK(xQueueIsQueueEmpty(eventQueue, &isEmpty)) && !isEmpty) {
-   *     // Queue has messages - process them QueueMessage_t *msg;
+   *     // Queue has messages - process them
+   *     QueueMessage_t *msg;
    *     while (OK(xQueueReceive(eventQueue, &msg))) {
    *       handleEvent(&msg);
    *       xMemFree((Addr_t *)msg.value);
@@ -3181,12 +3266,14 @@
    * @endcode
    *
    * Example 2: Wait for messages
-   * @code Queue_t *dataQueue;
+   * @code
+   * Queue_t *dataQueue;
    *
    * void waitForData(void) {
    *   Base_t isEmpty = 1;
    *
-   *   // Poll until message arrives while (isEmpty) {
+   *   // Poll until message arrives
+   *   while (isEmpty) {
    *     if (OK(xQueueIsQueueEmpty(dataQueue, &isEmpty))) {
    *       if (isEmpty) {
    *         xTaskWait(10);  // Wait before checking again
@@ -3194,7 +3281,8 @@
    *     }
    *   }
    *
-   *   // Message available - process it QueueMessage_t *msg;
+   *   // Message available - process it
+   *   QueueMessage_t *msg;
    *   if (OK(xQueueReceive(dataQueue, &msg))) {
    *     processData(&msg);
    *     xMemFree((Addr_t *)msg.value);
@@ -3203,7 +3291,8 @@
    * @endcode
    *
    * Example 3: Drain queue completely
-   * @code Queue_t *commandQueue;
+   * @code
+   * Queue_t *commandQueue;
    *
    * void drainQueue(void) {
    *   Base_t isEmpty;
@@ -3261,7 +3350,8 @@
    * - **Diagnostics**: Monitor queue utilization and congestion
    *
    * Example 1: Conditional message send
-   * @code Queue_t *commandQueue;
+   * @code
+   * Queue_t *commandQueue;
    *
    * Return_t sendCommand(Byte_t *cmd, Base_t size) {
    *   Base_t isFull;
@@ -3272,15 +3362,16 @@
    *       return ReturnError;
    *     }
    *
-   *     // Space available - send message return xQueueSend(commandQueue, size,
-   * cmd);
+   *     // Space available - send message
+   *     return xQueueSend(commandQueue, size, cmd);
    *   }
    *   return ReturnError;
    * }
    * @endcode
    *
    * Example 2: Flow control with backoff
-   * @code Queue_t *dataQueue;
+   * @code
+   * Queue_t *dataQueue;
    *
    * void sendDataWithBackoff(Byte_t *data, Base_t size) {
    *   Base_t isFull;
@@ -3289,14 +3380,15 @@
    *   while (retries < 10) {
    *     if (OK(xQueueIsQueueFull(dataQueue, &isFull))) {
    *       if (!isFull) {
-   *         // Space available - send now if (OK(xQueueSend(dataQueue, size,
-   * data))) {
+   *         // Space available - send now
+   *         if (OK(xQueueSend(dataQueue, size, data))) {
    *           return;
    *         }
    *       }
    *     }
    *
-   *     // Queue full - wait and retry xTaskWait(10);
+   *     // Queue full - wait and retry
+   *     xTaskWait(10);
    *     retries++;
    *   }
    *
@@ -3305,7 +3397,8 @@
    * @endcode
    *
    * Example 3: Monitor queue pressure
-   * @code Queue_t *eventQueue;
+   * @code
+   * Queue_t *eventQueue;
    *
    * void monitorQueuePressure(void) {
    *   Base_t isFull, waiting;
@@ -3365,7 +3458,8 @@
    * - **Diagnostics**: Report queue activity for debugging
    *
    * Example 1: Batch message processing
-   * @code Queue_t *eventQueue;
+   * @code
+   * Queue_t *eventQueue;
    *
    * #define BATCH_THRESHOLD 5
    *
@@ -3374,8 +3468,8 @@
    *
    *   if (OK(xQueueMessagesWaiting(eventQueue, &waiting))) {
    *     if (waiting >= BATCH_THRESHOLD) {
-   *       // Process messages in batch for efficiency for (Base_t i = 0; i <
-   * waiting; i++) {
+   *       // Process messages in batch for efficiency
+   *       for (Base_t i = 0; i < waiting; i++) {
    *         QueueMessage_t *msg;
    *         if (OK(xQueueReceive(eventQueue, &msg))) {
    *           handleEvent(&msg);
@@ -3388,7 +3482,8 @@
    * @endcode
    *
    * Example 2: Queue utilization monitoring
-   * @code Queue_t *commandQueue;
+   * @code
+   * Queue_t *commandQueue;
    *
    * void reportQueueStats(void) {
    *   Base_t waiting, limit;
@@ -3396,8 +3491,8 @@
    *   if (OK(xQueueMessagesWaiting(commandQueue, &waiting)) &&
    *       OK(xQueueGetLength(commandQueue, &limit))) {
    *     Base_t utilization = (waiting * 100) / limit;
-   *     printf("Queue: %d/%d messages (%d%% full)\n", waiting, limit,
-   * utilization);
+   *     printf("Queue: %d/%d messages (%d%% full)\n",
+   *            waiting, limit, utilization);
    *
    *     if (utilization > 90) {
    *       logWarning("Queue nearly full - consider increasing capacity");
@@ -3407,7 +3502,8 @@
    * @endcode
    *
    * Example 3: Producer flow control
-   * @code Queue_t *dataQueue;
+   * @code
+   * Queue_t *dataQueue;
    *
    * #define HIGH_WATER_MARK 8
    * #define LOW_WATER_MARK 3
@@ -3418,8 +3514,8 @@
    *   Base_t waiting;
    *
    *   if (OK(xQueueMessagesWaiting(dataQueue, &waiting))) {
-   *     // Implement hysteresis for flow control if (waiting >=
-   * HIGH_WATER_MARK) {
+   *     // Implement hysteresis for flow control
+   *     if (waiting >= HIGH_WATER_MARK) {
    *       producerThrottled = 1;
    *       logInfo("Producer throttled - queue depth: %d", waiting);
    *     } else if (waiting <= LOW_WATER_MARK) {
@@ -3500,44 +3596,51 @@
    * control of its data and prevents aliasing issues.
    *
    * Example Usage:
-   * @code Queue_t *dataQueue;
+   * @code
+   * Queue_t *dataQueue;
    * xQueueCreate(&dataQueue, 10);
    *
-   * // Send a simple command byte uint8_t command = 0x42;
+   * // Send a simple command byte
+   * uint8_t command = 0x42;
    * if (OK(xQueueSend(dataQueue, 1, &command))) {
    *   // Command queued successfully
    * }
    *
-   * // Send sensor reading (multi-byte) typedef struct {
+   * // Send sensor reading (multi-byte)
+   * typedef struct {
    *   uint16_t temperature;
    *   uint16_t humidity;
    * } SensorReading_t;
    *
    * SensorReading_t reading;
-   * reading.temperature = 2350;  // 23.50°C reading.humidity = 6500;     //
-   * 65.00%
+   * reading.temperature = 2350;  // 23.50°C
+   * reading.humidity = 6500;     // 65.00%
    *
-   * if (OK(xQueueSend(dataQueue, sizeof(SensorReading_t), (Byte_t *)&reading)))
-   * {
+   * if (OK(xQueueSend(dataQueue, sizeof(SensorReading_t), (Byte_t *)&reading))) {
    *   // Sensor data queued
    * } else {
-   *   // Queue full - handle overflow handleQueueOverflow();
+   *   // Queue full - handle overflow
+   *   handleQueueOverflow();
    * }
    *
-   * // Producer task example void sensorTask(Task_t *task, TaskParm_t *parm) {
+   * // Producer task example
+   * void sensorTask(Task_t *task, TaskParm_t *parm) {
    *   uint8_t sensorData[4];
    *
    *   readSensors(sensorData);
    *
-   *   // Try to send, handle failure if (ERROR(xQueueSend(dataQueue,
-   * sizeof(sensorData), sensorData))) {
-   *     // Queue full - either drop data or wait dataSamplesDropped++;
+   *   // Try to send, handle failure
+   *   if (ERROR(xQueueSend(dataQueue, sizeof(sensorData), sensorData))) {
+   *     // Queue full - either drop data or wait
+   *     dataSamplesDropped++;
    *   }
    * }
    *
-   * // Check queue space before sending Base_t isFull;
+   * // Check queue space before sending
+   * Base_t isFull;
    * if (OK(xQueueIsQueueFull(dataQueue, &isFull)) && !isFull) {
-   *   // Safe to send xQueueSend(dataQueue, msgSize, msgData);
+   *   // Safe to send
+   *   xQueueSend(dataQueue, msgSize, msgData);
    * }
    * @endcode
    *
@@ -3587,7 +3690,8 @@
    * - **Priority handling**: Process high-priority messages first
    *
    * Example 1: Priority message handling
-   * @code Queue_t *eventQueue;
+   * @code
+   * Queue_t *eventQueue;
    *
    * #define MSG_PRIORITY_HIGH 1
    * #define MSG_PRIORITY_NORMAL 0
@@ -3595,30 +3699,33 @@
    * void processEvents(void) {
    *   QueueMessage_t *msg;
    *
-   *   // Peek at next message if (OK(xQueuePeek(eventQueue, &msg))) {
+   *   // Peek at next message
+   *   if (OK(xQueuePeek(eventQueue, &msg))) {
    *     Byte_t priority = msg.value[0];  // Assume first byte is priority
    *
    *     if (priority == MSG_PRIORITY_HIGH) {
-   *       // High priority - receive and process immediately xMemFree((Addr_t
-   * *)msg.value);  // Free peek copy xQueueReceive(eventQueue,
-   * &msg);
+   *       // High priority - receive and process immediately
+   *       xMemFree((Addr_t *)msg.value); // Free peek copy
+   *       xQueueReceive(eventQueue, &msg);
    *       handleHighPriority(&msg);
    *       xMemFree((Addr_t *)msg.value);
    *     } else {
-   *       // Normal priority - skip for now xMemFree((Addr_t *)msg.value);  //
-   * Free peek copy
+   *       // Normal priority - skip for now
+   *       xMemFree((Addr_t *)msg.value); // Free peek copy
    *     }
    *   }
    * }
    * @endcode
    *
    * Example 2: Message type filtering
-   * @code Queue_t *commandQueue;
+   * @code
+   * Queue_t *commandQueue;
    *
    * Base_t hasCommandType(Byte_t type) {
    *   QueueMessage_t *msg;
    *
-   *   // Peek without consuming if (OK(xQueuePeek(commandQueue, &msg))) {
+   *   // Peek without consuming
+   *   if (OK(xQueuePeek(commandQueue, &msg))) {
    *     Byte_t cmdType = msg.value[0];
    *     xMemFree((Addr_t *)msg.value);
    *     return (cmdType == type);
@@ -3676,7 +3783,8 @@
    * - **Selective processing**: Discard messages based on peek inspection
    *
    * Example 1: Clear all messages from queue
-   * @code Queue_t *eventQueue;
+   * @code
+   * Queue_t *eventQueue;
    *
    * void clearQueue(void) {
    *   Base_t isEmpty;
@@ -3691,7 +3799,8 @@
    * @endcode
    *
    * Example 2: Selective message processing with peek and drop
-   * @code Queue_t *dataQueue;
+   * @code
+   * Queue_t *dataQueue;
    *
    * void processOnlyValidMessages(void) {
    *   Base_t waiting;
@@ -3705,14 +3814,14 @@
    *         xMemFree((Addr_t *)msg.value);  // Free peek copy
    *
    *         if (isValidMessageType(msgType)) {
-   *           // Valid - receive and process if (OK(xQueueReceive(dataQueue,
-   * &msg))) {
+   *           // Valid - receive and process
+   *           if (OK(xQueueReceive(dataQueue, &msg))) {
    *             processMessage(&msg);
    *             xMemFree((Addr_t *)msg.value);
    *           }
    *         } else {
    *           // Invalid - drop without retrieving
-   * xQueueDropMessage(dataQueue);
+   *           xQueueDropMessage(dataQueue);
    *         }
    *       }
    *     }
@@ -3721,7 +3830,8 @@
    * @endcode
    *
    * Example 3: Drop stale messages on timeout
-   * @code Queue_t *timeStampedQueue;
+   * @code
+   * Queue_t *timeStampedQueue;
    * Timer_t *timeoutTimer;
    *
    * void dropStaleMessages(void) {
@@ -3729,7 +3839,7 @@
    *
    *   if (OK(xTimerHasTimerExpired(timeoutTimer, &expired)) && expired) {
    *     // Timeout elapsed - drop oldest message
-   * xQueueDropMessage(timeStampedQueue);
+   *     xQueueDropMessage(timeStampedQueue);
    *     xTimerReset(timeoutTimer);
    *   }
    * }
@@ -3806,55 +3916,65 @@
    * retrieved on the next call.
    *
    * Example Usage:
-   * @code Queue_t *commandQueue;
+   * @code
+   * Queue_t *commandQueue;
    * xQueueCreate(&commandQueue, 10);
    *
-   * // Consumer task: Process commands from queue void
-   * commandProcessorTask(Task_t *task, TaskParm_t *parm) {
+   * // Consumer task: Process commands from queue
+   * void commandProcessorTask(Task_t *task, TaskParm_t *parm) {
    *   QueueMessage_t **msg = null;
    *
-   *   // Try to receive a message if (OK(xQueueReceive(commandQueue, &msg))) {
+   *   // Try to receive a message
+   *   if (OK(xQueueReceive(commandQueue, &msg))) {
    *     // Message received successfully
    *
-   *     // Process based on message size and content if (msg->size == 1) {
-   *       // Single byte command uint8_t cmd = msg->message[0];
+   *     // Process based on message size and content
+   *     if (msg->size == 1) {
+   *       // Single byte command
+   *       uint8_t cmd = msg->message[0];
    *       handleCommand(cmd);
    *     } else if (msg->size == sizeof(SensorData_t)) {
-   *       // Structure message SensorData_t *data = (SensorData_t
-   * *)msg->message;
+   *       // Structure message
+   *       SensorData_t *data = (SensorData_t *)msg->message;
    *       processSensorData(data);
    *     }
    *
-   *     // IMPORTANT: Free the message structure xMemFree((Addr_t *)msg);
+   *     // IMPORTANT: Free the message structure
+   *     xMemFree((Addr_t *)msg);
    *   } else {
    *     // No messages available - queue empty
    *   }
    * }
    *
-   * // Complete producer-consumer example Queue_t *dataQueue;
+   * // Complete producer-consumer example
+   * Queue_t *dataQueue;
    *
-   * // Producer void producerTask(Task_t *task, TaskParm_t *parm) {
+   * // Producer
+   * void producerTask(Task_t *task, TaskParm_t *parm) {
    *   uint8_t data[4] = {0x01, 0x02, 0x03, 0x04};
    *   xQueueSend(dataQueue, sizeof(data), data);
    * }
    *
-   * // Consumer void consumerTask(Task_t *task, TaskParm_t *parm) {
+   * // Consumer
+   * void consumerTask(Task_t *task, TaskParm_t *parm) {
    *   QueueMessage_t **msg = null;
    *
-   *   // Check for messages first (optional optimization) Base_t numMessages;
+   *   // Check for messages first (optional optimization)
+   *   Base_t numMessages;
    *   if (OK(xQueueMessagesWaiting(dataQueue, &numMessages))) {
    *     if (numMessages > 0) {
-   *       // Messages available, receive one if (OK(xQueueReceive(dataQueue,
-   * &msg))) {
+   *       // Messages available, receive one
+   *       if (OK(xQueueReceive(dataQueue, &msg))) {
    *         // Process msg->message[0] through msg->message[msg->size-1]
-   * processData(msg->message, msg->size);
+   *         processData(msg->message, msg->size);
    *         xMemFree((Addr_t *)msg);
    *       }
    *     }
    *   }
    * }
    *
-   * // Process all pending messages Base_t isEmpty;
+   * // Process all pending messages
+   * Base_t isEmpty;
    * while (OK(xQueueIsQueueEmpty(dataQueue, &isEmpty)) && !isEmpty) {
    *   QueueMessage_t **msg = null;
    *   if (OK(xQueueReceive(dataQueue, &msg))) {
@@ -3911,12 +4031,15 @@
    * operations
    *
    * Example 1: Batch processing with lock
-   * @code Queue_t *eventQueue;
+   * @code
+   * Queue_t *eventQueue;
    *
    * void processBatch(void) {
-   *   // Lock to prevent new messages during batch xQueueLockQueue(eventQueue);
+   *   // Lock to prevent new messages during batch
+   *   xQueueLockQueue(eventQueue);
    *
-   *   // Process all current messages Base_t isEmpty;
+   *   // Process all current messages
+   *   Base_t isEmpty;
    *   if (OK(xQueueIsQueueEmpty(eventQueue, &isEmpty))) {
    *     while (!isEmpty) {
    *       QueueMessage_t *msg;
@@ -3928,23 +4051,28 @@
    *     }
    *   }
    *
-   *   // Unlock to resume message sending xQueueUnLockQueue(eventQueue);
+   *   // Unlock to resume message sending
+   *   xQueueUnLockQueue(eventQueue);
    * }
    * @endcode
    *
    * Example 2: Controlled shutdown
-   * @code Queue_t *commandQueue;
+   * @code
+   * Queue_t *commandQueue;
    *
    * void shutdownCommandProcessor(void) {
-   *   // Lock queue to prevent new commands xQueueLockQueue(commandQueue);
+   *   // Lock queue to prevent new commands
+   *   xQueueLockQueue(commandQueue);
    *
-   *   // Process remaining commands QueueMessage_t *msg;
+   *   // Process remaining commands
+   *   QueueMessage_t *msg;
    *   while (OK(xQueueReceive(commandQueue, &msg))) {
    *     executeCommand(&msg);
    *     xMemFree((Addr_t *)msg.value);
    *   }
    *
-   *   // Delete queue (no need to unlock) xQueueDelete(commandQueue);
+   *   // Delete queue (no need to unlock)
+   *   xQueueDelete(commandQueue);
    * }
    * @endcode
    *
@@ -3994,16 +4122,17 @@
    * - **Flow control**: Resume accepting messages after backpressure relieved
    *
    * Example 1: Lock/unlock pattern for batch processing
-   * @code Queue_t *dataQueue;
+   * @code
+   * Queue_t *dataQueue;
    *
    * void batchProcessor(void) {
-   *   // Lock to get consistent snapshot xQueueLockQueue(dataQueue);
+   *   // Lock to get consistent snapshot
+   *   xQueueLockQueue(dataQueue);
    *
    *   Base_t count;
    *   if (OK(xQueueMessagesWaiting(dataQueue, &count))) {
-   *     // Process exactly this many messages for (Base_t i = 0; i < count;
-   * i++)
-   * {
+   *     // Process exactly this many messages
+   *     for (Base_t i = 0; i < count; i++) {
    *       QueueMessage_t *msg;
    *       if (OK(xQueueReceive(dataQueue, &msg))) {
    *         processBatchItem(&msg);
@@ -4012,12 +4141,14 @@
    *     }
    *   }
    *
-   *   // Unlock to allow new messages xQueueUnLockQueue(dataQueue);
+   *   // Unlock to allow new messages
+   *   xQueueUnLockQueue(dataQueue);
    * }
    * @endcode
    *
    * Example 2: Conditional unlock based on processing result
-   * @code Queue_t *eventQueue;
+   * @code
+   * Queue_t *eventQueue;
    *
    * Base_t processCriticalEvents(void) {
    *   xQueueLockQueue(eventQueue);
@@ -4033,10 +4164,11 @@
    *   }
    *
    *   if (success) {
-   *     // Success - resume normal operation xQueueUnLockQueue(eventQueue);
+   *     // Success - resume normal operation
+   *     xQueueUnLockQueue(eventQueue);
    *   } else {
-   *     // Failure - leave locked for manual intervention logError("Critical
-   * event processing failed - queue locked");
+   *     // Failure - leave locked for manual intervention
+   *     logError("Critical event processing failed - queue locked");
    *   }
    *
    *   return success;
@@ -4100,20 +4232,22 @@
    * no longer needed
    *
    * Example 1: UART receive buffer
-   * @code StreamBuffer_t *uartRxStream;
+   * @code
+   * StreamBuffer_t *uartRxStream;
    *
-   * // Create stream during initialization if
-   * (OK(xStreamCreate(&uartRxStream))) {
+   * // Create stream during initialization
+   * if (OK(xStreamCreate(&uartRxStream))) {
    *   // Stream ready for use
    * }
    *
-   * // ISR or receive task sends bytes as they arrive void uartISR(void) {
+   * // ISR or receive task sends bytes as they arrive
+   * void uartISR(void) {
    *   Byte_t rxByte = UART_DATA_REG;
    *   xStreamSend(uartRxStream, rxByte);
    * }
    *
-   * // Processing task receives accumulated data void processUART(Task_t *task,
-   * TaskParm_t *parm) {
+   * // Processing task receives accumulated data
+   * void processUART(Task_t *task, TaskParm_t *parm) {
    *   HalfWord_t count;
    *   Byte_t *data;
    *
@@ -4127,27 +4261,26 @@
    * @endcode
    *
    * Example 2: Protocol parser with framing
-   * @code StreamBuffer_t *protocolStream;
+   * @code
+   * StreamBuffer_t *protocolStream;
    *
    * void setupProtocol(void) {
    *   xStreamCreate(&protocolStream);
    * }
    *
-   * // Producer accumulates bytes void receiveTask(Task_t *task, TaskParm_t
-   * parm)
-   * {
+   * // Producer accumulates bytes
+   * void receiveTask(Task_t *task, TaskParm_t *parm) {
    *   Byte_t receivedByte = getByteFromSource();
    *   xStreamSend(protocolStream, receivedByte);
    *
-   *   // Check if frame delimiter received if (receivedByte ==
-   * FRAME_END_MARKER) {
+   *   // Check if frame delimiter received
+   *   if (receivedByte == FRAME_END_MARKER) {
    *     xTaskNotifyGive(parserTask);  // Signal parser
    *   }
    * }
    *
-   * // Consumer processes complete frames void parserTask(Task_t *task,
-   * TaskParm_t *
-   * parm) {
+   * // Consumer processes complete frames
+   * void parserTask(Task_t *task, TaskParm_t *parm) {
    *   HalfWord_t frameSize;
    *   Byte_t *frame;
    *
@@ -4161,29 +4294,28 @@
    * @endcode
    *
    * Example 3: Sensor data streaming
-   * @code StreamBuffer_t *sensorStream;
+   * @code
+   * StreamBuffer_t *sensorStream;
    *
    * void initSensors(void) {
    *   xStreamCreate(&sensorStream);
    * }
    *
-   * // High-frequency sensor sampling void sampleSensor(Task_t *task,
-   * TaskParm_t *
-   * parm) {
+   * // High-frequency sensor sampling
+   * void sampleSensor(Task_t *task, TaskParm_t *parm) {
    *   Byte_t sample = readADC();
    *
    *   Base_t isFull;
    *   if (OK(xStreamIsFull(sensorStream, &isFull)) && isFull) {
-   *     // Stream full - handle overflow xStreamReset(sensorStream);  //
-   * Discard old data
+   *     // Stream full - handle overflow
+   *     xStreamReset(sensorStream);  // Discard old data
    *   }
    *
    *   xStreamSend(sensorStream, sample);
    * }
    *
-   * // Lower-frequency processing void processSamples(Task_t *task, TaskParm_t
-   * *
-   * parm) {
+   * // Lower-frequency processing
+   * void processSamples(Task_t *task, TaskParm_t *parm) {
    *   HalfWord_t sampleCount;
    *   Byte_t *samples;
    *
@@ -4260,19 +4392,23 @@
    * - **Resource management**: Free streams in resource-constrained systems
    *
    * Example 1: Basic stream cleanup
-   * @code StreamBuffer_t *tempStream;
+   * @code
+   * StreamBuffer_t *tempStream;
    *
-   * // Create stream for temporary operation if
-   * (OK(xStreamCreate(&tempStream))) {
-   *   // Use stream for data transfer xStreamSend(tempStream, 0x42);
+   * // Create stream for temporary operation
+   * if (OK(xStreamCreate(&tempStream))) {
+   *   // Use stream for data transfer
+   *   xStreamSend(tempStream, 0x42);
    *   // ... perform operations ...
    *
-   *   // Clean up when done xStreamDelete(tempStream);
+   *   // Clean up when done
+   *   xStreamDelete(tempStream);
    * }
    * @endcode
    *
    * Example 2: Communication channel lifecycle
-   * @code StreamBuffer_t *channelStream = null;
+   * @code
+   * StreamBuffer_t *channelStream = null;
    *
    * void openChannel(void) {
    *   if (OK(xStreamCreate(&channelStream))) {
@@ -4289,18 +4425,22 @@
    * @endcode
    *
    * Example 3: Error recovery with stream recreation
-   * @code StreamBuffer_t *dataStream;
+   * @code
+   * StreamBuffer_t *dataStream;
    *
    * void setupDataStream(void) {
    *   xStreamCreate(&dataStream);
    * }
    *
    * void resetCommunication(void) {
-   *   // Delete corrupted stream xStreamDelete(dataStream);
+   *   // Delete corrupted stream
+   *   xStreamDelete(dataStream);
    *
-   *   // Wait briefly for cleanup delayMs(10);
+   *   // Wait briefly for cleanup
+   *   delayMs(10);
    *
-   *   // Create fresh stream if (OK(xStreamCreate(&dataStream))) {
+   *   // Create fresh stream
+   *   if (OK(xStreamCreate(&dataStream))) {
    *     // Stream reset successful
    *   }
    * }
@@ -4376,24 +4516,27 @@
    * - **Event logging**: Record byte-oriented event codes or timestamps
    *
    * Example 1: UART transmit buffering
-   * @code StreamBuffer_t *uartTxStream;
+   * @code
+   * StreamBuffer_t *uartTxStream;
    *
    * void setupUART(void) {
    *   xStreamCreate(&uartTxStream);
    * }
    *
-   * // Application sends string to UART void sendString(const char *str) {
+   * // Application sends string to UART
+   * void sendString(const char *str) {
    *   while (*str) {
    *     if (ERROR(xStreamSend(uartTxStream, (Byte_t)*str))) {
-   *       // Stream full - wait for transmitter to drain delayMs(1);
+   *       // Stream full - wait for transmitter to drain
+   *       delayMs(1);
    *     } else {
    *       str++;
    *     }
    *   }
    * }
    *
-   * // UART task transmits buffered bytes void uartTransmitTask(Task_t *task,
-   * TaskParm_t *parm) {
+   * // UART task transmits buffered bytes
+   * void uartTransmitTask(Task_t *task, TaskParm_t *parm) {
    *   HalfWord_t count;
    *   Byte_t *data;
    *
@@ -4407,44 +4550,53 @@
    * @endcode
    *
    * Example 2: Protocol frame assembly
-   * @code StreamBuffer_t *protocolStream;
+   * @code
+   * StreamBuffer_t *protocolStream;
    *
-   * // Send protocol header, payload, and checksum Return_t
-   * sendProtocolFrame(Byte_t command, Byte_t *payload, HalfWord_t len) {
-   *   // Send start byte if (ERROR(xStreamSend(protocolStream, 0xAA))) {
+   * // Send protocol header, payload, and checksum
+   * Return_t sendProtocolFrame(Byte_t command, Byte_t *payload, HalfWord_t len) {
+   *   // Send start byte
+   *   if (ERROR(xStreamSend(protocolStream, 0xAA))) {
    *     return ReturnError;
    *   }
    *
-   *   // Send command if (ERROR(xStreamSend(protocolStream, command))) {
+   *   // Send command
+   *   if (ERROR(xStreamSend(protocolStream, command))) {
    *     return ReturnError;
    *   }
    *
-   *   // Send length if (ERROR(xStreamSend(protocolStream, (Byte_t)len))) {
+   *   // Send length
+   *   if (ERROR(xStreamSend(protocolStream, (Byte_t)len))) {
    *     return ReturnError;
    *   }
    *
-   *   // Send payload bytes for (HalfWord_t i = 0; i < len; i++) {
+   *   // Send payload bytes
+   *   for (HalfWord_t i = 0; i < len; i++) {
    *     if (ERROR(xStreamSend(protocolStream, payload[i]))) {
    *       return ReturnError;
    *     }
    *   }
    *
-   *   // Send checksum Byte_t checksum = calculateChecksum(command, payload,
-   * len);
+   *   // Send checksum
+   *   Byte_t checksum = calculateChecksum(command, payload, len);
    *   return xStreamSend(protocolStream, checksum);
    * }
    * @endcode
    *
    * Example 3: Sensor data streaming with overflow handling
-   * @code StreamBuffer_t *sensorStream;
+   * @code
+   * StreamBuffer_t *sensorStream;
    *
    * void sampleSensorTask(Task_t *task, TaskParm_t *parm) {
    *   Byte_t sample = readADC();
    *
-   *   // Try to send sample if (ERROR(xStreamSend(sensorStream, sample))) {
-   *     // Stream full - check how to handle overflow Base_t isFull;
+   *   // Try to send sample
+   *   if (ERROR(xStreamSend(sensorStream, sample))) {
+   *     // Stream full - check how to handle overflow
+   *     Base_t isFull;
    *     if (OK(xStreamIsFull(sensorStream, &isFull)) && isFull) {
-   *       // Option 1: Drop oldest data and reset xStreamReset(sensorStream);
+   *       // Option 1: Drop oldest data and reset
+   *       xStreamReset(sensorStream);
    *       xStreamSend(sensorStream, sample);
    *
    *       // Option 2: Notify error handler
@@ -4527,35 +4679,39 @@
    * flow
    *
    * Example 1: UART receive processing
-   * @code StreamBuffer_t *uartRxStream;
+   * @code
+   * StreamBuffer_t *uartRxStream;
    *
-   * // Producer (ISR or task) sends bytes to stream void uartISR(void) {
+   * // Producer (ISR or task) sends bytes to stream
+   * void uartISR(void) {
    *   if (UART_RX_READY) {
    *     Byte_t rxByte = UART_DATA_REG;
    *     xStreamSend(uartRxStream, rxByte);
    *   }
    * }
    *
-   * // Consumer task processes received data void processUARTTask(Task_t *task,
-   * TaskParm_t *parm) {
+   * // Consumer task processes received data
+   * void processUARTTask(Task_t *task, TaskParm_t *parm) {
    *   HalfWord_t byteCount;
    *   Byte_t *rxData;
    *
    *   if (OK(xStreamReceive(uartRxStream, &byteCount, &rxData))) {
    *     if (byteCount > 0) {
-   *       // Process received bytes for (HalfWord_t i = 0; i < byteCount; i++)
-   * {
+   *       // Process received bytes
+   *       for (HalfWord_t i = 0; i < byteCount; i++) {
    *         processCharacter(rxData[i]);
    *       }
    *
-   *       // Always free allocated memory xMemFree((Addr_t *)rxData);
+   *       // Always free allocated memory
+   *       xMemFree((Addr_t *)rxData);
    *     }
    *   }
    * }
    * @endcode
    *
    * Example 2: Protocol frame parsing
-   * @code StreamBuffer_t *protocolStream;
+   * @code
+   * StreamBuffer_t *protocolStream;
    *
    * void parseProtocolTask(Task_t *task, TaskParm_t *parm) {
    *   HalfWord_t frameSize;
@@ -4563,14 +4719,14 @@
    *
    *   if (OK(xStreamReceive(protocolStream, &frameSize, &frame))) {
    *     if (frameSize > 0) {
-   *       // Look for start byte (0xAA) for (HalfWord_t i = 0; i < frameSize;
-   * i++) {
+   *       // Look for start byte (0xAA)
+   *       for (HalfWord_t i = 0; i < frameSize; i++) {
    *         if (frame[i] == 0xAA && (i + 3) < frameSize) {
    *           Byte_t command = frame[i + 1];
    *           Byte_t length = frame[i + 2];
    *
-   *           // Verify complete frame available if ((i + 3 + length) <
-   * frameSize) {
+   *           // Verify complete frame available
+   *           if ((i + 3 + length) < frameSize) {
    *             Byte_t *payload = &frame[i + 3];
    *             processCommand(command, payload, length);
    *             i += 3 + length;  // Skip past this frame
@@ -4585,7 +4741,8 @@
    * @endcode
    *
    * Example 3: Sensor data batch processing
-   * @code StreamBuffer_t *sensorStream;
+   * @code
+   * StreamBuffer_t *sensorStream;
    *
    * #define MIN_SAMPLES 10
    *
@@ -4594,9 +4751,10 @@
    *   Byte_t *samples;
    *
    *   if (OK(xStreamReceive(sensorStream, &sampleCount, &samples))) {
-   *     // Only process if we have enough samples if (sampleCount >=
-   * MIN_SAMPLES) {
-   *       // Calculate statistics Word_t sum = 0;
+   *     // Only process if we have enough samples
+   *     if (sampleCount >= MIN_SAMPLES) {
+   *       // Calculate statistics
+   *       Word_t sum = 0;
    *       Byte_t min = 255, max = 0;
    *
    *       for (HalfWord_t i = 0; i < sampleCount; i++) {
@@ -4608,13 +4766,14 @@
    *       Byte_t average = (Byte_t)(sum / sampleCount);
    *       reportStatistics(average, min, max);
    *     } else if (sampleCount > 0) {
-   *       // Put samples back by re-sending them for (HalfWord_t i = 0; i <
-   * sampleCount; i++) {
+   *       // Put samples back by re-sending them
+   *       for (HalfWord_t i = 0; i < sampleCount; i++) {
    *         xStreamSend(sensorStream, samples[i]);
    *       }
    *     }
    *
-   *     // Always free even if we didn't process if (sampleCount > 0) {
+   *     // Always free even if we didn't process
+   *     if (sampleCount > 0) {
    *       xMemFree((Addr_t *)samples);
    *     }
    *   }
@@ -4622,25 +4781,28 @@
    * @endcode
    *
    * Example 4: Complete producer-consumer pattern
-   * @code StreamBuffer_t *dataStream;
+   * @code
+   * StreamBuffer_t *dataStream;
    * Task_t *producerTask, consumerTask;
    *
-   * // Producer accumulates data void producer(Task_t *task, TaskParm_t *parm)
-   * {
+   * // Producer accumulates data
+   * void producer(Task_t *task, TaskParm_t *parm) {
    *   Byte_t dataPoint = collectData();
    *
    *   if (OK(xStreamSend(dataStream, dataPoint))) {
-   *     // Check if buffer is getting full HalfWord_t available;
+   *     // Check if buffer is getting full
+   *     HalfWord_t available;
    *     if (OK(xStreamBytesAvailable(dataStream, &available))) {
    *       if (available >= 16) {
-   *         // Signal consumer to process data xTaskNotifyGive(consumerTask);
+   *         // Signal consumer to process data
+   *         xTaskNotifyGive(consumerTask);
    *       }
    *     }
    *   }
    * }
    *
-   * // Consumer processes batches void consumer(Task_t *task, TaskParm_t *parm)
-   * {
+   * // Consumer processes batches
+   * void consumer(Task_t *task, TaskParm_t *parm) {
    *   xTaskWait(1);  // Wait for notification from producer
    *
    *   HalfWord_t count;
@@ -4734,17 +4896,19 @@
    * quantity
    *
    * Example 1: Threshold-based data processing
-   * @code StreamBuffer_t *dataStream;
+   * @code
+   * StreamBuffer_t *dataStream;
    *
    * #define MIN_DATA_SIZE 16
    *
    * void processDataTask(Task_t *task, TaskParm_t *parm) {
    *   HalfWord_t available;
    *
-   *   // Check if enough data accumulated if
-   * (OK(xStreamBytesAvailable(dataStream, &available))) {
+   *   // Check if enough data accumulated
+   *   if (OK(xStreamBytesAvailable(dataStream, &available))) {
    *     if (available >= MIN_DATA_SIZE) {
-   *       // Enough data - retrieve and process HalfWord_t count;
+   *       // Enough data - retrieve and process
+   *       HalfWord_t count;
    *       Byte_t *data;
    *       if (OK(xStreamReceive(dataStream, &count, &data))) {
    *         processBatch(data, count);
@@ -4757,7 +4921,8 @@
    * @endcode
    *
    * Example 2: Producer flow control
-   * @code StreamBuffer_t *txStream;
+   * @code
+   * StreamBuffer_t *txStream;
    *
    * #define HIGH_WATER_MARK 28
    * #define LOW_WATER_MARK 8
@@ -4767,8 +4932,8 @@
    *   HalfWord_t buffered;
    *
    *   if (OK(xStreamBytesAvailable(txStream, &buffered))) {
-   *     // Implement hysteresis for flow control if (buffered >=
-   * HIGH_WATER_MARK) {
+   *     // Implement hysteresis for flow control
+   *     if (buffered >= HIGH_WATER_MARK) {
    *       throttled = 1;  // Stop sending
    *     } else if (buffered <= LOW_WATER_MARK) {
    *       throttled = 0;  // Resume sending
@@ -4783,25 +4948,29 @@
    * @endcode
    *
    * Example 3: Capacity checking before bulk send
-   * @code StreamBuffer_t *protocolStream;
+   * @code
+   * StreamBuffer_t *protocolStream;
    *
    * Return_t sendFrame(Byte_t *frame, HalfWord_t frameLen) {
    *   HalfWord_t available;
    *   HalfWord_t capacity;
    *
-   *   // Check current buffer usage if
-   * (OK(xStreamBytesAvailable(protocolStream, &available))) {
+   *   // Check current buffer usage
+   *   if (OK(xStreamBytesAvailable(protocolStream, &available))) {
    *     capacity = CONFIG_STREAM_BUFFER_BYTES - available;
    *
-   *     // Verify enough space for entire frame if (capacity >= frameLen) {
-   *       // Send all bytes for (HalfWord_t i = 0; i < frameLen; i++) {
+   *     // Verify enough space for entire frame
+   *     if (capacity >= frameLen) {
+   *       // Send all bytes
+   *       for (HalfWord_t i = 0; i < frameLen; i++) {
    *         if (ERROR(xStreamSend(protocolStream, frame[i]))) {
    *           return ReturnError;  // Unexpected failure
    *         }
    *       }
    *       return ReturnOK;
    *     } else {
-   *       // Not enough space - return error or wait return ReturnError;
+   *       // Not enough space - return error or wait
+   *       return ReturnError;
    *     }
    *   }
    *   return ReturnError;
@@ -4809,21 +4978,24 @@
    * @endcode
    *
    * Example 4: Monitoring with status reporting
-   * @code StreamBuffer_t *sensorStream;
+   * @code
+   * StreamBuffer_t *sensorStream;
    *
    * void monitorTask(Task_t *task, TaskParm_t *parm) {
    *   static HalfWord_t maxObserved = 0;
    *   HalfWord_t current;
    *
    *   if (OK(xStreamBytesAvailable(sensorStream, &current))) {
-   *     // Track high-water mark if (current > maxObserved) {
+   *     // Track high-water mark
+   *     if (current > maxObserved) {
    *       maxObserved = current;
    *     }
    *
-   *     // Calculate utilization percentage Byte_t utilization =
-   * (Byte_t)((current * 100) / CONFIG_STREAM_BUFFER_BYTES);
+   *     // Calculate utilization percentage
+   *     Byte_t utilization = (Byte_t)((current * 100) / CONFIG_STREAM_BUFFER_BYTES);
    *
-   *     // Report if approaching capacity if (utilization > 90) {
+   *     // Report if approaching capacity
+   *     if (utilization > 90) {
    *       logWarning("Stream buffer near capacity", utilization);
    *     }
    *   }
@@ -4887,62 +5059,74 @@
    * - **Channel cleanup**: Prepare stream for reuse without deallocating
    *
    * Example 1: Protocol error recovery
-   * @code StreamBuffer_t *protocolStream;
+   * @code
+   * StreamBuffer_t *protocolStream;
    *
    * void handleProtocolError(void) {
    *   // Error detected - discard partial/corrupted data
-   * xStreamReset(protocolStream);
+   *   xStreamReset(protocolStream);
    *
-   *   // Send resync request to peer sendResyncCommand();
+   *   // Send resync request to peer
+   *   sendResyncCommand();
    *
    *   // Stream now empty and ready for fresh data
    * }
    * @endcode
    *
    * Example 2: Timeout-based data discard
-   * @code StreamBuffer_t *rxStream;
+   * @code
+   * StreamBuffer_t *rxStream;
    * Timer_t *rxTimeout;
    *
    * void receiveTask(Task_t *task, TaskParm_t *parm) {
    *   Base_t timerExpired;
    *
-   *   // Check for receive timeout if (OK(xTimerHasTimerExpired(rxTimeout,
-   * &timerExpired)) && timerExpired) {
+   *   // Check for receive timeout
+   *   if (OK(xTimerHasTimerExpired(rxTimeout, &timerExpired)) && timerExpired) {
    *     HalfWord_t staleBytes;
    *
-   *     // Check if incomplete data waiting if
-   * (OK(xStreamBytesAvailable(rxStream, &staleBytes)) && staleBytes > 0) {
-   *       // Data incomplete after timeout - discard it xStreamReset(rxStream);
+   *     // Check if incomplete data waiting
+   *     if (OK(xStreamBytesAvailable(rxStream, &staleBytes)) && staleBytes > 0) {
+   *       // Data incomplete after timeout - discard it
+   *       xStreamReset(rxStream);
    *       logWarning("Receive timeout - data discarded");
    *     }
    *
-   *     // Reset timeout for next receive xTimerReset(rxTimeout);
+   *     // Reset timeout for next receive
+   *     xTimerReset(rxTimeout);
    *   }
    * }
    * @endcode
    *
    * Example 3: Overflow handling with reset
-   * @code StreamBuffer_t *sensorStream;
+   * @code
+   * StreamBuffer_t *sensorStream;
    *
    * void sampleSensor(Task_t *task, TaskParm_t *parm) {
    *   Byte_t sample = readADC();
    *   Base_t isFull;
    *
-   *   // Check if buffer full if (OK(xStreamIsFull(sensorStream, &isFull)) &&
-   * isFull) {
-   *     // Option 1: Drop oldest data, keep newest xStreamReset(sensorStream);
+   *   // Check if buffer full
+   *   if (OK(xStreamIsFull(sensorStream, &isFull)) && isFull) {
+   *     // Option 1: Drop oldest data, keep newest
+   *     xStreamReset(sensorStream);
    *     xStreamSend(sensorStream, sample);
    *
-   *     // Log overflow event overflowCount++;
+   *     // Log overflow event
+   *     overflowCount++;
    *   } else {
-   *     // Normal send xStreamSend(sensorStream, sample);
+   *     // Normal send
+   *     xStreamSend(sensorStream, sample);
    *   }
    * }
    * @endcode
    *
    * Example 4: State machine with stream cleanup
-   * @code typedef enum {
-   *   STATE_IDLE, STATE_RECEIVING, STATE_PROCESSING
+   * @code
+   * typedef enum {
+   *   STATE_IDLE,
+   *   STATE_RECEIVING,
+   *   STATE_PROCESSING
    * } CommState_t;
    *
    * StreamBuffer_t *commStream;
@@ -4952,7 +5136,7 @@
    *   switch (commState) {
    *     case STATE_IDLE:
    *       // Ensure stream clean when entering new transaction
-   * xStreamReset(commStream);
+   *       xStreamReset(commStream);
    *       commState = STATE_RECEIVING;
    *       break;
    *
@@ -4964,8 +5148,10 @@
    *       break;
    *
    *     case STATE_PROCESSING:
-   *       // Process received frame processFrame();
-   *       commState = STATE_IDLE;  // Will clear on next iteration break;
+   *       // Process received frame
+   *       processFrame();
+   *       commState = STATE_IDLE;  // Will clear on next iteration
+   *       break;
    *   }
    * }
    * @endcode
@@ -5027,14 +5213,16 @@
    * receives
    *
    * Example 1: Conditional receive
-   * @code StreamBuffer_t *dataStream;
+   * @code
+   * StreamBuffer_t *dataStream;
    *
    * void processTask(Task_t *task, TaskParm_t *parm) {
    *   Base_t isEmpty;
    *
-   *   // Check before attempting receive if (OK(xStreamIsEmpty(dataStream,
-   * &isEmpty)) && !isEmpty) {
-   *     // Data available - retrieve and process HalfWord_t count;
+   *   // Check before attempting receive
+   *   if (OK(xStreamIsEmpty(dataStream, &isEmpty)) && !isEmpty) {
+   *     // Data available - retrieve and process
+   *     HalfWord_t count;
    *     Byte_t *data;
    *     if (OK(xStreamReceive(dataStream, &count, &data))) {
    *       processData(data, count);
@@ -5046,16 +5234,18 @@
    * @endcode
    *
    * Example 2: Verify reset completion
-   * @code StreamBuffer_t *protocolStream;
+   * @code
+   * StreamBuffer_t *protocolStream;
    *
    * void resetProtocol(void) {
    *   xStreamReset(protocolStream);
    *
-   *   // Verify stream actually empty Base_t isEmpty;
+   *   // Verify stream actually empty
+   *   Base_t isEmpty;
    *   if (OK(xStreamIsEmpty(protocolStream, &isEmpty))) {
    *     if (isEmpty) {
-   *       // Reset confirmed - ready for new data protocolState =
-   * PROTOCOL_IDLE;
+   *       // Reset confirmed - ready for new data
+   *       protocolState = PROTOCOL_IDLE;
    *     } else {
    *       // Unexpected - reset failed?
    *       handleError();
@@ -5065,7 +5255,8 @@
    * @endcode
    *
    * Example 3: Communication idle detection
-   * @code StreamBuffer_t *rxStream;
+   * @code
+   * StreamBuffer_t *rxStream;
    * Timer_t *idleTimer;
    *
    * void monitorActivity(Task_t *task, TaskParm_t *parm) {
@@ -5073,12 +5264,14 @@
    *   Base_t timerExpired;
    *
    *   if (OK(xStreamIsEmpty(rxStream, &isEmpty)) && isEmpty) {
-   *     // No data waiting - check how long idle if
-   * (OK(xTimerHasTimerExpired(idleTimer, &timerExpired)) && timerExpired) {
-   *       // Idle timeout - enter power-saving mode enterLowPowerMode();
+   *     // No data waiting - check how long idle
+   *     if (OK(xTimerHasTimerExpired(idleTimer, &timerExpired)) && timerExpired) {
+   *       // Idle timeout - enter power-saving mode
+   *       enterLowPowerMode();
    *     }
    *   } else {
-   *     // Activity detected - reset idle timer xTimerReset(idleTimer);
+   *     // Activity detected - reset idle timer
+   *     xTimerReset(idleTimer);
    *   }
    * }
    * @endcode
@@ -5133,47 +5326,58 @@
    * - **Buffer health monitoring**: Track how often buffer reaches capacity
    *
    * Example 1: Pre-send capacity check
-   * @code StreamBuffer_t *txStream;
+   * @code
+   * StreamBuffer_t *txStream;
    *
    * Return_t sendByte(Byte_t data) {
    *   Base_t isFull;
    *
-   *   // Check capacity before sending if (OK(xStreamIsFull(txStream,
-   * &isFull))) {
+   *   // Check capacity before sending
+   *   if (OK(xStreamIsFull(txStream, &isFull))) {
    *     if (isFull) {
-   *       // Buffer full - return error or wait return ReturnError;
+   *       // Buffer full - return error or wait
+   *       return ReturnError;
    *     }
    *
-   *     // Space available - send byte return xStreamSend(txStream, data);
+   *     // Space available - send byte
+   *     return xStreamSend(txStream, data);
    *   }
    *   return ReturnError;
    * }
    * @endcode
    *
    * Example 2: Overflow handling with notification
-   * @code StreamBuffer_t *dataStream;
+   * @code
+   * StreamBuffer_t *dataStream;
    * Task_t *consumerTask;
    *
    * void producerTask(Task_t *task, TaskParm_t *parm) {
    *   Byte_t data = generateData();
    *   Base_t isFull;
    *
-   *   // Check if buffer full if (OK(xStreamIsFull(dataStream, &isFull)) &&
-   * isFull) {
-   *     // Wake up consumer to drain buffer xTaskNotifyGive(consumerTask);
+   *   // Check if buffer full
+   *   if (OK(xStreamIsFull(dataStream, &isFull)) && isFull) {
+   *     // Wake up consumer to drain buffer
+   *     xTaskNotifyGive(consumerTask);
    *
-   *     // Wait briefly for consumer delayMs(5);
+   *     // Wait briefly for consumer
+   *     delayMs(5);
    *   }
    *
-   *   // Attempt send if (ERROR(xStreamSend(dataStream, data))) {
-   *     // Still full - data lost logDataLoss();
+   *   // Attempt send
+   *   if (ERROR(xStreamSend(dataStream, data))) {
+   *     // Still full - data lost
+   *     logDataLoss();
    *   }
    * }
    * @endcode
    *
    * Example 3: Overflow strategy selection
-   * @code typedef enum {
-   *   OVERFLOW_DROP_OLDEST, OVERFLOW_DROP_NEWEST, OVERFLOW_ERROR
+   * @code
+   * typedef enum {
+   *   OVERFLOW_DROP_OLDEST,
+   *   OVERFLOW_DROP_NEWEST,
+   *   OVERFLOW_ERROR
    * } OverflowStrategy_t;
    *
    * StreamBuffer_t *sensorStream;
@@ -5185,26 +5389,31 @@
    *   if (OK(xStreamIsFull(sensorStream, &isFull)) && isFull) {
    *     switch (strategy) {
    *       case OVERFLOW_DROP_OLDEST:
-   *         // Clear buffer and add new sample xStreamReset(sensorStream);
+   *         // Clear buffer and add new sample
+   *         xStreamReset(sensorStream);
    *         xStreamSend(sensorStream, sample);
    *         break;
    *
    *       case OVERFLOW_DROP_NEWEST:
-   *         // Discard new sample, keep old data logDroppedSample();
+   *         // Discard new sample, keep old data
+   *         logDroppedSample();
    *         break;
    *
    *       case OVERFLOW_ERROR:
-   *         // Report error condition handleBufferOverflow();
+   *         // Report error condition
+   *         handleBufferOverflow();
    *         break;
    *     }
    *   } else {
-   *     // Normal send xStreamSend(sensorStream, sample);
+   *     // Normal send
+   *     xStreamSend(sensorStream, sample);
    *   }
    * }
    * @endcode
    *
    * Example 4: Buffer utilization monitoring
-   * @code StreamBuffer_t *commStream;
+   * @code
+   * StreamBuffer_t *commStream;
    *
    * typedef struct {
    *   Word_t fullCount;
@@ -5224,18 +5433,17 @@
    *     stats.fullCount++;
    *   }
    *
-   *   // Track peak utilization if (OK(xStreamBytesAvailable(commStream,
-   * &available))) {
-   *     Byte_t utilization = (Byte_t)((available * 100) /
-   * CONFIG_STREAM_BUFFER_BYTES);
+   *   // Track peak utilization
+   *   if (OK(xStreamBytesAvailable(commStream, &available))) {
+   *     Byte_t utilization = (Byte_t)((available * 100) / CONFIG_STREAM_BUFFER_BYTES);
    *     if (utilization > stats.peakUtilization) {
    *       stats.peakUtilization = utilization;
    *     }
    *   }
    *
-   *   // Report statistics periodically if (stats.totalChecks % 1000 == 0) {
-   *     Byte_t fullPercent = (Byte_t)((stats.fullCount * 100) /
-   * stats.totalChecks);
+   *   // Report statistics periodically
+   *   if (stats.totalChecks % 1000 == 0) {
+   *     Byte_t fullPercent = (Byte_t)((stats.fullCount * 100) / stats.totalChecks);
    *     reportStats(fullPercent, stats.peakUtilization);
    *   }
    * }
@@ -5305,46 +5513,52 @@
    * - **Resource validation**: Ensuring handles and resources are valid
    *
    * Example 1: Parameter validation with __AssertOnElse__()
-   * @code void processData(Byte_t *buffer, Size_t size) {
-   *   // Assert buffer is not null __AssertOnElse__(buffer != null, return);
+   * @code
+   * void processData(Byte_t *buffer, Size_t size) {
+   *   // Assert buffer is not null
+   *   __AssertOnElse__(buffer != null, return);
    *
-   *   // Assert size is reasonable __AssertOnElse__(size > 0 && size <=
-   * MAX_BUFFER_SIZE, return);
+   *   // Assert size is reasonable
+   *   __AssertOnElse__(size > 0 && size <= MAX_BUFFER_SIZE, return);
    *
-   *   // Proceed with processing - preconditions verified for (Size_t i = 0; i
-   * <
-   * size; i++) {
+   *   // Proceed with processing - preconditions verified
+   *   for (Size_t i = 0; i < size; i++) {
    *     processBuffer(buffer[i]);
    *   }
    * }
    * @endcode
    *
    * Example 2: State invariant checking
-   * @code typedef enum {
-   *   STATE_IDLE, STATE_ACTIVE, STATE_ERROR
+   * @code
+   * typedef enum {
+   *   STATE_IDLE,
+   *   STATE_ACTIVE,
+   *   STATE_ERROR
    * } SystemState_t;
    *
    * SystemState_t systemState = STATE_IDLE;
    *
    * void startOperation(void) {
-   *   // Assert we're in correct state to start __AssertOnElse__(systemState ==
-   * STATE_IDLE, return);
+   *   // Assert we're in correct state to start
+   *   __AssertOnElse__(systemState == STATE_IDLE, return);
    *
    *   systemState = STATE_ACTIVE;
    *   performOperation();
    *
-   *   // Assert valid ending state __AssertOnElse__(systemState == STATE_ACTIVE
-   * || systemState == STATE_ERROR, systemState = STATE_ERROR);
+   *   // Assert valid ending state
+   *   __AssertOnElse__(systemState == STATE_ACTIVE || systemState == STATE_ERROR,
+   *                    systemState = STATE_ERROR);
    * }
    * @endcode
    *
    * Example 3: Handle validation
-   * @code Return_t sendToQueue(Queue_t *queue, Byte_t *data, Size_t len) {
-   *   // Assert queue handle is valid __AssertOnElse__(queue != null, return
-   * ReturnError);
+   * @code
+   * Return_t sendToQueue(Queue_t *queue, Byte_t *data, Size_t len) {
+   *   // Assert queue handle is valid
+   *   __AssertOnElse__(queue != null, return ReturnError);
    *
-   *   // Assert data parameters are reasonable __AssertOnElse__(data != null,
-   * return ReturnError);
+   *   // Assert data parameters are reasonable
+   *   __AssertOnElse__(data != null, return ReturnError);
    *   __AssertOnElse__(len > 0, return ReturnError);
    *
    *   return xQueueSend(queue, len, data);
@@ -5353,11 +5567,12 @@
    *
    * Example 4: Array bounds checking
    * @code
-   * #define SENSOR_COUNT 8 Byte_t sensorReadings[SENSOR_COUNT];
+   * #define SENSOR_COUNT 8
+   * Byte_t sensorReadings[SENSOR_COUNT];
    *
    * Byte_t getSensorReading(Base_t sensorId) {
-   *   // Assert index is in valid range __AssertOnElse__(sensorId <
-   * SENSOR_COUNT, return 0);
+   *   // Assert index is in valid range
+   *   __AssertOnElse__(sensorId < SENSOR_COUNT, return 0);
    *
    *   return sensorReadings[sensorId];
    * }
@@ -5451,21 +5666,27 @@
    * - Memory pool establishment: Set up heap and kernel memory allocators
    *
    * Example 1: Basic application initialization
-   * @code int main(void) {
-   *   // First thing: initialize HeliOS if (ERROR(xSystemInit())) {
+   * @code
+   * int main(void) {
+   *   // First thing: initialize HeliOS
+   *   if (ERROR(xSystemInit())) {
    *     // Initialization failed - cannot proceed
-   *     // On embedded systems, might enter error loop while (1) {
+   *     // On embedded systems, might enter error loop
+   *     while (1) {
    *       // Flash error LED or output diagnostic
    *     }
    *   }
    *
-   *   // System ready - create tasks Task_t *taskHandle = null;
+   *   // System ready - create tasks
+   *   Task_t *taskHandle = null;
    *   xTaskCreate(&taskHandle, "MainTask", sensorTask, null);
    *   xTaskResume(taskHandle);
    *
-   *   // Start scheduler xTaskStartScheduler();
+   *   // Start scheduler
+   *   xTaskStartScheduler();
    *
-   *   // Never reached return 0;
+   *   // Never reached
+   *   return 0;
    * }
    * @endcode
    *
@@ -5477,10 +5698,12 @@
    *   Return_t res = xSystemInit();
    *
    *   if (OK(res)) {
-   *     // Get and validate system information SystemInfo_t **sysInfo = null;
+   *     // Get and validate system information
+   *     SystemInfo_t **sysInfo = null;
    *     if (OK(xSystemGetSystemInfo(&sysInfo))) {
-   *       printf("Initialized %s v%s\n", sysInfo->productName,
-   * sysInfo->productVersion);
+   *       printf("Initialized %s v%s\n",
+   *              sysInfo->productName,
+   *              sysInfo->productVersion);
    *       xMemFree(sysInfo);
    *     }
    *   }
@@ -5493,17 +5716,21 @@
    *     return -1;
    *   }
    *
-   *   // Continue with application setup return 0;
+   *   // Continue with application setup
+   *   return 0;
    * }
    * @endcode
    *
    * Example 3: Memory configuration validation after init
-   * @code int main(void) {
-   *   // Initialize system if (ERROR(xSystemInit())) {
+   * @code
+   * int main(void) {
+   *   // Initialize system
+   *   if (ERROR(xSystemInit())) {
    *     return -1;
    *   }
    *
-   *   // Verify memory configuration is adequate xMemStats *heapStats = null;
+   *   // Verify memory configuration is adequate
+   *   xMemStats *heapStats = null;
    *   if (OK(xMemGetHeapStats(&heapStats))) {
    *     if (heapStats->regionSizeInBytes < 4096) {
    *       // Warning: limited memory available
@@ -5520,17 +5747,21 @@
    *
    * Example 4: Multiple subsystem initialization
    * @code
-   * // Application-specific initialization sequence Return_t appInit(void) {
-   *   // Step 1: Initialize HeliOS (MUST be first) if (ERROR(xSystemInit())) {
+   * // Application-specific initialization sequence
+   * Return_t appInit(void) {
+   *   // Step 1: Initialize HeliOS (MUST be first)
+   *   if (ERROR(xSystemInit())) {
    *     return ReturnError;
    *   }
    *
-   *   // Step 2: Initialize device drivers xDevice uartDev = null;
+   *   // Step 2: Initialize device drivers
+   *   xDevice uartDev = null;
    *   if (ERROR(xDeviceInitDevice("UART0   ", &uartDev, myUARTDriver))) {
    *     return ReturnError;
    *   }
    *
-   *   // Step 3: Create application tasks Task_t *commTask = null;
+   *   // Step 3: Create application tasks
+   *   Task_t *commTask = null;
    *   if (ERROR(xTaskCreate(&commTask, "CommTask", commHandler, uartDev))) {
    *     return ReturnError;
    *   }
@@ -5633,26 +5864,31 @@
    *
    * Example 1: Assertion failure handler
    * @code
-   * // Custom assertion behavior using halt void assertionHandler(const char
-   * file, int line) {
+   * // Custom assertion behavior using halt
+   * void assertionHandler(const char *file, int line) {
    *   // Log assertion information if possible
-   *   #ifdef DEBUG_UART printf("ASSERTION FAILED: %s:%d\n", file, line);
+   *   #ifdef DEBUG_UART
+   *   printf("ASSERTION FAILED: %s:%d\n", file, line);
    *   #endif
    *
-   *   // Halt system - no recovery possible xSystemHalt();
+   *   // Halt system - no recovery possible
+   *   xSystemHalt();
    *
    *   // Never reached
    * }
    * @endcode
    *
    * Example 2: Critical error handling
-   * @code void criticalErrorHandler(ErrorCode error) {
-   *   // Flash error code on LED if available for (int i = 0; i < error; i++) {
+   * @code
+   * void criticalErrorHandler(ErrorCode error) {
+   *   // Flash error code on LED if available
+   *   for (int i = 0; i < error; i++) {
    *     toggleErrorLED();
    *     delayMs(200);
    *   }
    *
-   *   // Critical error - cannot continue xSystemHalt();
+   *   // Critical error - cannot continue
+   *   xSystemHalt();
    * }
    *
    * void sensorTask(Task_t *task, TaskParm_t *parm) {
@@ -5660,7 +5896,7 @@
    *
    *   if (ERROR(xDeviceSimpleRead(sensorDevice, 128, buffer))) {
    *     // Sensor communication critical for safety
-   * criticalErrorHandler(ERROR_SENSOR_COMM);
+   *     criticalErrorHandler(ERROR_SENSOR_COMM);
    *   }
    *
    *   // Process sensor data
@@ -5677,7 +5913,8 @@
    *
    *   if (*stackCanary != STACK_CANARY) {
    *     // Stack overflow detected!
-   *     #ifdef DEBUG_OUTPUT printf("FATAL: Stack overflow detected\n");
+   *     #ifdef DEBUG_OUTPUT
+   *     printf("FATAL: Stack overflow detected\n");
    *     #endif
    *
    *     xSystemHalt();  // Stop immediately
@@ -5692,20 +5929,24 @@
    * @endcode
    *
    * Example 4: Watchdog-aware halt
-   * @code void safeHalt(void) {
+   * @code
+   * void safeHalt(void) {
    *   // Disable watchdog before halting to prevent continuous resets
-   *   #ifdef WATCHDOG_ENABLED disableWatchdog();
+   *   #ifdef WATCHDOG_ENABLED
+   *   disableWatchdog();
    *   #endif
    *
    *   // Output diagnostic information
-   *   #ifdef DEBUG_MODE SystemInfo_t **info = null;
+   *   #ifdef DEBUG_MODE
+   *   SystemInfo_t **info = null;
    *   if (OK(xSystemGetSystemInfo(&info))) {
    *     printf("System halted. Tasks: %d\n", info->numberOfTasks);
    *     xMemFree(info);
    *   }
    *   #endif
    *
-   *   // Halt system xSystemHalt();
+   *   // Halt system
+   *   xSystemHalt();
    * }
    * @endcode
    *
@@ -5797,15 +6038,18 @@
    * - Debug output: Include system details in error reports or crash dumps
    *
    * Example 1: Basic system information logging
-   * @code void logSystemInfo(void) {
+   * @code
+   * void logSystemInfo(void) {
    *   SystemInfo_t **sysInfo = null;
    *
    *   if (OK(xSystemGetSystemInfo(&sysInfo))) {
-   *     printf("System: %s v%s\n", sysInfo->productName,
-   * sysInfo->productVersion);
+   *     printf("System: %s v%s\n",
+   *            sysInfo->productName,
+   *            sysInfo->productVersion);
    *     printf("Active tasks: %d\n", sysInfo->numberOfTasks);
    *
-   *     // Clean up allocated memory xMemFree(sysInfo);
+   *     // Clean up allocated memory
+   *     xMemFree(sysInfo);
    *   } else {
    *     printf("Failed to get system info\n");
    *   }
@@ -5832,15 +6076,17 @@
    *     return ReturnError;
    *   }
    *
-   *   // Parse version string (assumes "X.Y.Z" format) int major, minor, patch;
+   *   // Parse version string (assumes "X.Y.Z" format)
+   *   int major, minor, patch;
    *   sscanf(sysInfo->productVersion, "%d.%d.%d", &major, &minor, &patch);
    *
    *   Return_t result = ReturnOK;
    *   if (major < REQUIRED_MAJOR_VERSION ||
-   *       (major == REQUIRED_MAJOR_VERSION && minor < REQUIRED_MINOR_VERSION))
-   * {
+   *       (major == REQUIRED_MAJOR_VERSION && minor < REQUIRED_MINOR_VERSION)) {
    *     printf("ERROR: HeliOS version %s too old (need %d.%d+)\n",
-   * sysInfo->productVersion, REQUIRED_MAJOR_VERSION, REQUIRED_MINOR_VERSION);
+   *            sysInfo->productVersion,
+   *            REQUIRED_MAJOR_VERSION,
+   *            REQUIRED_MINOR_VERSION);
    *     result = ReturnError;
    *   }
    *
@@ -5850,14 +6096,16 @@
    * @endcode
    *
    * Example 3: Runtime task monitoring
-   * @code void monitoringTask(Task_t *task, TaskParm_t *parm) {
+   * @code
+   * void monitoringTask(Task_t *task, TaskParm_t *parm) {
    *   static Base_t lastTaskCount = 0;
    *   SystemInfo_t **sysInfo = null;
    *
    *   if (OK(xSystemGetSystemInfo(&sysInfo))) {
    *     if (sysInfo->numberOfTasks != lastTaskCount) {
-   *       printf("Task count changed: %d -> %d\n", lastTaskCount,
-   * sysInfo->numberOfTasks);
+   *       printf("Task count changed: %d -> %d\n",
+   *              lastTaskCount,
+   *              sysInfo->numberOfTasks);
    *       lastTaskCount = sysInfo->numberOfTasks;
    *     }
    *
@@ -5867,17 +6115,21 @@
    * @endcode
    *
    * Example 4: Sending system info over UART
-   * @code void sendSystemInfoToHost(xDevice uart) {
+   * @code
+   * void sendSystemInfoToHost(xDevice uart) {
    *   SystemInfo_t **sysInfo = null;
    *
    *   if (OK(xSystemGetSystemInfo(&sysInfo))) {
-   *     // Format as JSON for easy parsing by host char buffer[128];
+   *     // Format as JSON for easy parsing by host
+   *     char buffer[128];
    *     snprintf(buffer, sizeof(buffer),
    *              "{\"os\":\"%s\",\"version\":\"%s\",\"tasks\":%d}\n",
-   * sysInfo->productName, sysInfo->productVersion, sysInfo->numberOfTasks);
+   *              sysInfo->productName,
+   *              sysInfo->productVersion,
+   *              sysInfo->numberOfTasks);
    *
-   *     // Send over UART xDeviceSimpleWrite(uart, strlen(buffer),
-   * (Byte_t*)buffer);
+   *     // Send over UART
+   *     xDeviceSimpleWrite(uart, strlen(buffer), (Byte_t*)buffer);
    *
    *     xMemFree(sysInfo);
    *   }
@@ -5962,10 +6214,13 @@
    * memory management of this parameter is the responsibility of the caller.
    *
    * Example Usage:
-   * @code void blinkLED(Task_t *task, TaskParm_t *parm) {
-   *   // Access parameter if needed int *ledPin = (int*)parm;
+   * @code
+   * void blinkLED(Task_t *task, TaskParm_t *parm) {
+   *   // Access parameter if needed
+   *   int *ledPin = (int*)parm;
    *
-   *   // Task logic here toggleLED(*ledPin);
+   *   // Task logic here
+   *   toggleLED(*ledPin);
    *
    *   // Task yields when function returns
    * }
@@ -5974,13 +6229,16 @@
    *   Task_t *ledTask;
    *   static int pin = 13;  // Must persist beyond task creation
    *
-   *   // Create task (starts in suspended state) if (OK(xTaskCreate(&ledTask,
-   * "LED     ", blinkLED, (TaskParm_t *)&pin))) {
-   *     // Set task to run every 100ms xTaskChangePeriod(ledTask, 100);
+   *   // Create task (starts in suspended state)
+   *   if (OK(xTaskCreate(&ledTask, "LED ", blinkLED, (TaskParm_t *)&pin))) {
+   *     // Set task to run every 100ms
+   *     xTaskChangePeriod(ledTask, 100);
    *
-   *     // Activate the task xTaskResume(ledTask);
+   *     // Activate the task
+   *     xTaskResume(ledTask);
    *
-   *     // Start scheduler xTaskStartScheduler();
+   *     // Start scheduler
+   *     xTaskStartScheduler();
    *   }
    * }
    * @endcode
@@ -6044,18 +6302,19 @@
    * any dynamically allocated memory used by the task.
    *
    * Example Usage:
-   * @code Task_t *temporaryTask;
+   * @code
+   * Task_t *temporaryTask;
    *
-   * // Create a task for one-time initialization if
-   * (OK(xTaskCreate(&temporaryTask, "InitTask", initFunction, null))) {
+   * // Create a task for one-time initialization
+   * if (OK(xTaskCreate(&temporaryTask, "InitTask", initFunction, null))) {
    *   xTaskResume(temporaryTask);
    *   xTaskStartScheduler();
    *
    *   // Later, after initialization is complete (scheduler suspended)
-   * xTaskSuspendAll();
+   *   xTaskSuspendAll();
    *
-   *   // Delete the task as it's no longer needed if
-   * (OK(xTaskDelete(temporaryTask))) {
+   *   // Delete the task as it's no longer needed
+   *   if (OK(xTaskDelete(temporaryTask))) {
    *     // Task successfully deleted
    *   }
    *
@@ -6101,16 +6360,19 @@
    * - **Task coordination**: One task finding and controlling related tasks
    *
    * Example 1: Find and notify a task by name
-   * @code Return_t notifyTaskByName(const char *taskName) {
+   * @code
+   * Return_t notifyTaskByName(const char *taskName) {
    *   Task_t *targetTask;
    *   Byte_t paddedName[CONFIG_TASK_NAME_BYTES];
    *
-   *   // Prepare padded name (CONFIG_TASK_NAME_BYTES = 8) memset(paddedName, 0,
-   * sizeof(paddedName));
+   *   // Prepare padded name (CONFIG_TASK_NAME_BYTES = 8)
+   *   memset(paddedName, 0, sizeof(paddedName));
    *   strncpy((char*)paddedName, taskName, sizeof(paddedName));
    *
-   *   // Find the task if (OK(xTaskGetHandleByName(&targetTask, paddedName))) {
-   *     // Notify the task if (OK(xTaskNotifyGive(targetTask))) {
+   *   // Find the task
+   *   if (OK(xTaskGetHandleByName(&targetTask, paddedName))) {
+   *     // Notify the task
+   *     if (OK(xTaskNotifyGive(targetTask))) {
    *       return ReturnOK;
    *     }
    *   }
@@ -6121,16 +6383,18 @@
    * @endcode
    *
    * Example 2: Suspend task by name from command handler
-   * @code void handleCommand(const char *cmd) {
+   * @code
+   * void handleCommand(const char *cmd) {
    *   if (strncmp(cmd, "suspend ", 8) == 0) {
    *     Task_t *task;
    *     Byte_t taskName[CONFIG_TASK_NAME_BYTES];
    *
-   *     // Extract and pad task name memset(taskName, 0, sizeof(taskName));
+   *     // Extract and pad task name
+   *     memset(taskName, 0, sizeof(taskName));
    *     strncpy((char*)taskName, cmd + 8, sizeof(taskName));
    *
-   *     // Find and suspend the task if (OK(xTaskGetHandleByName(&task,
-   * taskName))) {
+   *     // Find and suspend the task
+   *     if (OK(xTaskGetHandleByName(&task, taskName))) {
    *       if (OK(xTaskSuspend(task))) {
    *         printf("Task '%s' suspended\n", taskName);
    *       }
@@ -6142,7 +6406,8 @@
    * @endcode
    *
    * Example 3: Check if specific tasks are running
-   * @code Base_t areSystemTasksRunning(void) {
+   * @code
+   * Base_t areSystemTasksRunning(void) {
    *   const char *requiredTasks[] = {
    *     "Monitor",
    *     "Logger",
@@ -6156,11 +6421,12 @@
    *     Byte_t paddedName[CONFIG_TASK_NAME_BYTES];
    *     TaskState_t state;
    *
-   *     // Prepare name memset(paddedName, 0, sizeof(paddedName));
+   *     // Prepare name
+   *     memset(paddedName, 0, sizeof(paddedName));
    *     strncpy((char*)paddedName, requiredTasks[i], sizeof(paddedName));
    *
-   *     // Check if task exists and is running if
-   * (ERROR(xTaskGetHandleByName(&task, paddedName))) {
+   *     // Check if task exists and is running
+   *     if (ERROR(xTaskGetHandleByName(&task, paddedName))) {
    *       logError("Required task not found: %s", requiredTasks[i]);
    *       return 0;
    *     }
@@ -6178,14 +6444,16 @@
    * @endcode
    *
    * Example 4: Build task name from pattern
-   * @code Return_t getSensorTask(Base_t sensorId, Task_t **task) {
+   * @code
+   * Return_t getSensorTask(Base_t sensorId, Task_t **task) {
    *   Byte_t taskName[CONFIG_TASK_NAME_BYTES];
    *
    *   // Build task name: "Sensor0", "Sensor1", etc.
    *   memset(taskName, 0, sizeof(taskName));
    *   snprintf((char*)taskName, sizeof(taskName), "Sensor%u", sensorId);
    *
-   *   // Find the sensor task if (OK(xTaskGetHandleByName(task, taskName))) {
+   *   // Find the sensor task
+   *   if (OK(xTaskGetHandleByName(task, taskName))) {
    *     return ReturnOK;
    *   }
    *
@@ -6254,23 +6522,26 @@
    * - **Compact references**: Storing task references as small integers
    *
    * Example 1: Iterate through all tasks
-   * @code void inspectAllTasks(void) {
+   * @code
+   * void inspectAllTasks(void) {
    *   Base_t numTasks;
    *   Task_t *task;
    *
-   *   // Get total task count if (ERROR(xTaskGetNumberOfTasks(&numTasks))) {
+   *   // Get total task count
+   *   if (ERROR(xTaskGetNumberOfTasks(&numTasks))) {
    *     return;
    *   }
    *
    *   printf("Inspecting %u tasks:\n", numTasks);
    *
-   *   // Iterate through each task by ID for (Base_t id = 0; id < numTasks;
-   * id++) {
+   *   // Iterate through each task by ID
+   *   for (Base_t id = 0; id < numTasks; id++) {
    *     if (OK(xTaskGetHandleById(&task, id))) {
    *       TaskInfo_t **info = null;
    *
    *       if (OK(xTaskGetTaskInfo(task, &info))) {
-   *         printf("  Task %u: %s (state: %d)\n", id, info->name, info->state);
+   *         printf("  Task %u: %s (state: %d)\n",
+   *                id, info->name, info->state);
    *         xMemFree((Addr_t *)info);
    *       }
    *     }
@@ -6280,7 +6551,8 @@
    *
    * Example 2: Task array management
    * @code
-   * #define MAX_WORKER_TASKS 8 Task_t *workerTasks[MAX_WORKER_TASKS];
+   * #define MAX_WORKER_TASKS 8
+   * Task_t *workerTasks[MAX_WORKER_TASKS];
    * Base_t workerTaskIds[MAX_WORKER_TASKS];
    * Base_t workerCount = 0;
    *
@@ -6288,9 +6560,10 @@
    *   Task_t *newTask;
    *   Base_t taskId;
    *
-   *   // Create the task if (OK(xTaskCreate(&newTask, name, workerFunction,
-   * null))) {
-   *     // Get its ID if (OK(xTaskGetId(newTask, &taskId))) {
+   *   // Create the task
+   *   if (OK(xTaskCreate(&newTask, name, workerFunction, null))) {
+   *     // Get its ID
+   *     if (OK(xTaskGetId(newTask, &taskId))) {
    *       workerTasks[workerCount] = newTask;
    *       workerTaskIds[workerCount] = taskId;
    *       workerCount++;
@@ -6301,8 +6574,8 @@
    * void notifyWorker(Base_t workerIndex) {
    *   Task_t *task;
    *
-   *   // Look up task by stored ID if (OK(xTaskGetHandleById(&task,
-   * workerTaskIds[workerIndex]))) {
+   *   // Look up task by stored ID
+   *   if (OK(xTaskGetHandleById(&task, workerTaskIds[workerIndex]))) {
    *     xTaskNotifyGive(task);
    *   }
    * }
@@ -6310,7 +6583,8 @@
    *
    * Example 3: Configuration-driven task control
    * @code
-   * // Configuration might specify task IDs to enable/disable typedef struct {
+   * // Configuration might specify task IDs to enable/disable
+   * typedef struct {
    *   Base_t taskId;
    *   Base_t enabled;
    * } TaskConfig_t;
@@ -6333,20 +6607,22 @@
    * @endcode
    *
    * Example 4: Find task by ID with error handling
-   * @code Return_t processTaskById(Base_t taskId) {
+   * @code
+   * Return_t processTaskById(Base_t taskId) {
    *   Task_t *task;
    *   TaskState_t state;
    *
-   *   // Verify task exists if (ERROR(xTaskGetHandleById(&task, taskId))) {
+   *   // Verify task exists
+   *   if (ERROR(xTaskGetHandleById(&task, taskId))) {
    *     logError("Task ID %u not found or deleted", taskId);
    *     return ReturnError;
    *   }
    *
-   *   // Check task is in valid state if (OK(xTaskGetTaskState(task, &state)))
-   * {
+   *   // Check task is in valid state
+   *   if (OK(xTaskGetTaskState(task, &state))) {
    *     if (state == TaskStateRunning) {
-   *       // Perform operation on running task return
-   * performTaskOperation(task);
+   *       // Perform operation on running task
+   *       return performTaskOperation(task);
    *     } else {
    *       logWarning("Task ID %u not running (state: %d)", taskId, state);
    *     }
@@ -6435,7 +6711,8 @@
    * - Capacity planning: Determine if system can handle additional tasks
    *
    * Example 1: Basic runtime statistics display
-   * @code void displayTaskStats(void) {
+   * @code
+   * void displayTaskStats(void) {
    *   TaskRunTimeStats_t **stats = null;
    *   Base_t taskCount = 0;
    *
@@ -6444,7 +6721,9 @@
    *
    *     for (Base_t i = 0; i < taskCount; i++) {
    *       printf("  Task ID %d: Total=%lu ticks, Last=%lu ticks\n",
-   * stats[i].taskId, stats[i].totalRunTime, stats[i].lastRunTime);
+   *              stats[i].taskId,
+   *              stats[i].totalRunTime,
+   *              stats[i].lastRunTime);
    *     }
    *
    *     xMemFree(stats);
@@ -6455,18 +6734,20 @@
    * @endcode
    *
    * Example 2: CPU utilization percentage calculation
-   * @code void showCPUUtilization(void) {
+   * @code
+   * void showCPUUtilization(void) {
    *   TaskRunTimeStats_t **stats = null;
    *   Base_t taskCount = 0;
    *
    *   if (OK(xTaskGetAllRunTimeStats(&stats, &taskCount))) {
-   *     // Calculate total system runtime unsigned long totalTime = 0;
+   *     // Calculate total system runtime
+   *     unsigned long totalTime = 0;
    *     for (Base_t i = 0; i < taskCount; i++) {
    *       totalTime += stats[i].totalRunTime;
    *     }
    *
-   *     // Display percentage utilization per task printf("CPU
-   * Utilization:\n");
+   *     // Display percentage utilization per task
+   *     printf("CPU Utilization:\n");
    *     for (Base_t i = 0; i < taskCount; i++) {
    *       float percent = (stats[i].totalRunTime * 100.0f) / totalTime;
    *       printf("  Task %d: %.2f%%\n", stats[i].taskId, percent);
@@ -6489,18 +6770,19 @@
    *     return;
    *   }
    *
-   *   // Calculate total runtime unsigned long totalTime = 0;
+   *   // Calculate total runtime
+   *   unsigned long totalTime = 0;
    *   for (Base_t i = 0; i < taskCount; i++) {
    *     totalTime += stats[i].totalRunTime;
    *   }
    *
-   *   // Identify tasks exceeding threshold printf("Tasks exceeding %0.f%%
-   * CPU:\n", CPU_THRESHOLD_PERCENT);
+   *   // Identify tasks exceeding threshold
+   *   printf("Tasks exceeding %0.f%% CPU:\n", CPU_THRESHOLD_PERCENT);
    *   for (Base_t i = 0; i < taskCount; i++) {
    *     float percent = (stats[i].totalRunTime * 100.0f) / totalTime;
    *     if (percent > CPU_THRESHOLD_PERCENT) {
-   *       printf("  WARNING: Task %d using %.2f%% CPU\n", stats[i].taskId,
-   * percent);
+   *       printf("  WARNING: Task %d using %.2f%% CPU\n",
+   *              stats[i].taskId, percent);
    *     }
    *   }
    *
@@ -6509,7 +6791,8 @@
    * @endcode
    *
    * Example 4: Periodic monitoring with trend detection
-   * @code void monitoringTask(Task_t *task, TaskParm_t *parm) {
+   * @code
+   * void monitoringTask(Task_t *task, TaskParm_t *parm) {
    *   static unsigned long lastTotalRuntime[32] = {0};
    *   TaskRunTimeStats_t **stats = null;
    *   Base_t taskCount = 0;
@@ -6519,8 +6802,8 @@
    *       unsigned long delta = stats[i].totalRunTime - lastTotalRuntime[i];
    *
    *       if (delta > 10000) {  // More than 10000 ticks since last check
-   * printf("Task %d execution increased significantly: +%lu ticks\n",
-   * stats[i].taskId, delta);
+   *         printf("Task %d execution increased significantly: +%lu ticks\n",
+   *                stats[i].taskId, delta);
    *       }
    *
    *       lastTotalRuntime[i] = stats[i].totalRunTime;
@@ -6627,7 +6910,8 @@
    * execution time
    *
    * Example 1: Monitor specific critical task
-   * @code void checkSensorTaskPerformance(Task_t *sensorTask) {
+   * @code
+   * void checkSensorTaskPerformance(Task_t *sensorTask) {
    *   TaskRunTimeStats_t **stats = null;
    *
    *   if (OK(xTaskGetTaskRunTimeStats(sensorTask, &stats))) {
@@ -6656,7 +6940,9 @@
    *   Return_t result = ReturnOK;
    *   if (stats->lastRunTime > MAX_EXECUTION_TIME_TICKS) {
    *     printf("WARNING: Task %d exceeded max execution time: %lu > %d\n",
-   * stats->taskId, stats->lastRunTime, MAX_EXECUTION_TIME_TICKS);
+   *            stats->taskId,
+   *            stats->lastRunTime,
+   *            MAX_EXECUTION_TIME_TICKS);
    *     result = ReturnError;
    *   }
    *
@@ -6666,21 +6952,23 @@
    * @endcode
    *
    * Example 3: Periodic task profiling
-   * @code void profileTask(Task_t *task, TaskParm_t *parm) {
+   * @code
+   * void profileTask(Task_t *task, TaskParm_t *parm) {
    *   static unsigned long lastTotalRuntime = 0;
    *   static unsigned long callCount = 0;
    *   TaskRunTimeStats_t **stats = null;
    *
-   *   // Get stats for the monitored task (passed as parameter) Task_t *
-   * monitoredTask = (Task_t *)parm;
+   *   // Get stats for the monitored task (passed as parameter)
+   *   Task_t *monitoredTask = (Task_t *)parm;
    *
    *   if (OK(xTaskGetTaskRunTimeStats(monitoredTask, &stats))) {
    *     unsigned long delta = stats->totalRunTime - lastTotalRuntime;
    *     callCount++;
    *
-   *     if (callCount % 100 == 0) {  // Report every 100 samples printf("Task
-   * %d: Average execution per sample: %lu ticks\n", stats->taskId, delta /
-   * 100);
+   *     if (callCount % 100 == 0) {  // Report every 100 samples
+   *       printf("Task %d: Average execution per sample: %lu ticks\n",
+   *              stats->taskId,
+   *              delta / 100);
    *       lastTotalRuntime = stats->totalRunTime;
    *     }
    *
@@ -6690,17 +6978,17 @@
    * @endcode
    *
    * Example 4: Compare task execution before and after optimization
-   * @code typedef struct {
+   * @code
+   * typedef struct {
    *   unsigned long totalBefore;
    *   unsigned long totalAfter;
    * } OptimizationResults;
    *
-   * void measureOptimizationImpact(Task_t *task, OptimizationResults *results)
-   * {
+   * void measureOptimizationImpact(Task_t *task, OptimizationResults *results) {
    *   TaskRunTimeStats_t **stats = null;
    *
-   *   // Measure before optimization if (OK(xTaskGetTaskRunTimeStats(task,
-   * &stats))) {
+   *   // Measure before optimization
+   *   if (OK(xTaskGetTaskRunTimeStats(task, &stats))) {
    *     results->totalBefore = stats->totalRunTime;
    *     xMemFree(stats);
    *   }
@@ -6708,8 +6996,8 @@
    *   // ... perform optimization ...
    *   // ... let task run for measurement period ...
    *
-   *   // Measure after optimization if (OK(xTaskGetTaskRunTimeStats(task,
-   * &stats))) {
+   *   // Measure after optimization
+   *   if (OK(xTaskGetTaskRunTimeStats(task, &stats))) {
    *     results->totalAfter = stats->totalRunTime;
    *     xMemFree(stats);
    *
@@ -6793,7 +7081,8 @@
    * - **Dynamic arrays**: Allocating arrays sized to hold all task data
    *
    * Example 1: Enumerate and display all tasks
-   * @code void listAllTasks(void) {
+   * @code
+   * void listAllTasks(void) {
    *   Base_t taskCount;
    *
    *   if (OK(xTaskGetNumberOfTasks(&taskCount))) {
@@ -6805,10 +7094,10 @@
    *
    *       if (OK(xTaskGetHandleById(&task, id))) {
    *         if (OK(xTaskGetTaskInfo(task, &info))) {
-   *           printf("  %u: %s [%s]\n", id, info->name, info->state ==
-   * TaskStateRunning ? "Running" :
+   *           printf("  %u: %s [%s]\n", id, info->name,
+   *                  info->state == TaskStateRunning ? "Running" :
    *                  info->state == TaskStateSuspended ? "Suspended" :
-   *  "Waiting");
+   *                  "Waiting");
    *           xMemFree((Addr_t *)info);
    *         }
    *       }
@@ -6827,11 +7116,11 @@
    *
    *   if (OK(xTaskGetNumberOfTasks(&taskCount))) {
    *     if (taskCount < EXPECTED_TASK_COUNT) {
-   *       logWarning("Task count below expected: %u (expected %u)", taskCount,
-   * EXPECTED_TASK_COUNT);
+   *       logWarning("Task count below expected: %u (expected %u)",
+   *                  taskCount, EXPECTED_TASK_COUNT);
    *     } else if (taskCount > MAX_TASK_COUNT) {
-   *       logError("Task count exceeds maximum: %u (max %u)", taskCount,
-   * MAX_TASK_COUNT);
+   *       logError("Task count exceeds maximum: %u (max %u)",
+   *                taskCount, MAX_TASK_COUNT);
    *     } else {
    *       logInfo("Task count normal: %u tasks", taskCount);
    *     }
@@ -6840,32 +7129,37 @@
    * @endcode
    *
    * Example 3: Allocate array for all task info
-   * @code Return_t analyzeAllTasks(void) {
+   * @code
+   * Return_t analyzeAllTasks(void) {
    *   Base_t taskCount;
    *   TaskInfo_t **allInfo = null;
    *
-   *   // Get task count if (ERROR(xTaskGetNumberOfTasks(&taskCount))) {
+   *   // Get task count
+   *   if (ERROR(xTaskGetNumberOfTasks(&taskCount))) {
    *     return ReturnError;
    *   }
    *
-   *   // Allocate array to hold all task info Size_t arraySize =
-   * sizeof(TaskInfo_t *) * taskCount;
+   *   // Allocate array to hold all task info
+   *   Size_t arraySize = sizeof(TaskInfo_t *) * taskCount;
    *   if (ERROR(xMemAlloc((volatile Addr_t **)&allInfo, arraySize))) {
    *     return ReturnError;
    *   }
    *
-   *   // Collect info for each task for (Base_t i = 0; i < taskCount; i++) {
+   *   // Collect info for each task
+   *   for (Base_t i = 0; i < taskCount; i++) {
    *     Task_t *task;
    *     TaskInfo_t **info = null;
    *
    *     if (OK(xTaskGetHandleById(&task, i))) {
    *       if (OK(xTaskGetTaskInfo(task, &info))) {
-   *         allInfo[i] = *info;  // Copy to array xMemFree((Addr_t *)info);
+   *         allInfo[i] = *info;  // Copy to array
+   *         xMemFree((Addr_t *)info);
    *       }
    *     }
    *   }
    *
-   *   // Analyze tasks... analyzeTaskArray(allInfo, taskCount);
+   *   // Analyze tasks...
+   *   analyzeTaskArray(allInfo, taskCount);
    *
    *   xMemFree((Addr_t *)allInfo);
    *   return ReturnOK;
@@ -6884,15 +7178,16 @@
    *     Base_t taskCount;
    *
    *     if (OK(xTaskGetNumberOfTasks(&taskCount))) {
-   *       // Assuming 1 main task + EXPECTED_WORKERS if (taskCount >= (1 +
-   * EXPECTED_WORKERS)) {
+   *       // Assuming 1 main task + EXPECTED_WORKERS
+   *       if (taskCount >= (1 + EXPECTED_WORKERS)) {
    *         logInfo("All worker tasks ready");
    *         return ReturnOK;
    *       }
    *     }
    *
-   *     // Wait a bit for tasks to be created xTaskDelayUntil(10);  // 10 ticks
-   * retries++;
+   *     // Wait a bit for tasks to be created
+   *     xTaskDelayUntil(10);  // 10 ticks
+   *     retries++;
    *   }
    *
    *   logError("Timeout waiting for worker tasks");
@@ -6957,16 +7252,19 @@
    * - **Diagnostic logging**: Recording task status for troubleshooting
    *
    * Example 1: Check task state and log status
-   * @code void checkTaskHealth(Task_t *task, const char *expectedName) {
+   * @code
+   * void checkTaskHealth(Task_t *task, const char *expectedName) {
    *   TaskInfo_t **info = null;
    *
    *   if (OK(xTaskGetTaskInfo(task, &info))) {
    *     logInfo("Task: %s", info->name);
-   *     logInfo("  State: %s", info->state == TaskStateRunning ? "Running" :
+   *     logInfo("  State: %s",
+   *             info->state == TaskStateRunning ? "Running" :
    *             info->state == TaskStateSuspended ? "Suspended" : "Waiting");
    *
-   *     // Verify task is as expected if (strncmp((char*)info->name,
-   * expectedName, CONFIG_TASK_NAME_BYTES) != 0) {
+   *     // Verify task is as expected
+   *     if (strncmp((char*)info->name, expectedName,
+   *                 CONFIG_TASK_NAME_BYTES) != 0) {
    *       logWarning("Task name mismatch!");
    *     }
    *
@@ -6974,13 +7272,15 @@
    *       logWarning("Task not running!");
    *     }
    *
-   *     // Always free the allocated info structure xMemFree((Addr_t *)info);
+   *     // Always free the allocated info structure
+   *     xMemFree((Addr_t *)info);
    *   }
    * }
    * @endcode
    *
    * Example 2: Monitor task runtime statistics
-   * @code void profileTask(Task_t *task) {
+   * @code
+   * void profileTask(Task_t *task) {
    *   TaskInfo_t **info = null;
    *
    *   if (OK(xTaskGetTaskInfo(task, &info))) {
@@ -6988,7 +7288,8 @@
    *     printf("  Total Runtime: %lu ticks\n", info->totalRunTime);
    *     printf("  Run Count: %lu\n", info->runCount);
    *
-   *     // Calculate average runtime per execution if (info->runCount > 0) {
+   *     // Calculate average runtime per execution
+   *     if (info->runCount > 0) {
    *       Word_t avgRuntime = info->totalRunTime / info->runCount;
    *       printf("  Avg Runtime: %lu ticks/run\n", avgRuntime);
    *     }
@@ -6999,20 +7300,24 @@
    * @endcode
    *
    * Example 3: Find and inspect task by name
-   * @code Return_t inspectTaskByName(const char *taskName) {
+   * @code
+   * Return_t inspectTaskByName(const char *taskName) {
    *   Task_t *task;
    *   TaskInfo_t **info = null;
    *   Byte_t paddedName[CONFIG_TASK_NAME_BYTES];
    *
-   *   // Prepare padded name memset(paddedName, 0, sizeof(paddedName));
+   *   // Prepare padded name
+   *   memset(paddedName, 0, sizeof(paddedName));
    *   strncpy((char*)paddedName, taskName, sizeof(paddedName));
    *
-   *   // Find task if (ERROR(xTaskGetHandleByName(&task, paddedName))) {
+   *   // Find task
+   *   if (ERROR(xTaskGetHandleByName(&task, paddedName))) {
    *     logError("Task '%s' not found", taskName);
    *     return ReturnError;
    *   }
    *
-   *   // Get detailed info if (OK(xTaskGetTaskInfo(task, &info))) {
+   *   // Get detailed info
+   *   if (OK(xTaskGetTaskInfo(task, &info))) {
    *     printf("Task Information:\n");
    *     printf("  Name: %s\n", info->name);
    *     printf("  State: %d\n", info->state);
@@ -7027,7 +7332,8 @@
    * @endcode
    *
    * Example 4: Periodic task health monitoring
-   * @code void monitorCriticalTasks(void) {
+   * @code
+   * void monitorCriticalTasks(void) {
    *   Task_t *watchdogTask;
    *   Byte_t taskName[CONFIG_TASK_NAME_BYTES] = "Watchdog";
    *
@@ -7035,15 +7341,16 @@
    *     TaskInfo_t **info = null;
    *
    *     if (OK(xTaskGetTaskInfo(watchdogTask, &info))) {
-   *       // Check if watchdog is running if (info->state != TaskStateRunning)
-   * {
-   *         logCritical("Watchdog task not running! State: %d", info->state);
-   *         // Attempt to resume xTaskResume(watchdogTask);
+   *       // Check if watchdog is running
+   *       if (info->state != TaskStateRunning) {
+   *         logCritical("Watchdog task not running! State: %d",
+   *                     info->state);
+   *         // Attempt to resume
+   *         xTaskResume(watchdogTask);
    *       }
    *
-   *       // Check if watchdog is executing regularly static Word_t
-   * lastRunCount
-   * = 0;
+   *       // Check if watchdog is executing regularly
+   *       static Word_t lastRunCount = 0;
    *       if (info->runCount == lastRunCount) {
    *         logWarning("Watchdog task may be stuck");
    *       }
@@ -7126,7 +7433,8 @@
    * - **Load balancing**: Analyze task distribution and CPU utilization
    *
    * Example 1: Display complete system task status
-   * @code void displaySystemStatus(void) {
+   * @code
+   * void displaySystemStatus(void) {
    *   TaskInfo_t **allInfo = null;
    *   Base_t taskCount;
    *
@@ -7141,17 +7449,19 @@
    *         allInfo[i].state == TaskStateRunning ? "Running" :
    *         allInfo[i].state == TaskStateSuspended ? "Suspended" : "Waiting";
    *
-   *       printf("%-10u %-12s %-12s %-15lu\n", i, allInfo[i].name, stateStr,
-   * allInfo[i].totalRunTime);
+   *       printf("%-10u %-12s %-12s %-15lu\n",
+   *              i, allInfo[i].name, stateStr, allInfo[i].totalRunTime);
    *     }
    *
-   *     // Always free the array xMemFree((Addr_t *)allInfo);
+   *     // Always free the array
+   *     xMemFree((Addr_t *)allInfo);
    *   }
    * }
    * @endcode
    *
    * Example 2: Find tasks in specific states
-   * @code void findSuspendedTasks(void) {
+   * @code
+   * void findSuspendedTasks(void) {
    *   TaskInfo_t **allInfo = null;
    *   Base_t taskCount;
    *   Base_t suspendedCount = 0;
@@ -7176,23 +7486,24 @@
    * @endcode
    *
    * Example 3: Analyze CPU utilization across tasks
-   * @code void analyzeCPUUsage(void) {
+   * @code
+   * void analyzeCPUUsage(void) {
    *   TaskInfo_t **allInfo = null;
    *   Base_t taskCount;
    *
    *   if (OK(xTaskGetAllTaskInfo(&allInfo, &taskCount))) {
    *     Word_t totalRuntime = 0;
    *
-   *     // Calculate total runtime for (Base_t i = 0; i < taskCount; i++) {
+   *     // Calculate total runtime
+   *     for (Base_t i = 0; i < taskCount; i++) {
    *       totalRuntime += allInfo[i].totalRunTime;
    *     }
    *
    *     if (totalRuntime > 0) {
    *       printf("CPU Usage by Task:\n");
    *
-   *       // Calculate and display percentage for each task for (Base_t i = 0;
-   * i
-   * < taskCount; i++) {
+   *       // Calculate and display percentage for each task
+   *       for (Base_t i = 0; i < taskCount; i++) {
    *         Byte_t percentage = (Byte_t)((allInfo[i].totalRunTime * 100) /
    *                                     totalRuntime);
    *         printf("  %-12s: %3u%%\n", allInfo[i].name, percentage);
@@ -7219,12 +7530,14 @@
    *     return ReturnError;
    *   }
    *
-   *   // Verify expected task count if (taskCount != EXPECTED_TASKS) {
-   *     logWarning("Task count mismatch: expected %u, got %u", EXPECTED_TASKS,
-   * taskCount);
+   *   // Verify expected task count
+   *   if (taskCount != EXPECTED_TASKS) {
+   *     logWarning("Task count mismatch: expected %u, got %u",
+   *                EXPECTED_TASKS, taskCount);
    *   }
    *
-   *   // Count tasks by state for (Base_t i = 0; i < taskCount; i++) {
+   *   // Count tasks by state
+   *   for (Base_t i = 0; i < taskCount; i++) {
    *     if (allInfo[i].state == TaskStateRunning) {
    *       runningCount++;
    *     } else if (allInfo[i].state == TaskStateSuspended) {
@@ -7233,8 +7546,8 @@
    *     }
    *   }
    *
-   *   logInfo("Health check: %u running, %u suspended", runningCount,
-   * suspendedCount);
+   *   logInfo("Health check: %u running, %u suspended",
+   *           runningCount, suspendedCount);
    *
    *   xMemFree((Addr_t *)allInfo);
    *   return ReturnOK;
@@ -7325,7 +7638,8 @@
    * - System visualization: Display task states in monitoring tools
    *
    * Example 1: Verify task state before operation
-   * @code Return_t safeTaskOperation(Task_t *task) {
+   * @code
+   * Return_t safeTaskOperation(Task_t *task) {
    *   TaskState_t state;
    *
    *   if (ERROR(xTaskGetTaskState(task, &state))) {
@@ -7337,12 +7651,14 @@
    *     return ReturnError;
    *   }
    *
-   *   // Task is running - safe to proceed return ReturnOK;
+   *   // Task is running - safe to proceed
+   *   return ReturnOK;
    * }
    * @endcode
    *
    * Example 2: Debug output with state information
-   * @code void debugPrintTaskState(Task_t *task, const char *taskName) {
+   * @code
+   * void debugPrintTaskState(Task_t *task, const char *taskName) {
    *   TaskState_t state;
    *
    *   if (OK(xTaskGetTaskState(task, &state))) {
@@ -7368,7 +7684,8 @@
    * @endcode
    *
    * Example 3: Monitoring task for stuck state
-   * @code void monitorTask(Task_t *task, TaskParm_t *parm) {
+   * @code
+   * void monitorTask(Task_t *task, TaskParm_t *parm) {
    *   static TaskState_t lastState = TaskStateRunning;
    *   static int sameStateCount = 0;
    *   Task_t *monitoredTask = (Task_t *)parm;
@@ -7379,7 +7696,7 @@
    *       sameStateCount++;
    *       if (sameStateCount > 1000 && currentState == TaskStateWaiting) {
    *         printf("WARNING: Task stuck in Waiting state for %d checks\n",
-   * sameStateCount);
+   *                sameStateCount);
    *       }
    *     } else {
    *       sameStateCount = 0;
@@ -7390,25 +7707,28 @@
    * @endcode
    *
    * Example 4: Conditional task resume based on state
-   * @code Return_t ensureTaskRunning(Task_t *task) {
+   * @code
+   * Return_t ensureTaskRunning(Task_t *task) {
    *   TaskState_t state;
    *
    *   if (ERROR(xTaskGetTaskState(task, &state))) {
    *     return ReturnError;
    *   }
    *
-   *   // If suspended, resume it if (state == TaskStateSuspended) {
+   *   // If suspended, resume it
+   *   if (state == TaskStateSuspended) {
    *     printf("Task was suspended - resuming\n");
    *     return xTaskResume(task);
    *   }
    *
-   *   // If waiting, send notification to unblock if (state ==
-   * TaskStateWaiting) {
+   *   // If waiting, send notification to unblock
+   *   if (state == TaskStateWaiting) {
    *     printf("Task was waiting - sending notification\n");
    *     return xTaskNotifyGive(task);
    *   }
    *
-   *   // Already running return ReturnOK;
+   *   // Already running
+   *   return ReturnOK;
    * }
    * @endcode
    *
@@ -7505,7 +7825,8 @@
    * - Reverse lookup: Verify task handle corresponds to expected name
    *
    * Example 1: Basic task name retrieval for debugging
-   * @code void debugTask(Task_t *task) {
+   * @code
+   * void debugTask(Task_t *task) {
    *   Byte_t *name = null;
    *
    *   if (OK(xTaskGetName(task, &name))) {
@@ -7518,12 +7839,15 @@
    * @endcode
    *
    * Example 2: Error reporting with task name
-   * @code void reportTaskError(Task_t *task, const char *errorMsg) {
+   * @code
+   * void reportTaskError(Task_t *task, const char *errorMsg) {
    *   Byte_t *taskName = null;
    *
    *   if (OK(xTaskGetName(task, &taskName))) {
-   *     printf("ERROR in task '%.*s': %s\n", CONFIG_TASK_NAME_BYTES, taskName,
-   * errorMsg);
+   *     printf("ERROR in task '%.*s': %s\n",
+   *            CONFIG_TASK_NAME_BYTES,
+   *            taskName,
+   *            errorMsg);
    *     xMemFree(taskName);
    *   } else {
    *     printf("ERROR in unknown task: %s\n", errorMsg);
@@ -7532,18 +7856,20 @@
    * @endcode
    *
    * Example 3: Verify task handle corresponds to expected name
-   * @code Return_t verifyTaskHandle(Task_t *task, const char *expectedName) {
+   * @code
+   * Return_t verifyTaskHandle(Task_t *task, const char *expectedName) {
    *   Byte_t *actualName = null;
    *
    *   if (ERROR(xTaskGetName(task, &actualName))) {
    *     return ReturnError;  // Invalid handle
    *   }
    *
-   *   // Compare names (using strncmp for safety) Return_t result = ReturnOK;
-   *   if (strncmp((char*)actualName, expectedName, CONFIG_TASK_NAME_BYTES) !=
-   * 0) {
-   *     printf("WARNING: Expected task '%s' but got '%.8s'\n", expectedName,
-   * actualName);
+   *   // Compare names (using strncmp for safety)
+   *   Return_t result = ReturnOK;
+   *   if (strncmp((char*)actualName, expectedName, CONFIG_TASK_NAME_BYTES) != 0) {
+   *     printf("WARNING: Expected task '%s' but got '%.8s'\n",
+   *            expectedName,
+   *            actualName);
    *     result = ReturnError;
    *   }
    *
@@ -7553,7 +7879,8 @@
    * @endcode
    *
    * Example 4: Build list of all task names
-   * @code void listAllTaskNames(void) {
+   * @code
+   * void listAllTaskNames(void) {
    *   Base_t taskCount = 0;
    *
    *   if (ERROR(xTaskGetNumberOfTasks(&taskCount))) {
@@ -7562,11 +7889,15 @@
    *
    *   printf("System Tasks (%d total):\n", taskCount);
    *
-   *   // Get all task info TaskInfo_t **taskInfo = null;
+   *   // Get all task info
+   *   TaskInfo_t **taskInfo = null;
    *   if (OK(xTaskGetAllTaskInfo(&taskInfo, &taskCount))) {
    *     for (Base_t i = 0; i < taskCount; i++) {
-   *       printf("  %d. %.*s (ID: %d)\n", i + 1, CONFIG_TASK_NAME_BYTES,
-   * taskInfo[i].name, taskInfo[i].id);
+   *       printf("  %d. %.*s (ID: %d)\n",
+   *              i + 1,
+   *              CONFIG_TASK_NAME_BYTES,
+   *              taskInfo[i].name,
+   *              taskInfo[i].id);
    *     }
    *     xMemFree(taskInfo);
    *   }
@@ -7667,7 +7998,8 @@
    * - Communication protocols: Send task IDs over serial/network interfaces
    *
    * Example 1: Basic task ID retrieval
-   * @code void printTaskId(Task_t *task) {
+   * @code
+   * void printTaskId(Task_t *task) {
    *   Base_t taskId;
    *
    *   if (OK(xTaskGetId(task, &taskId))) {
@@ -7680,7 +8012,8 @@
    *
    * Example 2: Task-specific data array using IDs as indices
    * @code
-   * #define MAX_TASKS 16 typedef struct {
+   * #define MAX_TASKS 16
+   * typedef struct {
    *   unsigned long executionCount;
    *   unsigned long errorCount;
    * } TaskMetrics;
@@ -7705,13 +8038,15 @@
    * @endcode
    *
    * Example 3: Compact logging with task IDs
-   * @code typedef struct {
+   * @code
+   * typedef struct {
    *   Base_t taskId;
    *   unsigned long timestamp;
    *   Byte_t eventCode;
    * } LogEntry;
    *
-   * #define LOG_SIZE 128 LogEntry eventLog[LOG_SIZE];
+   * #define LOG_SIZE 128
+   * LogEntry eventLog[LOG_SIZE];
    * int logIndex = 0;
    *
    * void logEvent(Task_t *task, Byte_t eventCode) {
@@ -7727,21 +8062,26 @@
    *
    * void printLog(void) {
    *   for (int i = 0; i < LOG_SIZE; i++) {
-   *     printf("Task %d: Event 0x%02X at %lu\n", eventLog[i].taskId,
-   * eventLog[i].eventCode, eventLog[i].timestamp);
+   *     printf("Task %d: Event 0x%02X at %lu\n",
+   *            eventLog[i].taskId,
+   *            eventLog[i].eventCode,
+   *            eventLog[i].timestamp);
    *   }
    * }
    * @endcode
    *
    * Example 4: ID-based task lookup and verification
-   * @code Return_t verifyTaskById(Base_t expectedId) {
-   *   // Get handle by ID Task_t *task = null;
+   * @code
+   * Return_t verifyTaskById(Base_t expectedId) {
+   *   // Get handle by ID
+   *   Task_t *task = null;
    *   if (ERROR(xTaskGetHandleById(&task, expectedId))) {
    *     printf("ERROR: No task with ID %d\n", expectedId);
    *     return ReturnError;
    *   }
    *
-   *   // Verify ID matches (round-trip test) Base_t retrievedId;
+   *   // Verify ID matches (round-trip test)
+   *   Base_t retrievedId;
    *   if (OK(xTaskGetId(task, &retrievedId))) {
    *     if (retrievedId == expectedId) {
    *       printf("Task ID %d verified\n", expectedId);
@@ -7844,13 +8184,16 @@
    * protocol
    *
    * Example 1: Clear notification before starting operation
-   * @code void processData(Task_t *task, TaskParm_t *parm) {
+   * @code
+   * void processData(Task_t *task, TaskParm_t *parm) {
    *   // Clear any stale notifications from previous iterations
-   * xTaskNotifyStateClear(task);
+   *   xTaskNotifyStateClear(task);
    *
-   *   // Perform data processing doWork();
+   *   // Perform data processing
+   *   doWork();
    *
-   *   // Now wait for fresh notification TaskNotification_t *notification;
+   *   // Now wait for fresh notification
+   *   TaskNotification_t *notification;
    *   if (OK(xTaskNotifyTake(task, &notification))) {
    *     // Process notification value
    *   }
@@ -7858,52 +8201,63 @@
    * @endcode
    *
    * Example 2: Error recovery with notification cleanup
-   * @code Return_t recoverFromError(Task_t *task) {
-   *   // Clear any notifications that arrived during error state if
-   * (ERROR(xTaskNotifyStateClear(task))) {
+   * @code
+   * Return_t recoverFromError(Task_t *task) {
+   *   // Clear any notifications that arrived during error state
+   *   if (ERROR(xTaskNotifyStateClear(task))) {
    *     return ReturnError;
    *   }
    *
-   *   // Reset task state resetTaskState();
+   *   // Reset task state
+   *   resetTaskState();
    *
-   *   // Task ready for fresh operation return ReturnOK;
+   *   // Task ready for fresh operation
+   *   return ReturnOK;
    * }
    * @endcode
    *
    * Example 3: State machine reset
-   * @code typedef enum {
-   *   STATE_IDLE, STATE_PROCESSING, STATE_ERROR
+   * @code
+   * typedef enum {
+   *   STATE_IDLE,
+   *   STATE_PROCESSING,
+   *   STATE_ERROR
    * } TaskState;
    *
    * TaskState currentState = STATE_IDLE;
    *
    * void resetStateMachine(Task_t *task) {
-   *   // Clear any pending notifications xTaskNotifyStateClear(task);
+   *   // Clear any pending notifications
+   *   xTaskNotifyStateClear(task);
    *
-   *   // Reset state to idle currentState = STATE_IDLE;
+   *   // Reset state to idle
+   *   currentState = STATE_IDLE;
    *
    *   printf("State machine reset to IDLE\n");
    * }
    * @endcode
    *
    * Example 4: Timeout with notification discard
-   * @code void taskWithTimeout(Task_t *task, TaskParm_t *parm) {
+   * @code
+   * void taskWithTimeout(Task_t *task, TaskParm_t *parm) {
    *   static int waitCounter = 0;
    *   TaskNotification_t *notification;
    *   Base_t isWaiting;
    *
-   *   // Check if notification is pending if
-   * (OK(xTaskNotificationIsWaiting(task, &isWaiting)) && isWaiting) {
-   *     // Notification available - process it if (OK(xTaskNotifyTake(task,
-   * &notification))) {
+   *   // Check if notification is pending
+   *   if (OK(xTaskNotificationIsWaiting(task, &isWaiting)) && isWaiting) {
+   *     // Notification available - process it
+   *     if (OK(xTaskNotifyTake(task, &notification))) {
    *       processNotification(&notification);
    *       waitCounter = 0;
    *     }
    *   } else {
-   *     // No notification - increment timeout counter waitCounter++;
+   *     // No notification - increment timeout counter
+   *     waitCounter++;
    *     if (waitCounter > 100) {
    *       printf("Timeout waiting for notification\n");
-   *       // Clear any notifications and reset xTaskNotifyStateClear(task);
+   *       // Clear any notifications and reset
+   *       xTaskNotifyStateClear(task);
    *       waitCounter = 0;
    *     }
    *   }
@@ -7997,40 +8351,47 @@
    * - Timeout implementation: Combine with counters for custom timeout behavior
    *
    * Example 1: Poll for notification without blocking
-   * @code void pollingTask(Task_t *task, TaskParm_t *parm) {
+   * @code
+   * void pollingTask(Task_t *task, TaskParm_t *parm) {
    *   Base_t hasNotification;
    *
-   *   // Check if notification is waiting if
-   * (OK(xTaskNotificationIsWaiting(task, &hasNotification))) {
+   *   // Check if notification is waiting
+   *   if (OK(xTaskNotificationIsWaiting(task, &hasNotification))) {
    *     if (hasNotification) {
-   *       // Notification present - process it TaskNotification_t notification;
+   *       // Notification present - process it
+   *       TaskNotification_t notification;
    *       if (OK(xTaskNotifyTake(task, &notification))) {
    *         processNotification(&notification);
    *       }
    *     } else {
-   *       // No notification - do other work performBackgroundTasks();
+   *       // No notification - do other work
+   *       performBackgroundTasks();
    *     }
    *   }
    * }
    * @endcode
    *
    * Example 2: Conditional processing based on notification
-   * @code void smartTask(Task_t *task, TaskParm_t *parm) {
+   * @code
+   * void smartTask(Task_t *task, TaskParm_t *parm) {
    *   Base_t hasWork;
    *
    *   if (OK(xTaskNotificationIsWaiting(task, &hasWork)) && hasWork) {
-   *     // High-priority: Process notification first TaskNotification_t *notif;
+   *     // High-priority: Process notification first
+   *     TaskNotification_t *notif;
    *     xTaskNotifyTake(task, &notif);
    *     handleUrgentWork(&notif);
    *   } else {
-   *     // Low-priority: Do regular housekeeping performMaintenanceTasks();
+   *     // Low-priority: Do regular housekeeping
+   *     performMaintenanceTasks();
    *   }
    * }
    * @endcode
    *
    * Example 3: Multi-task notification monitoring
    * @code
-   * // Global task handles Task_t *sensorTask, commTask, storageTask;
+   * // Global task handles
+   * Task_t *sensorTask, commTask, storageTask;
    *
    * void monitorNotifications(void) {
    *   Base_t pending;
@@ -8065,15 +8426,16 @@
    *
    *   if (OK(xTaskNotificationIsWaiting(task, &hasNotification))) {
    *     if (hasNotification) {
-   *       // Notification arrived - process it TaskNotification_t *notif;
+   *       // Notification arrived - process it
+   *       TaskNotification_t *notif;
    *       xTaskNotifyTake(task, &notif);
    *       handleNotification(&notif);
    *       waitCount = 0;  // Reset timeout
    *     } else {
-   *       // No notification yet - check timeout waitCount++;
+   *       // No notification yet - check timeout
+   *       waitCount++;
    *       if (waitCount >= NOTIFICATION_TIMEOUT) {
-   *         printf("Timeout: No notification received in %d cycles\n",
-   * waitCount);
+   *         printf("Timeout: No notification received in %d cycles\n", waitCount);
    *         handleTimeout();
    *         waitCount = 0;
    *       }
@@ -8172,22 +8534,26 @@
    *
    * Example 1: Simple event notification (zero-length)
    * @code
-   * // Producer task signals consumer when data is ready Task_t *consumerTask =
-   * null;  // Obtained during initialization
+   * // Producer task signals consumer when data is ready
+   * Task_t *consumerTask = null;  // Obtained during initialization
    *
    * void producerTask(Task_t *task, TaskParm_t *parm) {
-   *   // Produce data prepareData();
+   *   // Produce data
+   *   prepareData();
    *
-   *   // Signal consumer (no data payload needed) if
-   * (OK(xTaskNotifyGive(consumerTask, 0, null))) {
+   *   // Signal consumer (no data payload needed)
+   *   if (OK(xTaskNotifyGive(consumerTask, 0, null))) {
    *     printf("Consumer notified\n");
    *   }
    * }
    * @endcode
    *
    * Example 2: Notification with status code
-   * @code typedef enum {
-   *   STATUS_SUCCESS = 0, STATUS_WARNING = 1, STATUS_ERROR = 2
+   * @code
+   * typedef enum {
+   *   STATUS_SUCCESS = 0,
+   *   STATUS_WARNING = 1,
+   *   STATUS_ERROR = 2
    * } StatusCode;
    *
    * void sendStatus(Task_t *targetTask, StatusCode status) {
@@ -8200,29 +8566,32 @@
    * @endcode
    *
    * Example 3: Send sensor reading
-   * @code void sensorTask(Task_t *task, TaskParm_t *parm) {
+   * @code
+   * void sensorTask(Task_t *task, TaskParm_t *parm) {
    *   Task_t **displayTask = (Task_t **)parm;
    *
-   *   // Read temperature sensor (16-bit value) uint16_t temperature =
-   * readTemperatureSensor();
+   *   // Read temperature sensor (16-bit value)
+   *   uint16_t temperature = readTemperatureSensor();
    *
-   *   // Send as notification (2 bytes) xTaskNotifyGive(*displayTask,
-   * sizeof(temperature), (Byte_t*)&temperature);
+   *   // Send as notification (2 bytes)
+   *   xTaskNotifyGive(*displayTask, sizeof(temperature), (Byte_t*)&temperature);
    * }
    * @endcode
    *
    * Example 4: Producer-consumer pattern
    * @code
-   * #define BUFFER_SIZE 128 Byte_t sharedBuffer[BUFFER_SIZE];
+   * #define BUFFER_SIZE 128
+   * Byte_t sharedBuffer[BUFFER_SIZE];
    * Task_t *processorTask;
    *
    * void dataCollectorTask(Task_t *task, TaskParm_t *parm) {
-   *   // Fill buffer with data Base_t bytesCollected =
-   * collectDataIntoBuffer(sharedBuffer, BUFFER_SIZE);
+   *   // Fill buffer with data
+   *   Base_t bytesCollected = collectDataIntoBuffer(sharedBuffer, BUFFER_SIZE);
    *
    *   if (bytesCollected > 0) {
-   *     // Notify processor with byte count xTaskNotifyGive(processorTask,
-   * sizeof(bytesCollected), (Byte_t*)&bytesCollected);
+   *     // Notify processor with byte count
+   *     xTaskNotifyGive(processorTask, sizeof(bytesCollected),
+   *                     (Byte_t*)&bytesCollected);
    *   }
    * }
    *
@@ -8230,11 +8599,11 @@
    *   TaskNotification_t *notif;
    *
    *   if (OK(xTaskNotifyTake(task, &notif))) {
-   *     // Extract byte count from notification Base_t byteCount =
-   * *((Base_t*)notif.value);
+   *     // Extract byte count from notification
+   *     Base_t byteCount = *((Base_t*)notif.value);
    *
-   *     // Process that many bytes from shared buffer processData(sharedBuffer,
-   * byteCount);
+   *     // Process that many bytes from shared buffer
+   *     processData(sharedBuffer, byteCount);
    *   }
    * }
    * @endcode
@@ -8334,22 +8703,27 @@
    * - Command reception: Receive small command codes or parameters
    *
    * Example 1: Simple notification reception
-   * @code void consumerTask(Task_t *task, TaskParm_t *parm) {
+   * @code
+   * void consumerTask(Task_t *task, TaskParm_t *parm) {
    *   TaskNotification_t *notification;
    *
-   *   // Try to receive notification if (OK(xTaskNotifyTake(task,
-   * &notification))) {
+   *   // Try to receive notification
+   *   if (OK(xTaskNotifyTake(task, &notification))) {
    *     printf("Received notification with %d bytes\n", notification.bytes);
    *     // Process notification
    *   } else {
-   *     // No notification - do other work performBackgroundWork();
+   *     // No notification - do other work
+   *     performBackgroundWork();
    *   }
    * }
    * @endcode
    *
    * Example 2: Extract status code from notification
-   * @code typedef enum {
-   *   CMD_START = 1, CMD_STOP = 2, CMD_RESET = 3
+   * @code
+   * typedef enum {
+   *   CMD_START = 1,
+   *   CMD_STOP = 2,
+   *   CMD_RESET = 3
    * } CommandCode;
    *
    * void commandTask(Task_t *task, TaskParm_t *parm) {
@@ -8374,18 +8748,20 @@
    * @endcode
    *
    * Example 3: Producer-consumer with byte count
-   * @code extern Byte_t sharedBuffer[256];
+   * @code
+   * extern Byte_t sharedBuffer[256];
    *
    * void processorTask(Task_t *task, TaskParm_t *parm) {
    *   TaskNotification_t *notif;
    *
    *   if (OK(xTaskNotifyTake(task, &notif))) {
-   *     // Notification contains number of valid bytes in shared buffer if
-   * (notif.bytes == sizeof(Base_t)) {
+   *     // Notification contains number of valid bytes in shared buffer
+   *     if (notif.bytes == sizeof(Base_t)) {
    *       Base_t byteCount = *((Base_t*)notif.value);
    *       printf("Processing %d bytes from buffer\n", byteCount);
    *
-   *       // Process that many bytes for (Base_t i = 0; i < byteCount; i++) {
+   *       // Process that many bytes
+   *       for (Base_t i = 0; i < byteCount; i++) {
    *         processBytes(sharedBuffer[i]);
    *       }
    *     }
@@ -8394,7 +8770,8 @@
    * @endcode
    *
    * Example 4: Multi-value notification with structured data
-   * @code typedef struct {
+   * @code
+   * typedef struct {
    *   uint8_t sensorId;
    *   uint16_t value;
    *   uint8_t status;
@@ -8406,10 +8783,13 @@
    *   if (OK(xTaskNotifyTake(task, &notif))) {
    *     if (notif.bytes == sizeof(SensorData)) {
    *       SensorData *data = (SensorData*)notif.value;
-   *       printf("Sensor %d: value=%u, status=%u\n", data->sensorId,
-   * data->value, data->status);
+   *       printf("Sensor %d: value=%u, status=%u\n",
+   *              data->sensorId,
+   *              data->value,
+   *              data->status);
    *
-   *       // Take action based on sensor reading if (data->value > THRESHOLD) {
+   *       // Take action based on sensor reading
+   *       if (data->value > THRESHOLD) {
    *         triggerAlarm();
    *       }
    *     }
@@ -8506,24 +8886,27 @@
    * deleted with xTaskDelete().
    *
    * Example Usage:
-   * @code Task_t *sensorTask;
+   * @code
+   * Task_t *sensorTask;
    * Task_t *displayTask;
    *
-   * // Create tasks (both start in suspended state) xTaskCreate(&sensorTask,
-   * "Sensor  ", readSensor, null);
+   * // Create tasks (both start in suspended state)
+   * xTaskCreate(&sensorTask, "Sensor  ", readSensor, null);
    * xTaskCreate(&displayTask, "Display ", updateDisplay, null);
    *
-   * // Configure task periods xTaskChangePeriod(sensorTask, 100);   // Run
-   * every 100ms xTaskChangePeriod(displayTask, 500);  // Run every 500ms
+   * // Configure task periods
+   * xTaskChangePeriod(sensorTask, 100);   // Run every 100ms
+   * xTaskChangePeriod(displayTask, 500);  // Run every 500ms
    *
-   * // Activate tasks xTaskResume(sensorTask);   // Now scheduled for execution
+   * // Activate tasks
+   * xTaskResume(sensorTask);   // Now scheduled for execution
    * xTaskResume(displayTask);  // Now scheduled for execution
    *
-   * // Start scheduler - both tasks will now execute xTaskStartScheduler();
+   * // Start scheduler - both tasks will now execute
+   * xTaskStartScheduler();
    *
-   * // Can also resume tasks while scheduler is running void controlTask(Task_t
-   * *
-   * task, TaskParm_t *parm) {
+   * // Can also resume tasks while scheduler is running
+   * void controlTask(Task_t *task, TaskParm_t *parm) {
    *   if (systemReady) {
    *     xTaskResume(sensorTask);  // Activate sensor readings
    *   }
@@ -8583,7 +8966,8 @@
    * suspending the entire scheduler, use xTaskSuspendAll() instead.
    *
    * Example Usage:
-   * @code Task_t *bluetoothTask;
+   * @code
+   * Task_t *bluetoothTask;
    * Task_t *wifiTask;
    *
    * xTaskCreate(&bluetoothTask, "BT Task", bluetoothHandler, null);
@@ -8593,13 +8977,15 @@
    * xTaskResume(wifiTask);
    * xTaskStartScheduler();
    *
-   * // In a control task, disable wireless when not needed void
-   * powerManagementTask(Task_t *task, TaskParm_t *parm) {
+   * // In a control task, disable wireless when not needed
+   * void powerManagementTask(Task_t *task, TaskParm_t *parm) {
    *   if (lowPowerMode) {
-   *     // Suspend wireless tasks to save power xTaskSuspend(bluetoothTask);
+   *     // Suspend wireless tasks to save power
+   *     xTaskSuspend(bluetoothTask);
    *     xTaskSuspend(wifiTask);
    *   } else {
-   *     // Resume wireless tasks when needed xTaskResume(bluetoothTask);
+   *     // Resume wireless tasks when needed
+   *     xTaskResume(bluetoothTask);
    *     xTaskResume(wifiTask);
    *   }
    * }
@@ -8665,33 +9051,37 @@
    * xTaskWait() is called, the task will execute once to process it.
    *
    * Example Usage:
-   * @code Task_t *buttonTask;
+   * @code
+   * Task_t *buttonTask;
    * Task_t *ledTask;
    *
-   * // Button task waits for button press notifications void
-   * buttonHandler(Task_t *task, TaskParm_t *parm) {
+   * // Button task waits for button press notifications
+   * void buttonHandler(Task_t *task, TaskParm_t *parm) {
    *   TaskNotification_t *notification;
    *
-   *   // Wait for button press event xTaskWait(task);
+   *   // Wait for button press event
+   *   xTaskWait(task);
    *
-   *   // Check if notification is waiting if
-   * (OK(xTaskNotificationIsWaiting(task, &notification))) {
-   *     // Process button press if (OK(xTaskNotifyTake(task, &notification))) {
+   *   // Check if notification is waiting
+   *   if (OK(xTaskNotificationIsWaiting(task, &notification))) {
+   *     // Process button press
+   *     if (OK(xTaskNotifyTake(task, &notification))) {
    *       handleButtonPress();
    *       // Task automatically returns to waiting state
    *     }
    *   }
    * }
    *
-   * // Interrupt handler or another task sends notification void
-   * buttonISR(void) {
-   *   // Wake up button task xTaskNotifyGive(buttonTask);
+   * // Interrupt handler or another task sends notification
+   * void buttonISR(void) {
+   *   // Wake up button task
+   *   xTaskNotifyGive(buttonTask);
    * }
    *
    * int main(void) {
    *   xTaskCreate(&buttonTask, "Button  ", buttonHandler, null);
    *   xTaskResume(buttonTask);  // Initially resume the task
-   * xTaskStartScheduler();
+   *   xTaskStartScheduler();
    * }
    * @endcode
    *
@@ -8852,9 +9242,11 @@
    * - Event response: Restart timing after processing an event
    *
    * **Example 1: Delay next execution**
-   * @code void sensorTask(Task_t *task, TaskParm_t *parm) {
+   * @code
+   * void sensorTask(Task_t *task, TaskParm_t *parm) {
    *   if (errorDetected()) {
-   *     // Reset timer to delay next sample xTaskResetTimer(task);
+   *     // Reset timer to delay next sample
+   *     xTaskResetTimer(task);
    *     return;
    *   }
    *   readSensor();
@@ -8862,10 +9254,12 @@
    * @endcode
    *
    * **Example 2: Synchronize on external event**
-   * @code void displayTask(Task_t *task, TaskParm_t *parm) {
+   * @code
+   * void displayTask(Task_t *task, TaskParm_t *parm) {
    *   if (dataAvailable()) {
    *     updateDisplay();
-   *     // Restart timing from now xTaskResetTimer(task);
+   *     // Restart timing from now
+   *     xTaskResetTimer(task);
    *   }
    * }
    * @endcode
@@ -8917,13 +9311,16 @@
    * xTaskResumeAll().
    *
    * Example Usage:
-   * @code int main(void) {
+   * @code
+   * int main(void) {
    *   Task_t *myTask;
    *
-   *   // Create tasks xTaskCreate(&myTask, "Task1", myTaskFunction, null);
+   *   // Create tasks
+   *   xTaskCreate(&myTask, "Task1", myTaskFunction, null);
    *   xTaskResume(myTask);
    *
-   *   // Start scheduler (does not return) xTaskStartScheduler();
+   *   // Start scheduler (does not return)
+   *   xTaskStartScheduler();
    *
    *   return 0;
    * }
@@ -8971,13 +9368,17 @@
    *
    * Example Usage:
    * @code
-   * // Suspend scheduler from within a task xTaskSuspendAll();
+   * // Suspend scheduler from within a task
+   * xTaskSuspendAll();
    *
-   * // Perform time-sensitive operations performCriticalOperation();
+   * // Perform time-sensitive operations
+   * performCriticalOperation();
    *
-   * // Resume scheduler state xTaskResumeAll();
+   * // Resume scheduler state
+   * xTaskResumeAll();
    *
-   * // Restart scheduler xTaskStartScheduler();
+   * // Restart scheduler
+   * xTaskStartScheduler();
    * @endcode
    *
    * @return ReturnOK on success, ReturnError on failure.
@@ -9022,11 +9423,13 @@
    * main() or initialization code.
    *
    * Example Usage:
-   * @code void myTaskFunction(Task_t *task, TaskParm_t *parm) {
+   * @code
+   * void myTaskFunction(Task_t *task, TaskParm_t *parm) {
    *   // Normal task operations...
    *
    *   if (needToSuspendScheduler) {
-   *     // Suspend scheduler and return control xTaskSuspendAll();
+   *     // Suspend scheduler and return control
+   *     xTaskSuspendAll();
    *
    *     // Execution returns to line after xTaskStartScheduler() in main()
    *   }
@@ -9039,9 +9442,10 @@
    *   xTaskStartScheduler(); // Will return here when xTaskSuspendAll() called
    *
    *   // Code here executes after scheduler suspension
-   * performCriticalOperation();
+   *   performCriticalOperation();
    *
-   *   // Resume if needed xTaskResumeAll();
+   *   // Resume if needed
+   *   xTaskResumeAll();
    *   xTaskStartScheduler();
    * }
    * @endcode
@@ -9162,35 +9566,43 @@
    * maintains independent state and period configuration.
    *
    * Example Usage:
-   * @code Timer_t *blinkTimer;
+   * @code
+   * Timer_t *blinkTimer;
    * Timer_t *timeoutTimer;
    *
-   * // Create a timer with 1000 tick period (e.g., 1 second if 1ms ticks) if
-   * (OK(xTimerCreate(&blinkTimer, 1000))) {
-   *   // Start the timer xTimerStart(blinkTimer);
+   * // Create a timer with 1000 tick period (e.g., 1 second if 1ms ticks)
+   * if (OK(xTimerCreate(&blinkTimer, 1000))) {
+   *   // Start the timer
+   *   xTimerStart(blinkTimer);
    *
    *   // In your task or main loop:
    *   Base_t expired;
    *   if (OK(xTimerHasTimerExpired(blinkTimer, &expired)) && expired) {
-   *     // Timer has expired - toggle LED toggleLED();
+   *     // Timer has expired - toggle LED
+   *     toggleLED();
    *
-   *     // Reset for next cycle xTimerReset(blinkTimer);
+   *     // Reset for next cycle
+   *     xTimerReset(blinkTimer);
    *   }
    * }
    *
-   * // Create a timeout timer if (OK(xTimerCreate(&timeoutTimer, 5000))) {  //
-   * 5 second timeout xTimerStart(timeoutTimer);
+   * // Create a timeout timer
+   * if (OK(xTimerCreate(&timeoutTimer, 5000))) {  // 5 second timeout
+   *   xTimerStart(timeoutTimer);
    *
-   *   // Wait for operation with timeout while (!operationComplete) {
+   *   // Wait for operation with timeout
+   *   while (!operationComplete) {
    *     Base_t timedOut;
    *     if (OK(xTimerHasTimerExpired(timeoutTimer, &timedOut)) && timedOut) {
-   *       // Timeout occurred handleTimeout();
+   *       // Timeout occurred
+   *       handleTimeout();
    *       break;
    *     }
    *     // Continue waiting...
    *   }
    *
-   *   // Clean up xTimerDelete(timeoutTimer);
+   *   // Clean up
+   *   xTimerDelete(timeoutTimer);
    * }
    * @endcode
    *
@@ -9248,36 +9660,42 @@
    * failures
    *
    * Example 1: Timer lifecycle management
-   * @code Timer_t *watchdogTimer;
+   * @code
+   * Timer_t *watchdogTimer;
    *
-   * // Create and use timer if (OK(xTimerCreate(&watchdogTimer, 1000))) {
+   * // Create and use timer
+   * if (OK(xTimerCreate(&watchdogTimer, 1000))) {
    *   xTimerStart(watchdogTimer);
    *
    *   // ... use timer for some period ...
    *
-   *   // Clean up when done xTimerStop(watchdogTimer);
+   *   // Clean up when done
+   *   xTimerStop(watchdogTimer);
    *   xTimerDelete(watchdogTimer);
    *   // watchdogTimer handle is now invalid
    * }
    * @endcode
    *
    * Example 2: Dynamic timer reconfiguration
-   * @code Timer_t *intervalTimer;
+   * @code
+   * Timer_t *intervalTimer;
    *
    * void setMonitoringInterval(Ticks_t newInterval) {
-   *   // Delete existing timer if present if (intervalTimer != null) {
+   *   // Delete existing timer if present
+   *   if (intervalTimer != null) {
    *     xTimerDelete(intervalTimer);
    *   }
    *
-   *   // Create new timer with updated period if
-   * (OK(xTimerCreate(&intervalTimer, newInterval))) {
+   *   // Create new timer with updated period
+   *   if (OK(xTimerCreate(&intervalTimer, newInterval))) {
    *     xTimerStart(intervalTimer);
    *   }
    * }
    * @endcode
    *
    * Example 3: Cleanup multiple timers
-   * @code Timer_t *timers[MAX_SENSORS];
+   * @code
+   * Timer_t *timers[MAX_SENSORS];
    * Base_t timerCount = 0;
    *
    * void initSensorTimers(void) {
@@ -9298,7 +9716,8 @@
    * @endcode
    *
    * Example 4: Conditional timer cleanup
-   * @code Timer_t *periodicTimer;
+   * @code
+   * Timer_t *periodicTimer;
    * Base_t timerActive = 0;
    *
    * void disablePeriodicTask(void) {
@@ -9309,9 +9728,11 @@
    * }
    *
    * void enablePeriodicTask(Ticks_t period) {
-   *   // Clean up old timer if exists disablePeriodicTask();
+   *   // Clean up old timer if exists
+   *   disablePeriodicTask();
    *
-   *   // Create new timer if (OK(xTimerCreate(&periodicTimer, period))) {
+   *   // Create new timer
+   *   if (OK(xTimerCreate(&periodicTimer, period))) {
    *     xTimerStart(periodicTimer);
    *     timerActive = 1;
    *   }
@@ -9390,7 +9811,8 @@
    * failures
    *
    * Example 1: Adaptive sensor polling
-   * @code Timer_t *sensorPollTimer;
+   * @code
+   * Timer_t *sensorPollTimer;
    * Byte_t lastReading = 0;
    *
    * void sensorTask(Task_t *task, TaskParm_t *parm) {
@@ -9400,15 +9822,16 @@
    *     Byte_t reading = readSensor();
    *     Byte_t change = abs(reading - lastReading);
    *
-   *     // Adapt polling rate based on change magnitude if (change > 20) {
-   *       // Fast changes - poll rapidly xTimerChangePeriod(sensorPollTimer,
-   * 10);
+   *     // Adapt polling rate based on change magnitude
+   *     if (change > 20) {
+   *       // Fast changes - poll rapidly
+   *       xTimerChangePeriod(sensorPollTimer, 10);
    *     } else if (change > 5) {
-   *       // Moderate changes - normal rate xTimerChangePeriod(sensorPollTimer,
-   * 50);
+   *       // Moderate changes - normal rate
+   *       xTimerChangePeriod(sensorPollTimer, 50);
    *     } else {
-   *       // Stable - slow down polling xTimerChangePeriod(sensorPollTimer,
-   * 200);
+   *       // Stable - slow down polling
+   *       xTimerChangePeriod(sensorPollTimer, 200);
    *     }
    *
    *     lastReading = reading;
@@ -9418,36 +9841,44 @@
    * @endcode
    *
    * Example 2: Power-aware timing
-   * @code Timer_t *backgroundTimer;
+   * @code
+   * Timer_t *backgroundTimer;
    *
    * typedef enum {
-   *   POWER_MODE_ACTIVE, POWER_MODE_SLEEP, POWER_MODE_DEEP_SLEEP
+   *   POWER_MODE_ACTIVE,
+   *   POWER_MODE_SLEEP,
+   *   POWER_MODE_DEEP_SLEEP
    * } PowerMode_t;
    *
    * void setPowerMode(PowerMode_t mode) {
    *   switch (mode) {
    *     case POWER_MODE_ACTIVE:
-   *       xTimerChangePeriod(backgroundTimer, 50);   // Fast updates break;
+   *       xTimerChangePeriod(backgroundTimer, 50);   // Fast updates
+   *       break;
    *     case POWER_MODE_SLEEP:
-   *       xTimerChangePeriod(backgroundTimer, 500);  // Slower updates break;
+   *       xTimerChangePeriod(backgroundTimer, 500);  // Slower updates
+   *       break;
    *     case POWER_MODE_DEEP_SLEEP:
-   *       xTimerChangePeriod(backgroundTimer, 5000); // Minimal updates break;
+   *       xTimerChangePeriod(backgroundTimer, 5000); // Minimal updates
+   *       break;
    *   }
    * }
    * @endcode
    *
    * Example 3: Communication retry with exponential backoff
-   * @code Timer_t *retryTimer;
+   * @code
+   * Timer_t *retryTimer;
    * Ticks_t currentRetryInterval = 100;
    *
    * void attemptConnection(void) {
    *   if (connectionSuccessful()) {
-   *     // Reset to initial interval on success currentRetryInterval = 100;
+   *     // Reset to initial interval on success
+   *     currentRetryInterval = 100;
    *     xTimerChangePeriod(retryTimer, currentRetryInterval);
    *     xTimerStop(retryTimer);
    *   } else {
-   *     // Exponential backoff on failure (max 10 seconds) if
-   * (currentRetryInterval < 10000) {
+   *     // Exponential backoff on failure (max 10 seconds)
+   *     if (currentRetryInterval < 10000) {
    *       currentRetryInterval *= 2;
    *       xTimerChangePeriod(retryTimer, currentRetryInterval);
    *     }
@@ -9457,18 +9888,21 @@
    * @endcode
    *
    * Example 4: User-configurable timer
-   * @code Timer_t *userTimer;
+   * @code
+   * Timer_t *userTimer;
    *
    * void applyUserSettings(Ticks_t newInterval) {
-   *   // Validate interval range if (newInterval < 10) {
+   *   // Validate interval range
+   *   if (newInterval < 10) {
    *     newInterval = 10;     // Minimum 10 ticks
    *   } else if (newInterval > 60000) {
    *     newInterval = 60000;  // Maximum 60 seconds
    *   }
    *
-   *   // Apply new interval if (OK(xTimerChangePeriod(userTimer, newInterval)))
-   * {
-   *     // Reset to start timing with new period xTimerReset(userTimer);
+   *   // Apply new interval
+   *   if (OK(xTimerChangePeriod(userTimer, newInterval))) {
+   *     // Reset to start timing with new period
+   *     xTimerReset(userTimer);
    *     saveSettings(newInterval);
    *   }
    * }
@@ -9537,19 +9971,21 @@
    * non-volatile memory
    *
    * Example 1: Validate timer configuration
-   * @code Timer_t *watchdogTimer;
+   * @code
+   * Timer_t *watchdogTimer;
    *
    * void initWatchdog(void) {
    *   Ticks_t expectedPeriod = 5000;  // 5 seconds
    *
    *   if (OK(xTimerCreate(&watchdogTimer, expectedPeriod))) {
-   *     // Verify timer created with correct period Ticks_t actualPeriod;
+   *     // Verify timer created with correct period
+   *     Ticks_t actualPeriod;
    *     if (OK(xTimerGetPeriod(watchdogTimer, &actualPeriod))) {
    *       if (actualPeriod == expectedPeriod) {
    *         xTimerStart(watchdogTimer);
    *       } else {
-   *         // Configuration mismatch - handle error logError("Watchdog period
-   * mismatch");
+   *         // Configuration mismatch - handle error
+   *         logError("Watchdog period mismatch");
    *       }
    *     }
    *   }
@@ -9557,14 +9993,15 @@
    * @endcode
    *
    * Example 2: Adaptive period adjustment
-   * @code Timer_t *pollTimer;
+   * @code
+   * Timer_t *pollTimer;
    *
    * void speedUpPolling(void) {
    *   Ticks_t currentPeriod;
    *
    *   if (OK(xTimerGetPeriod(pollTimer, &currentPeriod))) {
-   *     // Halve the period (double the rate), but enforce minimum Ticks_t
-   * newPeriod = currentPeriod / 2;
+   *     // Halve the period (double the rate), but enforce minimum
+   *     Ticks_t newPeriod = currentPeriod / 2;
    *     if (newPeriod < 10) {
    *       newPeriod = 10;  // Minimum 10 ticks
    *     }
@@ -9578,8 +10015,8 @@
    *   Ticks_t currentPeriod;
    *
    *   if (OK(xTimerGetPeriod(pollTimer, &currentPeriod))) {
-   *     // Double the period (halve the rate), but enforce maximum Ticks_t
-   * newPeriod = currentPeriod * 2;
+   *     // Double the period (halve the rate), but enforce maximum
+   *     Ticks_t newPeriod = currentPeriod * 2;
    *     if (newPeriod > 10000) {
    *       newPeriod = 10000;  // Maximum 10 seconds
    *     }
@@ -9591,14 +10028,17 @@
    * @endcode
    *
    * Example 3: Coordinated timer relationships
-   * @code Timer_t *fastTimer;
+   * @code
+   * Timer_t *fastTimer;
    * Timer_t *slowTimer;
    *
    * void setupCoordinatedTimers(void) {
-   *   // Fast timer runs at base rate xTimerCreate(&fastTimer, 100);
+   *   // Fast timer runs at base rate
+   *   xTimerCreate(&fastTimer, 100);
    *   xTimerStart(fastTimer);
    *
-   *   // Slow timer should run at 10x the fast timer period Ticks_t fastPeriod;
+   *   // Slow timer should run at 10x the fast timer period
+   *   Ticks_t fastPeriod;
    *   if (OK(xTimerGetPeriod(fastTimer, &fastPeriod))) {
    *     xTimerCreate(&slowTimer, fastPeriod * 10);
    *     xTimerStart(slowTimer);
@@ -9607,7 +10047,8 @@
    * @endcode
    *
    * Example 4: System diagnostics and reporting
-   * @code Timer_t *timers[MAX_TIMERS];
+   * @code
+   * Timer_t *timers[MAX_TIMERS];
    * Base_t timerCount = 0;
    *
    * void reportTimerStatus(void) {
@@ -9620,8 +10061,9 @@
    *       xTimerIsTimerActive(timers[i], &isActive);
    *       xTimerHasTimerExpired(timers[i], &hasExpired);
    *
-   *       // Log timer status printf("Timer %d: period=%lu, active=%d,
-   * expired=%d\n", i, period, isActive, hasExpired);
+   *       // Log timer status
+   *       printf("Timer %d: period=%lu, active=%d, expired=%d\n",
+   *              i, period, isActive, hasExpired);
    *     }
    *   }
    * }
@@ -9689,13 +10131,14 @@
    * - **Instant snapshot**: Reflects current state at time of call
    *
    * Example 1: Conditional timer start
-   * @code Timer_t *processingTimer;
+   * @code
+   * Timer_t *processingTimer;
    *
    * void startProcessing(void) {
    *   Base_t isActive;
    *
-   *   // Only start if not already running if
-   * (OK(xTimerIsTimerActive(processingTimer, &isActive))) {
+   *   // Only start if not already running
+   *   if (OK(xTimerIsTimerActive(processingTimer, &isActive))) {
    *     if (!isActive) {
    *       xTimerReset(processingTimer);
    *       xTimerStart(processingTimer);
@@ -9708,7 +10151,8 @@
    * @endcode
    *
    * Example 2: Watchdog monitoring
-   * @code Timer_t *watchdogTimer;
+   * @code
+   * Timer_t *watchdogTimer;
    *
    * void checkWatchdog(void) {
    *   Base_t isActive;
@@ -9716,10 +10160,11 @@
    *
    *   if (OK(xTimerIsTimerActive(watchdogTimer, &isActive))) {
    *     if (!isActive) {
-   *       // Watchdog not running - critical error handleWatchdogFailure();
-   *     } else if (OK(xTimerHasTimerExpired(watchdogTimer, &hasExpired)) &&
-   * hasExpired) {
-   *       // Watchdog expired - system hung handleWatchdogTimeout();
+   *       // Watchdog not running - critical error
+   *       handleWatchdogFailure();
+   *     } else if (OK(xTimerHasTimerExpired(watchdogTimer, &hasExpired)) && hasExpired) {
+   *       // Watchdog expired - system hung
+   *       handleWatchdogTimeout();
    *     } else {
    *       // Watchdog running normally
    *     }
@@ -9736,7 +10181,8 @@
    * @endcode
    *
    * Example 3: Performance measurement
-   * @code Timer_t *perfTimer;
+   * @code
+   * Timer_t *perfTimer;
    *
    * void startMeasurement(void) {
    *   Base_t isActive;
@@ -9763,7 +10209,8 @@
    * @endcode
    *
    * Example 4: System diagnostics
-   * @code Timer_t *systemTimers[MAX_TIMERS];
+   * @code
+   * Timer_t *systemTimers[MAX_TIMERS];
    * Base_t timerCount = 0;
    *
    * void reportSystemStatus(void) {
@@ -9776,15 +10223,14 @@
    *     if (OK(xTimerIsTimerActive(systemTimers[i], &isActive)) && isActive) {
    *       activeCount++;
    *
-   *       if (OK(xTimerHasTimerExpired(systemTimers[i], &hasExpired)) &&
-   * hasExpired) {
+   *       if (OK(xTimerHasTimerExpired(systemTimers[i], &hasExpired)) && hasExpired) {
    *         expiredCount++;
    *       }
    *     }
    *   }
    *
-   *   printf("Timers: %d total, %d active, %d expired\n", timerCount,
-   * activeCount, expiredCount);
+   *   printf("Timers: %d total, %d active, %d expired\n",
+   *          timerCount, activeCount, expiredCount);
    * }
    * @endcode
    *
@@ -9849,56 +10295,61 @@
    * - **Event detection**: Primary method for implementing periodic actions
    *
    * Example 1: Periodic sensor polling
-   * @code Timer_t *pollTimer;
+   * @code
+   * Timer_t *pollTimer;
    *
    * void initSensor(void) {
    *   xTimerCreate(&pollTimer, 100);  // Poll every 100 ticks
-   * xTimerStart(pollTimer);
+   *   xTimerStart(pollTimer);
    * }
    *
    * void sensorTask(Task_t *task, TaskParm_t *parm) {
    *   Base_t expired;
    *
    *   if (OK(xTimerHasTimerExpired(pollTimer, &expired)) && expired) {
-   *     // Timer expired - read sensor Byte_t sensorValue = readSensor();
+   *     // Timer expired - read sensor
+   *     Byte_t sensorValue = readSensor();
    *     processSensorData(sensorValue);
    *
-   *     // Reset for next period xTimerReset(pollTimer);
+   *     // Reset for next period
+   *     xTimerReset(pollTimer);
    *   }
    * }
    * @endcode
    *
    * Example 2: Watchdog timeout detection
-   * @code Timer_t *watchdogTimer;
+   * @code
+   * Timer_t *watchdogTimer;
    *
    * void initWatchdog(void) {
    *   xTimerCreate(&watchdogTimer, 5000);  // 5 second timeout
-   * xTimerStart(watchdogTimer);
+   *   xTimerStart(watchdogTimer);
    * }
    *
    * void watchdogTask(Task_t *task, TaskParm_t *parm) {
    *   Base_t expired;
    *
    *   if (OK(xTimerHasTimerExpired(watchdogTimer, &expired)) && expired) {
-   *     // Watchdog expired - system not responding logError("Watchdog timeout
-   * - system hung");
+   *     // Watchdog expired - system not responding
+   *     logError("Watchdog timeout - system hung");
    *     performSystemReset();
    *   }
    * }
    *
    * void petWatchdog(void) {
    *   // Called periodically by application to prevent timeout
-   * xTimerReset(watchdogTimer);
+   *   xTimerReset(watchdogTimer);
    * }
    * @endcode
    *
    * Example 3: Multi-rate execution with multiple timers
-   * @code Timer_t *fastTimer, mediumTimer, slowTimer;
+   * @code
+   * Timer_t *fastTimer, mediumTimer, slowTimer;
    *
    * void initTimers(void) {
    *   xTimerCreate(&fastTimer, 10);    // Every 10 ticks
-   * xTimerCreate(&mediumTimer, 100); // Every 100 ticks
-   * xTimerCreate(&slowTimer, 1000);  // Every 1000 ticks
+   *   xTimerCreate(&mediumTimer, 100); // Every 100 ticks
+   *   xTimerCreate(&slowTimer, 1000);  // Every 1000 ticks
    *
    *   xTimerStart(fastTimer);
    *   xTimerStart(mediumTimer);
@@ -9908,20 +10359,20 @@
    * void controlTask(Task_t *task, TaskParm_t *parm) {
    *   Base_t expired;
    *
-   *   // Fast update - 10 ticks if (OK(xTimerHasTimerExpired(fastTimer,
-   * &expired)) && expired) {
+   *   // Fast update - 10 ticks
+   *   if (OK(xTimerHasTimerExpired(fastTimer, &expired)) && expired) {
    *     updateFastController();
    *     xTimerReset(fastTimer);
    *   }
    *
-   *   // Medium update - 100 ticks if (OK(xTimerHasTimerExpired(mediumTimer,
-   * &expired)) && expired) {
+   *   // Medium update - 100 ticks
+   *   if (OK(xTimerHasTimerExpired(mediumTimer, &expired)) && expired) {
    *     updateMediumController();
    *     xTimerReset(mediumTimer);
    *   }
    *
-   *   // Slow update - 1000 ticks if (OK(xTimerHasTimerExpired(slowTimer,
-   * &expired)) && expired) {
+   *   // Slow update - 1000 ticks
+   *   if (OK(xTimerHasTimerExpired(slowTimer, &expired)) && expired) {
    *     updateSlowController();
    *     xTimerReset(slowTimer);
    *   }
@@ -9929,10 +10380,13 @@
    * @endcode
    *
    * Example 4: Timeout for communication protocol
-   * @code Timer_t *responseTimer;
+   * @code
+   * Timer_t *responseTimer;
    *
    * typedef enum {
-   *   STATE_IDLE, STATE_WAITING_RESPONSE, STATE_COMPLETE
+   *   STATE_IDLE,
+   *   STATE_WAITING_RESPONSE,
+   *   STATE_COMPLETE
    * } CommState_t;
    *
    * CommState_t commState = STATE_IDLE;
@@ -9941,7 +10395,8 @@
    *   transmitData();
    *   commState = STATE_WAITING_RESPONSE;
    *
-   *   // Start timeout timer xTimerReset(responseTimer);
+   *   // Start timeout timer
+   *   xTimerReset(responseTimer);
    *   xTimerStart(responseTimer);
    * }
    *
@@ -9950,7 +10405,8 @@
    *
    *   if (commState == STATE_WAITING_RESPONSE) {
    *     if (OK(xTimerHasTimerExpired(responseTimer, &expired)) && expired) {
-   *       // Timeout - no response received logError("Communication timeout");
+   *       // Timeout - no response received
+   *       logError("Communication timeout");
    *       xTimerStop(responseTimer);
    *       commState = STATE_IDLE;
    *       retryRequest();
@@ -9959,7 +10415,8 @@
    * }
    *
    * void onResponseReceived(void) {
-   *   // Stop timer on successful response xTimerStop(responseTimer);
+   *   // Stop timer on successful response
+   *   xTimerStop(responseTimer);
    *   commState = STATE_COMPLETE;
    *   processResponse();
    * }
@@ -10034,56 +10491,62 @@
    * fresh
    *
    * Example 1: Periodic sensor polling pattern
-   * @code Timer_t *sensorTimer;
+   * @code
+   * Timer_t *sensorTimer;
    *
    * void initSensor(void) {
    *   xTimerCreate(&sensorTimer, 100);  // 100 tick period
-   * xTimerStart(sensorTimer);
+   *   xTimerStart(sensorTimer);
    * }
    *
    * void sensorTask(Task_t *task, TaskParm_t *parm) {
    *   Base_t expired;
    *
    *   if (OK(xTimerHasTimerExpired(sensorTimer, &expired)) && expired) {
-   *     // Read and process sensor Byte_t value = readSensor();
+   *     // Read and process sensor
+   *     Byte_t value = readSensor();
    *     processSensorValue(value);
    *
-   *     // Reset for next cycle xTimerReset(sensorTimer);
+   *     // Reset for next cycle
+   *     xTimerReset(sensorTimer);
    *   }
    * }
    * @endcode
    *
    * Example 2: Watchdog timer implementation
-   * @code Timer_t *watchdogTimer;
+   * @code
+   * Timer_t *watchdogTimer;
    *
    * void initWatchdog(void) {
    *   xTimerCreate(&watchdogTimer, 5000);  // 5 second timeout
-   * xTimerStart(watchdogTimer);
+   *   xTimerStart(watchdogTimer);
    * }
    *
    * void petWatchdog(void) {
    *   // Called periodically by application to prevent timeout
-   * xTimerReset(watchdogTimer);
+   *   xTimerReset(watchdogTimer);
    * }
    *
    * void watchdogTask(Task_t *task, TaskParm_t *parm) {
    *   Base_t expired;
    *
    *   if (OK(xTimerHasTimerExpired(watchdogTimer, &expired)) && expired) {
-   *     // System hung - watchdog not reset in time logCritical("Watchdog
-   * timeout");
+   *     // System hung - watchdog not reset in time
+   *     logCritical("Watchdog timeout");
    *     performSystemReset();
    *   }
    * }
    * @endcode
    *
    * Example 3: Debouncing button input
-   * @code Timer_t *debounceTimer;
+   * @code
+   * Timer_t *debounceTimer;
    * Base_t buttonPressed = 0;
    *
    * void onButtonPress(void) {
    *   if (!buttonPressed) {
-   *     // First press - start debounce timer buttonPressed = 1;
+   *     // First press - start debounce timer
+   *     buttonPressed = 1;
    *     xTimerReset(debounceTimer);
    *     xTimerStart(debounceTimer);
    *     handleButtonPress();
@@ -10095,7 +10558,8 @@
    *
    *   if (buttonPressed) {
    *     if (OK(xTimerHasTimerExpired(debounceTimer, &expired)) && expired) {
-   *       // Debounce period elapsed - ready for next press buttonPressed = 0;
+   *       // Debounce period elapsed - ready for next press
+   *       buttonPressed = 0;
    *       xTimerStop(debounceTimer);
    *     }
    *   }
@@ -10103,10 +10567,12 @@
    * @endcode
    *
    * Example 4: Synchronized multi-timer operations
-   * @code Timer_t *timer1, timer2, timer3;
+   * @code
+   * Timer_t *timer1, timer2, timer3;
    *
    * void synchronizeTimers(void) {
-   *   // Reset all timers simultaneously to align phases xTimerReset(timer1);
+   *   // Reset all timers simultaneously to align phases
+   *   xTimerReset(timer1);
    *   xTimerReset(timer2);
    *   xTimerReset(timer3);
    *
@@ -10115,7 +10581,7 @@
    *
    * void onSystemEvent(void) {
    *   // Synchronize timer phases on important system event
-   * synchronizeTimers();
+   *   synchronizeTimers();
    * }
    * @endcode
    *
@@ -10188,12 +10654,14 @@
    * - **Restart from zero**: xTimerReset() → xTimerStart()
    *
    * Example 1: Basic timer startup
-   * @code Timer_t *periodicTimer;
+   * @code
+   * Timer_t *periodicTimer;
    *
    * void initTimer(void) {
-   *   // Create timer with 100 tick period if (OK(xTimerCreate(&periodicTimer,
-   * 100))) {
-   *     // Start timer - begins timing from zero xTimerStart(periodicTimer);
+   *   // Create timer with 100 tick period
+   *   if (OK(xTimerCreate(&periodicTimer, 100))) {
+   *     // Start timer - begins timing from zero
+   *     xTimerStart(periodicTimer);
    *   }
    * }
    *
@@ -10208,14 +10676,16 @@
    * @endcode
    *
    * Example 2: Conditional start based on system state
-   * @code Timer_t *monitorTimer;
+   * @code
+   * Timer_t *monitorTimer;
    *
    * void enableMonitoring(void) {
    *   Base_t isActive;
    *
    *   if (OK(xTimerIsTimerActive(monitorTimer, &isActive)) && !isActive) {
-   *     // Timer not running - start it xTimerReset(monitorTimer);  // Start
-   * from zero xTimerStart(monitorTimer);
+   *     // Timer not running - start it
+   *     xTimerReset(monitorTimer);  // Start from zero
+   *     xTimerStart(monitorTimer);
    *     logInfo("Monitoring enabled");
    *   }
    * }
@@ -10231,35 +10701,41 @@
    * @endcode
    *
    * Example 3: Pause and resume pattern
-   * @code Timer_t *processTimer;
+   * @code
+   * Timer_t *processTimer;
    *
    * void pauseProcessing(void) {
-   *   // Stop timer - preserves elapsed time xTimerStop(processTimer);
+   *   // Stop timer - preserves elapsed time
+   *   xTimerStop(processTimer);
    *   logInfo("Processing paused");
    * }
    *
    * void resumeProcessing(void) {
    *   // Start timer - continues from paused elapsed time
-   * xTimerStart(processTimer);
+   *   xTimerStart(processTimer);
    *   logInfo("Processing resumed");
    * }
    *
    * void resetAndRestart(void) {
-   *   // Restart from zero elapsed time xTimerReset(processTimer);
+   *   // Restart from zero elapsed time
+   *   xTimerReset(processTimer);
    *   xTimerStart(processTimer);
    *   logInfo("Processing restarted from zero");
    * }
    * @endcode
    *
    * Example 4: Multiple timer coordination
-   * @code Timer_t *timer1, timer2, timer3;
+   * @code
+   * Timer_t *timer1, timer2, timer3;
    *
    * void startAllTimers(void) {
-   *   // Reset all to zero xTimerReset(timer1);
+   *   // Reset all to zero
+   *   xTimerReset(timer1);
    *   xTimerReset(timer2);
    *   xTimerReset(timer3);
    *
-   *   // Start all simultaneously xTimerStart(timer1);
+   *   // Start all simultaneously
+   *   xTimerStart(timer1);
    *   xTimerStart(timer2);
    *   xTimerStart(timer3);
    *
@@ -10341,17 +10817,20 @@
    * - **Timeout cancellation**: Stop timer when expected response arrives
    *
    * Example 1: Communication timeout with early completion
-   * @code Timer_t *timeoutTimer;
+   * @code
+   * Timer_t *timeoutTimer;
    *
    * void sendRequest(void) {
    *   transmitData();
    *
-   *   // Start timeout timer xTimerReset(timeoutTimer);
+   *   // Start timeout timer
+   *   xTimerReset(timeoutTimer);
    *   xTimerStart(timeoutTimer);
    * }
    *
    * void onResponseReceived(void) {
-   *   // Response arrived - cancel timeout xTimerStop(timeoutTimer);
+   *   // Response arrived - cancel timeout
+   *   xTimerStop(timeoutTimer);
    *   processResponse();
    * }
    *
@@ -10359,20 +10838,22 @@
    *   Base_t expired;
    *
    *   if (OK(xTimerHasTimerExpired(timeoutTimer, &expired)) && expired) {
-   *     // Timeout - no response received xTimerStop(timeoutTimer);
+   *     // Timeout - no response received
+   *     xTimerStop(timeoutTimer);
    *     handleTimeout();
    *   }
    * }
    * @endcode
    *
    * Example 2: Conditional timer management
-   * @code Timer_t *activityTimer;
+   * @code
+   * Timer_t *activityTimer;
    *
    * void onActivityDetected(void) {
    *   Base_t isActive;
    *
-   *   // Start timer on activity if (OK(xTimerIsTimerActive(activityTimer,
-   * &isActive)) && !isActive) {
+   *   // Start timer on activity
+   *   if (OK(xTimerIsTimerActive(activityTimer, &isActive)) && !isActive) {
    *     xTimerReset(activityTimer);
    *     xTimerStart(activityTimer);
    *   }
@@ -10381,48 +10862,53 @@
    * void onIdleCondition(void) {
    *   Base_t isActive;
    *
-   *   // Stop timer when system goes idle if
-   * (OK(xTimerIsTimerActive(activityTimer, &isActive)) && isActive) {
+   *   // Stop timer when system goes idle
+   *   if (OK(xTimerIsTimerActive(activityTimer, &isActive)) && isActive) {
    *     xTimerStop(activityTimer);
    *   }
    * }
    * @endcode
    *
    * Example 3: Pause and resume timing
-   * @code Timer_t *processTimer;
+   * @code
+   * Timer_t *processTimer;
    *
    * void pauseProcessing(void) {
    *   // Stop timer - preserves elapsed time for resume
-   * xTimerStop(processTimer);
+   *   xTimerStop(processTimer);
    *   suspendProcessing();
    * }
    *
    * void resumeProcessing(void) {
    *   // Start timer - continues from paused elapsed time
-   * xTimerStart(processTimer);
+   *   xTimerStart(processTimer);
    *   continueProcessing();
    * }
    *
    * void cancelProcessing(void) {
-   *   // Stop and reset - clears elapsed time xTimerStop(processTimer);
+   *   // Stop and reset - clears elapsed time
+   *   xTimerStop(processTimer);
    *   xTimerReset(processTimer);
    *   cleanupProcessing();
    * }
    * @endcode
    *
    * Example 4: Power-aware timer management
-   * @code Timer_t *backgroundTimers[MAX_TIMERS];
+   * @code
+   * Timer_t *backgroundTimers[MAX_TIMERS];
    * Base_t timerCount = 0;
    *
    * void enterLowPowerMode(void) {
-   *   // Stop all non-critical timers for (Base_t i = 0; i < timerCount; i++) {
+   *   // Stop all non-critical timers
+   *   for (Base_t i = 0; i < timerCount; i++) {
    *     xTimerStop(backgroundTimers[i]);
    *   }
    *   enableSleepMode();
    * }
    *
    * void exitLowPowerMode(void) {
-   *   // Resume all timers disableSleepMode();
+   *   // Resume all timers
+   *   disableSleepMode();
    *   for (Base_t i = 0; i < timerCount; i++) {
    *     xTimerStart(backgroundTimers[i]);
    *   }
@@ -10430,11 +10916,12 @@
    * @endcode
    *
    * Example 5: One-shot timer pattern
-   * @code Timer_t *oneShotTimer;
+   * @code
+   * Timer_t *oneShotTimer;
    *
    * void startOneShotTimer(Ticks_t delay) {
-   *   // Configure and start one-shot timer xTimerChangePeriod(oneShotTimer,
-   * delay);
+   *   // Configure and start one-shot timer
+   *   xTimerChangePeriod(oneShotTimer, delay);
    *   xTimerReset(oneShotTimer);
    *   xTimerStart(oneShotTimer);
    * }
@@ -10444,7 +10931,7 @@
    *
    *   if (OK(xTimerHasTimerExpired(oneShotTimer, &expired)) && expired) {
    *     // Timer expired - stop to prevent re-triggering
-   * xTimerStop(oneShotTimer);
+   *     xTimerStop(oneShotTimer);
    *     performOneShotAction();
    *   }
    * }
@@ -10524,19 +11011,21 @@
    * #include "block_driver.h"
    * #include "ramdisk_driver.h"
    *
-   * // Setup and format RAM disk HalfWord_t ramDiskUID = 0;
+   * // Setup and format RAM disk
+   * HalfWord_t ramDiskUID = 0;
    * HalfWord_t blockDevUID = 0;
    *
-   * // Initialize drivers if (OK(__RamDiskRegister__(&ramDiskUID))) {
+   * // Initialize drivers
+   * if (OK(__RamDiskRegister__(&ramDiskUID))) {
    *   if (OK(__BlockDeviceRegister__(&blockDevUID))) {
-   *     // Configure block device to use RAM disk BlockDeviceConfig_t config;
+   *     // Configure block device to use RAM disk
+   *     BlockDeviceConfig_t config;
    *     config.protocol = BLOCK_PROTOCOL_RAW;
    *     config.backingDeviceUID = ramDiskUID;
    *
-   *     if (OK(__DeviceConfigDevice__(blockDevUID, sizeof(config),
-   * (Byte_t*)&config))) {
-   *       // Format with volume label if (OK(xFSFormat(blockDevUID,
-   * (Byte_t*)"HELIOS_VOL"))) {
+   *     if (OK(__DeviceConfigDevice__(blockDevUID, sizeof(config), (Byte_t*)&config))) {
+   *       // Format with volume label
+   *       if (OK(xFSFormat(blockDevUID, (Byte_t*)"HELIOS_VOL"))) {
    *         // Filesystem ready to mount
    *       }
    *     }
@@ -10545,35 +11034,38 @@
    * @endcode
    *
    * Example 2: Format and mount in one operation
-   * @code Return_t initializeFilesystem(HalfWord_t blockDeviceUID, Volume_t *
-   * volume) {
-   *   // Format the device if (ERROR(xFSFormat(blockDeviceUID,
-   * (Byte_t*)"STORAGE"))) {
+   * @code
+   * Return_t initializeFilesystem(HalfWord_t blockDeviceUID, Volume_t *volume) {
+   *   // Format the device
+   *   if (ERROR(xFSFormat(blockDeviceUID, (Byte_t*)"STORAGE"))) {
    *     return ReturnError;
    *   }
    *
-   *   // Mount the freshly formatted filesystem if (ERROR(xFSMount(volume,
-   * blockDeviceUID))) {
+   *   // Mount the freshly formatted filesystem
+   *   if (ERROR(xFSMount(volume, blockDeviceUID))) {
    *     return ReturnError;
    *   }
    *
-   *   // Filesystem formatted and ready for use return ReturnOK;
+   *   // Filesystem formatted and ready for use
+   *   return ReturnOK;
    * }
    * @endcode
    *
    * Example 3: Factory reset function
-   * @code Volume_t *systemVolume;
+   * @code
+   * Volume_t *systemVolume;
    * HalfWord_t storageDeviceUID;
    *
    * void factoryReset(void) {
-   *   // Unmount if currently mounted xFSUnmount(systemVolume);
+   *   // Unmount if currently mounted
+   *   xFSUnmount(systemVolume);
    *
-   *   // Reformat - destroys all data if (OK(xFSFormat(storageDeviceUID,
-   * (Byte_t*)"FACTORY"))) {
-   *     // Remount fresh filesystem if (OK(xFSMount(&systemVolume,
-   * storageDeviceUID))) {
+   *   // Reformat - destroys all data
+   *   if (OK(xFSFormat(storageDeviceUID, (Byte_t*)"FACTORY"))) {
+   *     // Remount fresh filesystem
+   *     if (OK(xFSMount(&systemVolume, storageDeviceUID))) {
    *       // Create default configuration files
-   * createDefaultConfig(systemVolume);
+   *       createDefaultConfig(systemVolume);
    *     }
    *   }
    * }
@@ -10648,36 +11140,41 @@
    * - **Filesystem switching**: Unmount and remount different filesystems
    *
    * Example 1: Basic mount operation
-   * @code Volume_t *myVolume;
+   * @code
+   * Volume_t *myVolume;
    * HalfWord_t blockDeviceUID = 1;  // From block device registration
    *
-   * // Mount the filesystem if (OK(xFSMount(&myVolume, blockDeviceUID))) {
-   *   // Volume mounted - can now open files File_t *file;
+   * // Mount the filesystem
+   * if (OK(xFSMount(&myVolume, blockDeviceUID))) {
+   *   // Volume mounted - can now open files
+   *   File_t *file;
    *   if (OK(xFileOpen(&file, myVolume, (Byte_t*)"/data.txt", FS_MODE_READ))) {
-   *     // File opened successfully xFileClose(file);
+   *     // File opened successfully
+   *     xFileClose(file);
    *   }
    *
-   *   // Always unmount when done xFSUnmount(myVolume);
+   *   // Always unmount when done
+   *   xFSUnmount(myVolume);
    * }
    * @endcode
    *
    * Example 2: System initialization with mount
-   * @code Volume_t *systemVolume;
+   * @code
+   * Volume_t *systemVolume;
    * HalfWord_t storageUID;
    *
    * void initStorage(void) {
-   *   // Register and configure block device if
-   * (OK(__BlockDeviceRegister__(&storageUID))) {
+   *   // Register and configure block device
+   *   if (OK(__BlockDeviceRegister__(&storageUID))) {
    *     BlockDeviceConfig_t config;
    *     config.protocol = BLOCK_PROTOCOL_RAW;
    *     config.backingDeviceUID = ramDiskUID;
    *
-   *     if (OK(__DeviceConfigDevice__(storageUID, sizeof(config),
-   * (Byte_t*)&config))) {
-   *       // Try to mount existing filesystem if (ERROR(xFSMount(&systemVolume,
-   * storageUID))) {
-   *         // Mount failed - format and mount fresh filesystem if
-   * (OK(xFSFormat(storageUID, (Byte_t*)"SYSTEM"))) {
+   *     if (OK(__DeviceConfigDevice__(storageUID, sizeof(config), (Byte_t*)&config))) {
+   *       // Try to mount existing filesystem
+   *       if (ERROR(xFSMount(&systemVolume, storageUID))) {
+   *         // Mount failed - format and mount fresh filesystem
+   *         if (OK(xFSFormat(storageUID, (Byte_t*)"SYSTEM"))) {
    *           xFSMount(&systemVolume, storageUID);
    *         }
    *       }
@@ -10687,34 +11184,38 @@
    * @endcode
    *
    * Example 3: Multi-volume system
-   * @code Volume_t *dataVolume;
+   * @code
+   * Volume_t *dataVolume;
    * Volume_t *configVolume;
    * HalfWord_t dataDeviceUID = 1;
    * HalfWord_t configDeviceUID = 2;
    *
    * void mountAllVolumes(void) {
-   *   // Mount data volume if (OK(xFSMount(&dataVolume, dataDeviceUID))) {
-   *     // Mount config volume if (OK(xFSMount(&configVolume,
-   * configDeviceUID))) {
-   *       // Both volumes mounted - use different handles xFileOpen(&file1,
-   * dataVolume, (Byte_t*)"/data.bin", FS_MODE_READ);
-   *       xFileOpen(&file2, configVolume, (Byte_t*)"/config.txt",
-   * FS_MODE_READ);
+   *   // Mount data volume
+   *   if (OK(xFSMount(&dataVolume, dataDeviceUID))) {
+   *     // Mount config volume
+   *     if (OK(xFSMount(&configVolume, configDeviceUID))) {
+   *       // Both volumes mounted - use different handles
+   *       xFileOpen(&file1, dataVolume, (Byte_t*)"/data.bin", FS_MODE_READ);
+   *       xFileOpen(&file2, configVolume, (Byte_t*)"/config.txt", FS_MODE_READ);
    *     }
    *   }
    * }
    * @endcode
    *
    * Example 4: Mount with volume information query
-   * @code Volume_t *vol;
+   * @code
+   * Volume_t *vol;
    * HalfWord_t devUID = 1;
    *
    * if (OK(xFSMount(&vol, devUID))) {
-   *   // Query volume information VolumeInfo_t *info;
+   *   // Query volume information
+   *   VolumeInfo_t *info;
    *   if (OK(xFSGetVolumeInfo(vol, &info))) {
-   *     // Check available space if (info.freeBytes > (100 * 1024)) {  // 100
-   * KB free
-   *       // Sufficient space for operations performFileOperations(vol);
+   *     // Check available space
+   *     if (info.freeBytes > (100 * 1024)) {  // 100 KB free
+   *       // Sufficient space for operations
+   *       performFileOperations(vol);
    *     }
    *   }
    *
@@ -10788,27 +11289,32 @@
    * different volume
    *
    * Example 1: Basic mount/unmount lifecycle
-   * @code Volume_t *vol;
+   * @code
+   * Volume_t *vol;
    * HalfWord_t deviceUID = 1;
    *
-   * // Mount volume if (OK(xFSMount(&vol, deviceUID))) {
-   *   // Perform file operations File_t *file;
-   *   xFileOpen(&file, vol, (Byte_t*)"/data.txt", FS_MODE_WRITE |
-   * FS_MODE_CREATE);
+   * // Mount volume
+   * if (OK(xFSMount(&vol, deviceUID))) {
+   *   // Perform file operations
+   *   File_t *file;
+   *   xFileOpen(&file, vol, (Byte_t*)"/data.txt", FS_MODE_WRITE | FS_MODE_CREATE);
    *   xFileWrite(file, 5, (Byte_t*)"Hello");
    *   xFileClose(file);
    *
-   *   // Always unmount when done xFSUnmount(vol);
+   *   // Always unmount when done
+   *   xFSUnmount(vol);
    *   // vol is now invalid - do not use
    * }
    * @endcode
    *
    * Example 2: System shutdown cleanup
-   * @code Volume_t *dataVolume;
+   * @code
+   * Volume_t *dataVolume;
    * Volume_t *configVolume;
    *
    * void shutdownFilesystems(void) {
-   *   // Unmount all volumes before shutdown xFSUnmount(dataVolume);
+   *   // Unmount all volumes before shutdown
+   *   xFSUnmount(dataVolume);
    *   xFSUnmount(configVolume);
    *
    *   // Volumes now unmounted and resources freed
@@ -10816,14 +11322,16 @@
    * @endcode
    *
    * Example 3: Safe volume handle cleanup
-   * @code Volume_t *vol = null;
+   * @code
+   * Volume_t *vol = null;
    * HalfWord_t devUID = 1;
    *
    * void useVolume(void) {
    *   if (OK(xFSMount(&vol, devUID))) {
    *     performOperations(vol);
    *
-   *     // Unmount and nullify handle xFSUnmount(vol);
+   *     // Unmount and nullify handle
+   *     xFSUnmount(vol);
    *     vol = null;  // Prevent use-after-unmount
    *   }
    * }
@@ -10888,21 +11396,25 @@
    * - **Quota management**: Implement storage quotas based on available space
    *
    * Example 1: Check space before writing file
-   * @code Volume_t *vol;
+   * @code
+   * Volume_t *vol;
    * VolumeInfo_t *info;
    *
    * Return_t writeDataFile(Volume_t *vol, Byte_t *data, Size_t dataSize) {
-   *   // Check available space if (OK(xFSGetVolumeInfo(vol, &info))) {
+   *   // Check available space
+   *   if (OK(xFSGetVolumeInfo(vol, &info))) {
    *     if (info.freeBytes >= dataSize) {
-   *       // Sufficient space - proceed with write File_t *file;
-   *       if (OK(xFileOpen(&file, vol, (Byte_t*)"/data.bin", FS_MODE_WRITE |
-   * FS_MODE_CREATE))) {
+   *       // Sufficient space - proceed with write
+   *       File_t *file;
+   *       if (OK(xFileOpen(&file, vol, (Byte_t*)"/data.bin",
+   *                        FS_MODE_WRITE | FS_MODE_CREATE))) {
    *         xFileWrite(file, dataSize, data);
    *         xFileClose(file);
    *         return ReturnOK;
    *       }
    *     } else {
-   *       // Insufficient space return ReturnError;
+   *       // Insufficient space
+   *       return ReturnError;
    *     }
    *   }
    *   return ReturnError;
@@ -10910,7 +11422,8 @@
    * @endcode
    *
    * Example 2: Storage utilization monitoring
-   * @code Volume_t *vol;
+   * @code
+   * Volume_t *vol;
    *
    * void reportStorageStatus(void) {
    *   VolumeInfo_t *info;
@@ -10919,10 +11432,12 @@
    *     Word_t usedBytes = info.totalBytes - info.freeBytes;
    *     Byte_t percentUsed = (Byte_t)((usedBytes * 100) / info.totalBytes);
    *
-   *     // Report to diagnostic interface printf("Storage: %lu / %lu bytes
-   * (%u%% used)\n", usedBytes, info.totalBytes, percentUsed);
+   *     // Report to diagnostic interface
+   *     printf("Storage: %lu / %lu bytes (%u%% used)\n",
+   *            usedBytes, info.totalBytes, percentUsed);
    *
-   *     // Warn if nearly full if (percentUsed > 90) {
+   *     // Warn if nearly full
+   *     if (percentUsed > 90) {
    *       logWarning("Storage nearly full");
    *     }
    *   }
@@ -10930,15 +11445,16 @@
    * @endcode
    *
    * Example 3: Filesystem parameter reporting
-   * @code void displayVolumeDetails(Volume_t *vol) {
+   * @code
+   * void displayVolumeDetails(Volume_t *vol) {
    *   VolumeInfo_t *info;
    *
    *   if (OK(xFSGetVolumeInfo(vol, &info))) {
    *     printf("Volume Information:\n");
-   *     printf("  Total: %lu bytes (%lu clusters)\n", info.totalBytes,
-   * info.totalClusters);
-   *     printf("  Free:  %lu bytes (%lu clusters)\n", info.freeBytes,
-   * info.freeClusters);
+   *     printf("  Total: %lu bytes (%lu clusters)\n",
+   *            info.totalBytes, info.totalClusters);
+   *     printf("  Free:  %lu bytes (%lu clusters)\n",
+   *            info.freeBytes, info.freeClusters);
    *     printf("  Cluster size: %lu bytes\n", info.bytesPerCluster);
    *     printf("  Sector size:  %u bytes\n", info.bytesPerSector);
    *     printf("  Sectors/cluster: %u\n", info.sectorsPerCluster);
@@ -11009,17 +11525,18 @@
    * - Maximum path length: CONFIG_FS_MAX_PATH_LENGTH (default 256 characters)
    *
    * Example 1: Read existing file
-   * @code Volume_t *vol;
+   * @code
+   * Volume_t *vol;
    * File_t *file;
    *
    * if (OK(xFSMount(&vol, blockDeviceUID))) {
-   *   // Open file for reading if (OK(xFileOpen(&file, vol,
-   * (Byte_t*)"/config.txt", FS_MODE_READ))) {
+   *   // Open file for reading
+   *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/config.txt", FS_MODE_READ))) {
    *     Byte_t *data;
    *     Word_t fileSize;
    *
-   *     // Get file size and read all data if (OK(xFileGetSize(file,
-   * &fileSize))) {
+   *     // Get file size and read all data
+   *     if (OK(xFileGetSize(file, &fileSize))) {
    *       if (OK(xFileRead(file, fileSize, &data))) {
    *         processData(data, fileSize);
    *         xMemFree((Addr_t *)data);
@@ -11033,16 +11550,19 @@
    * @endcode
    *
    * Example 2: Create and write new file
-   * @code Volume_t *vol;
+   * @code
+   * Volume_t *vol;
    * File_t *file;
    *
    * if (OK(xFSMount(&vol, deviceUID))) {
-   *   // Open file for writing, create if doesn't exist if (OK(xFileOpen(&file,
-   * vol, (Byte_t*)"/data.bin", FS_MODE_WRITE | FS_MODE_CREATE))) {
+   *   // Open file for writing, create if doesn't exist
+   *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/data.bin",
+   *                     FS_MODE_WRITE | FS_MODE_CREATE))) {
    *     Byte_t buffer[128];
    *     generateData(buffer, sizeof(buffer));
    *
-   *     // Write data if (OK(xFileWrite(file, sizeof(buffer), buffer))) {
+   *     // Write data
+   *     if (OK(xFileWrite(file, sizeof(buffer), buffer))) {
    *       // Data written successfully
    *     }
    *
@@ -11053,14 +11573,15 @@
    * @endcode
    *
    * Example 3: Append to log file
-   * @code Volume_t *vol;
+   * @code
+   * Volume_t *vol;
    *
    * void logMessage(const char *message) {
    *   File_t *logFile;
    *
-   *   // Open log file in append mode, create if doesn't exist if
-   * (OK(xFileOpen(&logFile, vol, (Byte_t*)"/system.log", FS_MODE_APPEND |
-   * FS_MODE_CREATE))) {
+   *   // Open log file in append mode, create if doesn't exist
+   *   if (OK(xFileOpen(&logFile, vol, (Byte_t*)"/system.log",
+   *                     FS_MODE_APPEND | FS_MODE_CREATE))) {
    *     Size_t msgLen = strlen(message);
    *     xFileWrite(logFile, msgLen, (Byte_t*)message);
    *     xFileWrite(logFile, 1, (Byte_t*)"\n");  // Add newline
@@ -11071,21 +11592,25 @@
    * @endcode
    *
    * Example 4: Update existing file (read/write)
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    *
-   * // Open for both reading and writing if (OK(xFileOpen(&file, vol,
-   * (Byte_t*)"/counter.dat", FS_MODE_READ | FS_MODE_WRITE))) {
+   * // Open for both reading and writing
+   * if (OK(xFileOpen(&file, vol, (Byte_t*)"/counter.dat",
+   *                   FS_MODE_READ | FS_MODE_WRITE))) {
    *   Byte_t *data;
    *   Word_t counter;
    *
-   *   // Read current value if (OK(xFileRead(file, sizeof(Word_t), &data))) {
+   *   // Read current value
+   *   if (OK(xFileRead(file, sizeof(Word_t), &data))) {
    *     counter = *(Word_t*)data;
    *     xMemFree((Addr_t *)data);
    *
-   *     // Increment counter counter++;
+   *     // Increment counter
+   *     counter++;
    *
-   *     // Seek back to start and write new value xFileSeek(file, 0,
-   * FS_SEEK_SET);
+   *     // Seek back to start and write new value
+   *     xFileSeek(file, 0, FS_SEEK_SET);
    *     xFileWrite(file, sizeof(Word_t), (Byte_t*)&counter);
    *   }
    *
@@ -11172,33 +11697,36 @@
    * - **Shutdown**: Close all open files before unmounting volume
    *
    * Example 1: Basic open/close pattern
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    *
    * if (OK(xFileOpen(&file, vol, (Byte_t*)"/data.txt", FS_MODE_READ))) {
-   *   // Perform file operations Byte_t *data;
+   *   // Perform file operations
+   *   Byte_t *data;
    *   if (OK(xFileRead(file, 100, &data))) {
    *     processData(data, 100);
    *     xMemFree((Addr_t *)data);
    *   }
    *
-   *   // Always close when done xFileClose(file);
+   *   // Always close when done
+   *   xFileClose(file);
    *   // file is now invalid - do not use
    * }
    * @endcode
    *
    * Example 2: Error handling with guaranteed close
-   * @code Return_t writeData(Volume_t *vol, const char *path, Byte_t *data,
-   * Size_t size) {
+   * @code
+   * Return_t writeData(Volume_t *vol, const char *path, Byte_t *data, Size_t size) {
    *   File_t *file;
    *   Return_t result = ReturnError;
    *
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)path, FS_MODE_WRITE |
-   * FS_MODE_CREATE))) {
+   *   if (OK(xFileOpen(&file, vol, (Byte_t*)path, FS_MODE_WRITE | FS_MODE_CREATE))) {
    *     if (OK(xFileWrite(file, size, data))) {
    *       result = ReturnOK;
    *     }
    *
-   *     // Close file regardless of write success/failure xFileClose(file);
+   *     // Close file regardless of write success/failure
+   *     xFileClose(file);
    *   }
    *
    *   return result;
@@ -11206,17 +11734,19 @@
    * @endcode
    *
    * Example 3: Multiple file handling
-   * @code void processFiles(Volume_t *vol) {
+   * @code
+   * void processFiles(Volume_t *vol) {
    *   File_t *input, output;
    *
-   *   // Open input file if (OK(xFileOpen(&input, vol, (Byte_t*)"/input.dat",
-   * FS_MODE_READ))) {
-   *     // Open output file if (OK(xFileOpen(&output, vol,
-   * (Byte_t*)"/output.dat", FS_MODE_WRITE | FS_MODE_CREATE))) {
-   *       // Process data from input to output Byte_t *data;
+   *   // Open input file
+   *   if (OK(xFileOpen(&input, vol, (Byte_t*)"/input.dat", FS_MODE_READ))) {
+   *     // Open output file
+   *     if (OK(xFileOpen(&output, vol, (Byte_t*)"/output.dat",
+   *                       FS_MODE_WRITE | FS_MODE_CREATE))) {
+   *       // Process data from input to output
+   *       Byte_t *data;
    *       Word_t size;
-   *       if (OK(xFileGetSize(input, &size)) && OK(xFileRead(input, size,
-   * &data))) {
+   *       if (OK(xFileGetSize(input, &size)) && OK(xFileRead(input, size, &data))) {
    *         xFileWrite(output, size, data);
    *         xMemFree((Addr_t *)data);
    *       }
@@ -11230,13 +11760,15 @@
    * @endcode
    *
    * Example 4: Safe file handle cleanup
-   * @code File_t *file = null;
+   * @code
+   * File_t *file = null;
    *
    * void useFile(Volume_t *vol) {
    *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/temp.dat", FS_MODE_WRITE))) {
    *     performOperations(file);
    *
-   *     // Close and nullify handle xFileClose(file);
+   *     // Close and nullify handle
+   *     xFileClose(file);
    *     file = null;  // Prevent use-after-close
    *   }
    * }
@@ -11311,17 +11843,22 @@
    * - **Sequential processing**: Read file sequentially in fixed-size chunks
    *
    * Example 1: Read entire file
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    *
    * if (OK(xFileOpen(&file, vol, (Byte_t*)"/config.txt", FS_MODE_READ))) {
    *   Word_t fileSize;
    *   Byte_t *data;
    *
-   *   // Get file size if (OK(xFileGetSize(file, &fileSize))) {
-   *     // Read all data if (OK(xFileRead(file, fileSize, &data))) {
-   *       // Process data parseConfig(data, fileSize);
+   *   // Get file size
+   *   if (OK(xFileGetSize(file, &fileSize))) {
+   *     // Read all data
+   *     if (OK(xFileRead(file, fileSize, &data))) {
+   *       // Process data
+   *       parseConfig(data, fileSize);
    *
-   *       // Always free allocated memory xMemFree((Addr_t *)data);
+   *       // Always free allocated memory
+   *       xMemFree((Addr_t *)data);
    *     }
    *   }
    *
@@ -11330,7 +11867,8 @@
    * @endcode
    *
    * Example 2: Read file in chunks
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    *
    * #define CHUNK_SIZE 512
    *
@@ -11338,12 +11876,15 @@
    *   Base_t eof = 0;
    *   Byte_t *chunk;
    *
-   *   // Read until end of file while (!eof) {
+   *   // Read until end of file
+   *   while (!eof) {
    *     if (OK(xFileRead(file, CHUNK_SIZE, &chunk))) {
-   *       // Process this chunk processChunk(chunk, CHUNK_SIZE);
+   *       // Process this chunk
+   *       processChunk(chunk, CHUNK_SIZE);
    *       xMemFree((Addr_t *)chunk);
    *
-   *       // Check if reached EOF xFileEOF(file, &eof);
+   *       // Check if reached EOF
+   *       xFileEOF(file, &eof);
    *     } else {
    *       break;
    *     }
@@ -11352,24 +11893,26 @@
    * @endcode
    *
    * Example 3: Read specific portion of file
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    *
-   * // Read 100 bytes starting at offset 500 Return_t readFileSection(File_t *
-   * file, Word_t offset, Size_t count, Byte_t **data) {
-   *   // Seek to desired position if (ERROR(xFileSeek(file, offset,
-   * FS_SEEK_SET))) {
+   * // Read 100 bytes starting at offset 500
+   * Return_t readFileSection(File_t *file, Word_t offset, Size_t count, Byte_t **data) {
+   *   // Seek to desired position
+   *   if (ERROR(xFileSeek(file, offset, FS_SEEK_SET))) {
    *     return ReturnError;
    *   }
    *
-   *   // Read data from that position if (ERROR(xFileRead(file, count, data)))
-   * {
+   *   // Read data from that position
+   *   if (ERROR(xFileRead(file, count, data))) {
    *     return ReturnError;
    *   }
    *
    *   return ReturnOK;
    * }
    *
-   * // Usage Byte_t *sectionData;
+   * // Usage
+   * Byte_t *sectionData;
    * if (OK(readFileSection(file, 500, 100, &sectionData))) {
    *   processData(sectionData, 100);
    *   xMemFree((Addr_t *)sectionData);
@@ -11377,19 +11920,23 @@
    * @endcode
    *
    * Example 4: Read with EOF detection
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    *
    * void copyFileData(File_t *srcFile, File_t *dstFile) {
    *   Byte_t *buffer;
    *   Base_t eof;
    *
    *   do {
-   *     // Read chunk from source if (OK(xFileRead(srcFile, 1024, &buffer))) {
-   *       // Write to destination xFileWrite(dstFile, 1024, buffer);
+   *     // Read chunk from source
+   *     if (OK(xFileRead(srcFile, 1024, &buffer))) {
+   *       // Write to destination
+   *       xFileWrite(dstFile, 1024, buffer);
    *       xMemFree((Addr_t *)buffer);
    *     }
    *
-   *     // Check if source EOF reached xFileEOF(srcFile, &eof);
+   *     // Check if source EOF reached
+   *     xFileEOF(srcFile, &eof);
    *   } while (!eof);
    * }
    * @endcode
@@ -11473,14 +12020,16 @@
    * - **Replace content**: Open with WRITE (truncates), write new data
    *
    * Example 1: Write new file
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    *
-   * if (OK(xFileOpen(&file, vol, (Byte_t*)"/data.bin", FS_MODE_WRITE |
-   * FS_MODE_CREATE))) {
+   * if (OK(xFileOpen(&file, vol, (Byte_t*)"/data.bin",
+   *                   FS_MODE_WRITE | FS_MODE_CREATE))) {
    *   Byte_t buffer[256];
    *   generateData(buffer, sizeof(buffer));
    *
-   *   // Write data if (OK(xFileWrite(file, sizeof(buffer), buffer))) {
+   *   // Write data
+   *   if (OK(xFileWrite(file, sizeof(buffer), buffer))) {
    *     // Data written successfully
    *   }
    *
@@ -11489,14 +12038,17 @@
    * @endcode
    *
    * Example 2: Append to log file
-   * @code void logEvent(Volume_t *vol, const char *event) {
+   * @code
+   * void logEvent(Volume_t *vol, const char *event) {
    *   File_t *logFile;
    *
-   *   // Open in append mode if (OK(xFileOpen(&logFile, vol,
-   * (Byte_t*)"/events.log", FS_MODE_APPEND | FS_MODE_CREATE))) {
+   *   // Open in append mode
+   *   if (OK(xFileOpen(&logFile, vol, (Byte_t*)"/events.log",
+   *                     FS_MODE_APPEND | FS_MODE_CREATE))) {
    *     Size_t eventLen = strlen(event);
    *
-   *     // Write event message xFileWrite(logFile, eventLen, (Byte_t*)event);
+   *     // Write event message
+   *     xFileWrite(logFile, eventLen, (Byte_t*)event);
    *     xFileWrite(logFile, 1, (Byte_t*)"\n");
    *
    *     xFileClose(logFile);
@@ -11505,42 +12057,45 @@
    * @endcode
    *
    * Example 3: Update specific file location
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    *
-   * // Update bytes at specific offset Return_t updateFileBytes(File_t *file,
-   * Word_t offset, Byte_t *newData, Size_t size) {
-   *   // Seek to update position if (ERROR(xFileSeek(file, offset,
-   * FS_SEEK_SET))) {
+   * // Update bytes at specific offset
+   * Return_t updateFileBytes(File_t *file, Word_t offset, Byte_t *newData, Size_t size) {
+   *   // Seek to update position
+   *   if (ERROR(xFileSeek(file, offset, FS_SEEK_SET))) {
    *     return ReturnError;
    *   }
    *
-   *   // Write new data at that position return xFileWrite(file, size,
-   * newData);
+   *   // Write new data at that position
+   *   return xFileWrite(file, size, newData);
    * }
    *
-   * // Usage if (OK(xFileOpen(&file, vol, (Byte_t*)"/config.dat", FS_MODE_READ
-   * |
-   * FS_MODE_WRITE))) {
+   * // Usage
+   * if (OK(xFileOpen(&file, vol, (Byte_t*)"/config.dat", FS_MODE_READ | FS_MODE_WRITE))) {
    *   Byte_t newValue = 0x42;
    *   updateFileBytes(file, 100, &newValue, 1);  // Update byte at offset 100
-   * xFileClose(file);
+   *   xFileClose(file);
    * }
    * @endcode
    *
    * Example 4: Write with explicit sync
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    *
-   * if (OK(xFileOpen(&file, vol, (Byte_t*)"/critical.dat", FS_MODE_WRITE |
-   * FS_MODE_CREATE))) {
+   * if (OK(xFileOpen(&file, vol, (Byte_t*)"/critical.dat",
+   *                   FS_MODE_WRITE | FS_MODE_CREATE))) {
    *   Byte_t importantData[512];
    *   prepareData(importantData, sizeof(importantData));
    *
-   *   // Write data if (OK(xFileWrite(file, sizeof(importantData),
-   * importantData))) {
-   *     // Force write to storage immediately if (OK(xFileSync(file))) {
+   *   // Write data
+   *   if (OK(xFileWrite(file, sizeof(importantData), importantData))) {
+   *     // Force write to storage immediately
+   *     if (OK(xFileSync(file))) {
    *       // Data guaranteed on disk
    *     } else {
-   *       // Sync failed - write may not be persistent handleSyncError();
+   *       // Sync failed - write may not be persistent
+   *       handleSyncError();
    *     }
    *   }
    *
@@ -11630,7 +12185,8 @@
    * - **Reread data**: Seek back to previous position
    *
    * Example 1: Read file header and data separately
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    *
    * typedef struct {
    *   Word_t magic;
@@ -11642,14 +12198,16 @@
    *   Byte_t *headerData;
    *   FileHeader_t *header;
    *
-   *   // Read header at beginning if (OK(xFileRead(file, sizeof(FileHeader_t),
-   * &headerData))) {
+   *   // Read header at beginning
+   *   if (OK(xFileRead(file, sizeof(FileHeader_t), &headerData))) {
    *     header = (FileHeader_t*)headerData;
    *
-   *     // Validate and seek to data section if (header->magic == 0xDEADBEEF) {
+   *     // Validate and seek to data section
+   *     if (header->magic == 0xDEADBEEF) {
    *       xFileSeek(file, header->dataOffset, FS_SEEK_SET);
    *
-   *       // Read data from new position Byte_t *data;
+   *       // Read data from new position
+   *       Byte_t *data;
    *       xFileRead(file, 1024, &data);
    *       xMemFree((Addr_t *)data);
    *     }
@@ -11660,45 +12218,49 @@
    * @endcode
    *
    * Example 2: Update specific record in file
-   * @code typedef struct {
+   * @code
+   * typedef struct {
    *   Word_t id;
    *   Byte_t status;
    *   Byte_t data[64];
    * } Record_t;
    *
-   * Return_t updateRecord(File_t *file, Word_t recordIndex, Record_t newRecord)
-   * {
+   * Return_t updateRecord(File_t *file, Word_t recordIndex, Record_t *newRecord) {
    *   Word_t recordOffset = recordIndex * sizeof(Record_t);
    *
-   *   // Seek to record position if (ERROR(xFileSeek(file, recordOffset,
-   * FS_SEEK_SET))) {
+   *   // Seek to record position
+   *   if (ERROR(xFileSeek(file, recordOffset, FS_SEEK_SET))) {
    *     return ReturnError;
    *   }
    *
-   *   // Write updated record return xFileWrite(file, sizeof(Record_t),
-   * (Byte_t*)newRecord);
+   *   // Write updated record
+   *   return xFileWrite(file, sizeof(Record_t), (Byte_t*)newRecord);
    * }
    * @endcode
    *
    * Example 3: Get file size using seek to end
-   * @code Word_t getFileSize(File_t *file) {
+   * @code
+   * Word_t getFileSize(File_t *file) {
    *   Word_t size;
    *   Word_t currentPos;
    *
-   *   // Save current position xFileTell(file, &currentPos);
+   *   // Save current position
+   *   xFileTell(file, &currentPos);
    *
-   *   // Seek to end and get position (which equals file size) xFileSeek(file,
-   * 0, FS_SEEK_END);
+   *   // Seek to end and get position (which equals file size)
+   *   xFileSeek(file, 0, FS_SEEK_END);
    *   xFileTell(file, &size);
    *
-   *   // Restore original position xFileSeek(file, currentPos, FS_SEEK_SET);
+   *   // Restore original position
+   *   xFileSeek(file, currentPos, FS_SEEK_SET);
    *
    *   return size;
    * }
    * @endcode
    *
    * Example 4: Skip chunks when processing
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    *
    * #define CHUNK_SIZE 512
    * #define CHUNK_GAP 128
@@ -11708,11 +12270,13 @@
    *   Base_t eof = 0;
    *
    *   while (!eof) {
-   *     // Read chunk if (OK(xFileRead(file, CHUNK_SIZE, &chunk))) {
+   *     // Read chunk
+   *     if (OK(xFileRead(file, CHUNK_SIZE, &chunk))) {
    *       processChunk(chunk, CHUNK_SIZE);
    *       xMemFree((Addr_t *)chunk);
    *
-   *       // Skip gap to next chunk xFileSeek(file, CHUNK_GAP, FS_SEEK_CUR);
+   *       // Skip gap to next chunk
+   *       xFileSeek(file, CHUNK_GAP, FS_SEEK_CUR);
    *
    *       xFileEOF(file, &eof);
    *     } else {
@@ -11788,27 +12352,32 @@
    * - **Offset calculation**: Compute relative offsets for records
    *
    * Example 1: Save and restore file position
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    * Word_t savedPosition;
    *
-   * // Save current position xFileTell(file, &savedPosition);
+   * // Save current position
+   * xFileTell(file, &savedPosition);
    *
-   * // Perform some operation that changes position xFileSeek(file, 0,
-   * FS_SEEK_SET);
+   * // Perform some operation that changes position
+   * xFileSeek(file, 0, FS_SEEK_SET);
    * Byte_t *header;
    * xFileRead(file, 64, &header);
    * processHeader(header);
    * xMemFree((Addr_t *)header);
    *
-   * // Restore original position xFileSeek(file, savedPosition, FS_SEEK_SET);
+   * // Restore original position
+   * xFileSeek(file, savedPosition, FS_SEEK_SET);
    *
-   * // Continue from where we left off Byte_t *data;
+   * // Continue from where we left off
+   * Byte_t *data;
    * xFileRead(file, 512, &data);
    * xMemFree((Addr_t *)data);
    * @endcode
    *
    * Example 2: Track read progress
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    * Word_t fileSize;
    * Word_t currentPos;
    *
@@ -11820,7 +12389,8 @@
    *     processChunk(chunk, 1024);
    *     xMemFree((Addr_t *)chunk);
    *
-   *     // Show progress xFileTell(file, &currentPos);
+   *     // Show progress
+   *     xFileTell(file, &currentPos);
    *     Byte_t percent = (Byte_t)((currentPos * 100) / fileSize);
    *     updateProgressBar(percent);
    *
@@ -11832,7 +12402,8 @@
    * @endcode
    *
    * Example 3: Record file offset of data sections
-   * @code typedef struct {
+   * @code
+   * typedef struct {
    *   Word_t sectionOffset;
    *   Word_t sectionSize;
    * } SectionInfo_t;
@@ -11844,16 +12415,16 @@
    *   Byte_t *sectionHeader;
    *
    *   while (sectionCount < 10) {
-   *     // Record where this section starts xFileTell(file,
-   * &sections[sectionCount].sectionOffset);
+   *     // Record where this section starts
+   *     xFileTell(file, &sections[sectionCount].sectionOffset);
    *
-   *     // Read section header to get size if (OK(xFileRead(file, 4,
-   * &sectionHeader))) {
+   *     // Read section header to get size
+   *     if (OK(xFileRead(file, 4, &sectionHeader))) {
    *       sections[sectionCount].sectionSize = *(Word_t*)sectionHeader;
    *       xMemFree((Addr_t *)sectionHeader);
    *
-   *       // Skip to next section xFileSeek(file,
-   * sections[sectionCount].sectionSize, FS_SEEK_CUR);
+   *       // Skip to next section
+   *       xFileSeek(file, sections[sectionCount].sectionSize, FS_SEEK_CUR);
    *       sectionCount++;
    *     } else {
    *       break;
@@ -11919,15 +12490,17 @@
    * - **Empty file detection**: Check if size is zero
    *
    * Example 1: Read entire file into memory
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    *
-   * Return_t readEntireFile(Volume_t *vol, const char *path, Byte_t **fileData,
-   * Word_t *size) {
+   * Return_t readEntireFile(Volume_t *vol, const char *path, Byte_t **fileData, Word_t *size) {
    *   File_t *file;
    *
    *   if (OK(xFileOpen(&file, vol, (Byte_t*)path, FS_MODE_READ))) {
-   *     // Get file size if (OK(xFileGetSize(file, size))) {
-   *       // Read entire file if (OK(xFileRead(file, *size, fileData))) {
+   *     // Get file size
+   *     if (OK(xFileGetSize(file, size))) {
+   *       // Read entire file
+   *       if (OK(xFileRead(file, *size, fileData))) {
    *         xFileClose(file);
    *         return ReturnOK;
    *       }
@@ -11937,7 +12510,8 @@
    *   return ReturnError;
    * }
    *
-   * // Usage Byte_t *data;
+   * // Usage
+   * Byte_t *data;
    * Word_t dataSize;
    * if (OK(readEntireFile(vol, "/config.txt", &data, &dataSize))) {
    *   processData(data, dataSize);
@@ -11953,7 +12527,8 @@
    * Return_t processValidatedFile(File_t *file) {
    *   Word_t size;
    *
-   *   // Check file size is in valid range if (OK(xFileGetSize(file, &size))) {
+   *   // Check file size is in valid range
+   *   if (OK(xFileGetSize(file, &size))) {
    *     if (size < MIN_VALID_SIZE) {
    *       logError("File too small");
    *       return ReturnError;
@@ -11963,14 +12538,16 @@
    *       return ReturnError;
    *     }
    *
-   *     // Size valid - proceed with processing return processFile(file, size);
+   *     // Size valid - proceed with processing
+   *     return processFile(file, size);
    *   }
    *   return ReturnError;
    * }
    * @endcode
    *
    * Example 3: Copy file with progress reporting
-   * @code void copyFileWithProgress(File_t *src, File_t *dst) {
+   * @code
+   * void copyFileWithProgress(File_t *src, File_t *dst) {
    *   Word_t totalSize;
    *   Word_t bytesProcessed = 0;
    *   Byte_t *buffer;
@@ -11978,9 +12555,7 @@
    *   xFileGetSize(src, &totalSize);
    *
    *   while (bytesProcessed < totalSize) {
-   *     Size_t chunkSize = (totalSize - bytesProcessed > 512) ? 512 :
-   * (totalSize
-   * - bytesProcessed);
+   *     Size_t chunkSize = (totalSize - bytesProcessed > 512) ? 512 : (totalSize - bytesProcessed);
    *
    *     if (OK(xFileRead(src, chunkSize, &buffer))) {
    *       xFileWrite(dst, chunkSize, buffer);
@@ -11988,8 +12563,8 @@
    *
    *       bytesProcessed += chunkSize;
    *
-   *       // Report progress Byte_t percent = (Byte_t)((bytesProcessed * 100) /
-   * totalSize);
+   *       // Report progress
+   *       Byte_t percent = (Byte_t)((bytesProcessed * 100) / totalSize);
    *       updateProgress(percent);
    *     } else {
    *       break;
@@ -11999,7 +12574,8 @@
    * @endcode
    *
    * Example 4: Check for empty file
-   * @code Base_t isFileEmpty(File_t *file) {
+   * @code
+   * Base_t isFileEmpty(File_t *file) {
    *   Word_t size;
    *
    *   if (OK(xFileGetSize(file, &size))) {
@@ -12008,9 +12584,10 @@
    *   return 0;
    * }
    *
-   * // Usage if (isFileEmpty(logFile)) {
-   *   // File is empty - write header xFileWrite(logFile, strlen(HEADER),
-   * (Byte_t*)HEADER);
+   * // Usage
+   * if (isFileEmpty(logFile)) {
+   *   // File is empty - write header
+   *   xFileWrite(logFile, strlen(HEADER), (Byte_t*)HEADER);
    * }
    * @endcode
    *
@@ -12067,20 +12644,22 @@
    * - **Real-time logging**: Guarantee log entries are stored immediately
    *
    * Example 1: Write critical configuration with sync
-   * @code Return_t saveConfig(Volume_t *vol, Byte_t *configData, Size_t
-   * dataSize) {
+   * @code
+   * Return_t saveConfig(Volume_t *vol, Byte_t *configData, Size_t dataSize) {
    *   File_t *file;
    *
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/config.dat", FS_MODE_WRITE |
-   * FS_MODE_CREATE))) {
-   *     // Write configuration data if (OK(xFileWrite(file, dataSize,
-   * configData))) {
-   *       // Force write to storage before continuing if (OK(xFileSync(file)))
-   * {
-   *         // Data guaranteed on disk xFileClose(file);
+   *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/config.dat",
+   *                     FS_MODE_WRITE | FS_MODE_CREATE))) {
+   *     // Write configuration data
+   *     if (OK(xFileWrite(file, dataSize, configData))) {
+   *       // Force write to storage before continuing
+   *       if (OK(xFileSync(file))) {
+   *         // Data guaranteed on disk
+   *         xFileClose(file);
    *         return ReturnOK;
    *       } else {
-   *         // Sync failed - data may be lost xFileClose(file);
+   *         // Sync failed - data may be lost
+   *         xFileClose(file);
    *         return ReturnError;
    *       }
    *     }
@@ -12091,7 +12670,8 @@
    * @endcode
    *
    * Example 2: Periodic checkpointing during long write
-   * @code File_t *dataFile;
+   * @code
+   * File_t *dataFile;
    *
    * #define CHECKPOINT_INTERVAL 10
    *
@@ -12099,10 +12679,11 @@
    *   Word_t i;
    *
    *   for (i = 0; i < recordCount; i++) {
-   *     // Write record xFileWrite(dataFile, RECORD_SIZE, &dataset[i *
-   * RECORD_SIZE]);
+   *     // Write record
+   *     xFileWrite(dataFile, RECORD_SIZE, &dataset[i * RECORD_SIZE]);
    *
-   *     // Checkpoint every N records if ((i % CHECKPOINT_INTERVAL) == 0) {
+   *     // Checkpoint every N records
+   *     if ((i % CHECKPOINT_INTERVAL) == 0) {
    *       if (OK(xFileSync(dataFile))) {
    *         logInfo("Checkpoint at record %lu", i);
    *       } else {
@@ -12115,36 +12696,43 @@
    * @endcode
    *
    * Example 3: Real-time event logging
-   * @code File_t *eventLog;
+   * @code
+   * File_t *eventLog;
    *
    * void logCriticalEvent(const char *eventMsg) {
    *   Size_t msgLen = strlen(eventMsg);
    *
-   *   // Write event xFileWrite(eventLog, msgLen, (Byte_t*)eventMsg);
+   *   // Write event
+   *   xFileWrite(eventLog, msgLen, (Byte_t*)eventMsg);
    *   xFileWrite(eventLog, 1, (Byte_t*)"\n");
    *
-   *   // Force immediate write to storage if (ERROR(xFileSync(eventLog))) {
-   *     // Could not guarantee persistence handleLogFailure();
+   *   // Force immediate write to storage
+   *   if (ERROR(xFileSync(eventLog))) {
+   *     // Could not guarantee persistence
+   *     handleLogFailure();
    *   }
    *   // Event now safely on disk
    * }
    * @endcode
    *
    * Example 4: Transaction-style write with rollback
-   * @code Return_t atomicUpdate(File_t *file, Byte_t *newData, Size_t dataSize)
-   * {
+   * @code
+   * Return_t atomicUpdate(File_t *file, Byte_t *newData, Size_t dataSize) {
    *   Word_t originalPos;
    *   Word_t originalSize;
    *
-   *   // Save state for rollback xFileTell(file, &originalPos);
+   *   // Save state for rollback
+   *   xFileTell(file, &originalPos);
    *   xFileGetSize(file, &originalSize);
    *
-   *   // Attempt write if (OK(xFileWrite(file, dataSize, newData))) {
-   *     // Try to commit if (OK(xFileSync(file))) {
+   *   // Attempt write
+   *   if (OK(xFileWrite(file, dataSize, newData))) {
+   *     // Try to commit
+   *     if (OK(xFileSync(file))) {
    *       return ReturnOK;  // Success - data committed
    *     } else {
-   *       // Sync failed - truncate back to original size xFileTruncate(file,
-   * originalSize);
+   *       // Sync failed - truncate back to original size
+   *       xFileTruncate(file, originalSize);
    *       xFileSeek(file, originalPos, FS_SEEK_SET);
    *       return ReturnError;
    *     }
@@ -12210,14 +12798,16 @@
    * - **Fixed-size files**: Ensure file is exact required size
    *
    * Example 1: Truncate file to zero (clear contents)
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    *
    * Return_t clearFile(Volume_t *vol, const char *path) {
    *   File_t *file;
    *
-   *   // Open for writing if (OK(xFileOpen(&file, vol, (Byte_t*)path,
-   * FS_MODE_WRITE))) {
-   *     // Truncate to zero bytes if (OK(xFileTruncate(file, 0))) {
+   *   // Open for writing
+   *   if (OK(xFileOpen(&file, vol, (Byte_t*)path, FS_MODE_WRITE))) {
+   *     // Truncate to zero bytes
+   *     if (OK(xFileTruncate(file, 0))) {
    *       xFileClose(file);
    *       return ReturnOK;
    *     }
@@ -12234,11 +12824,12 @@
    * Return_t createPreallocatedFile(Volume_t *vol, const char *path) {
    *   File_t *file;
    *
-   *   // Create new file if (OK(xFileOpen(&file, vol, (Byte_t*)path,
-   * FS_MODE_WRITE | FS_MODE_CREATE))) {
-   *     // Preallocate space if (OK(xFileTruncate(file, PREALLOCATE_SIZE))) {
-   *       // Space reserved - reset position to start xFileSeek(file, 0,
-   * FS_SEEK_SET);
+   *   // Create new file
+   *   if (OK(xFileOpen(&file, vol, (Byte_t*)path, FS_MODE_WRITE | FS_MODE_CREATE))) {
+   *     // Preallocate space
+   *     if (OK(xFileTruncate(file, PREALLOCATE_SIZE))) {
+   *       // Space reserved - reset position to start
+   *       xFileSeek(file, 0, FS_SEEK_SET);
    *       xFileClose(file);
    *       return ReturnOK;
    *     }
@@ -12249,28 +12840,31 @@
    * @endcode
    *
    * Example 3: Trim file to actual data size
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    *
    * void trimLogFile(File_t *file, Word_t actualDataSize) {
    *   Word_t currentSize;
    *
-   *   // Get current file size if (OK(xFileGetSize(file, &currentSize))) {
+   *   // Get current file size
+   *   if (OK(xFileGetSize(file, &currentSize))) {
    *     if (currentSize > actualDataSize) {
-   *       // File is larger than needed - truncate excess xFileTruncate(file,
-   * actualDataSize);
-   *       logInfo("Trimmed %lu bytes from log file", currentSize -
-   * actualDataSize);
+   *       // File is larger than needed - truncate excess
+   *       xFileTruncate(file, actualDataSize);
+   *       logInfo("Trimmed %lu bytes from log file", currentSize - actualDataSize);
    *     }
    *   }
    * }
    * @endcode
    *
    * Example 4: Rollback to checkpoint
-   * @code File_t *dataFile;
+   * @code
+   * File_t *dataFile;
    * Word_t checkpointSize;
    *
    * void saveCheckpoint(File_t *file) {
-   *   // Save current size as checkpoint xFileGetSize(file, &checkpointSize);
+   *   // Save current size as checkpoint
+   *   xFileGetSize(file, &checkpointSize);
    * }
    *
    * void rollbackToCheckpoint(File_t *file) {
@@ -12279,8 +12873,8 @@
    *   xFileGetSize(file, &currentSize);
    *
    *   if (currentSize > checkpointSize) {
-   *     // Discard data written after checkpoint if (OK(xFileTruncate(file,
-   * checkpointSize))) {
+   *     // Discard data written after checkpoint
+   *     if (OK(xFileTruncate(file, checkpointSize))) {
    *       xFileSeek(file, checkpointSize, FS_SEEK_SET);
    *       logInfo("Rolled back to checkpoint");
    *     }
@@ -12355,7 +12949,8 @@
    * - **Stream detection**: Know when to request more data
    *
    * Example 1: Read file in chunks until EOF
-   * @code File_t *file;
+   * @code
+   * File_t *file;
    *
    * #define CHUNK_SIZE 512
    *
@@ -12364,13 +12959,15 @@
    *   Byte_t *chunk;
    *   Word_t totalBytesRead = 0;
    *
-   *   // Read until EOF while (!eof) {
+   *   // Read until EOF
+   *   while (!eof) {
    *     if (OK(xFileRead(file, CHUNK_SIZE, &chunk))) {
    *       processChunk(chunk, CHUNK_SIZE);
    *       totalBytesRead += CHUNK_SIZE;
    *       xMemFree((Addr_t *)chunk);
    *
-   *       // Check for EOF xFileEOF(file, &eof);
+   *       // Check for EOF
+   *       xFileEOF(file, &eof);
    *     } else {
    *       break;  // Read error
    *     }
@@ -12381,15 +12978,18 @@
    * @endcode
    *
    * Example 2: Validate file completely read
-   * @code Return_t readAndValidate(File_t *file, Word_t expectedSize) {
+   * @code
+   * Return_t readAndValidate(File_t *file, Word_t expectedSize) {
    *   Byte_t *data;
    *   Base_t eof;
    *
-   *   // Read expected amount if (OK(xFileRead(file, expectedSize, &data))) {
+   *   // Read expected amount
+   *   if (OK(xFileRead(file, expectedSize, &data))) {
    *     processData(data, expectedSize);
    *     xMemFree((Addr_t *)data);
    *
-   *     // Verify we're at EOF (no extra data) if (OK(xFileEOF(file, &eof))) {
+   *     // Verify we're at EOF (no extra data)
+   *     if (OK(xFileEOF(file, &eof))) {
    *       if (eof) {
    *         return ReturnOK;  // File size matches expected
    *       } else {
@@ -12403,19 +13003,23 @@
    * @endcode
    *
    * Example 3: Copy file with EOF detection
-   * @code Return_t copyFile(File_t *source, File_t *dest) {
+   * @code
+   * Return_t copyFile(File_t *source, File_t *dest) {
    *   Base_t eof = 0;
    *   Byte_t *buffer;
    *
    *   while (!eof) {
-   *     // Read chunk if (OK(xFileRead(source, 1024, &buffer))) {
-   *       // Write to destination if (ERROR(xFileWrite(dest, 1024, buffer))) {
+   *     // Read chunk
+   *     if (OK(xFileRead(source, 1024, &buffer))) {
+   *       // Write to destination
+   *       if (ERROR(xFileWrite(dest, 1024, buffer))) {
    *         xMemFree((Addr_t *)buffer);
    *         return ReturnError;
    *       }
    *       xMemFree((Addr_t *)buffer);
    *
-   *       // Check if source exhausted xFileEOF(source, &eof);
+   *       // Check if source exhausted
+   *       xFileEOF(source, &eof);
    *     } else {
    *       return ReturnError;
    *     }
@@ -12426,7 +13030,8 @@
    * @endcode
    *
    * Example 4: Skip to end check
-   * @code Base_t atEndOfFile(File_t *file) {
+   * @code
+   * Base_t atEndOfFile(File_t *file) {
    *   Base_t eof;
    *
    *   if (OK(xFileEOF(file, &eof))) {
@@ -12435,7 +13040,8 @@
    *   return 0;
    * }
    *
-   * // Usage in parsing void parseRecords(File_t *file) {
+   * // Usage in parsing
+   * void parseRecords(File_t *file) {
    *   while (!atEndOfFile(file)) {
    *     Record_t record;
    *     if (readRecord(file, &record)) {
@@ -12495,21 +13101,26 @@
    * - **Validation**: Ensure required files are present
    *
    * Example 1: Open file only if it exists
-   * @code Volume_t *vol;
+   * @code
+   * Volume_t *vol;
    * Base_t exists;
    *
    * if (OK(xFileExists(vol, (Byte_t*)"/config.txt", &exists)) && exists) {
-   *   // File exists - safe to open File_t *file;
+   *   // File exists - safe to open
+   *   File_t *file;
    *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/config.txt", FS_MODE_READ))) {
-   *     // Process file xFileClose(file);
+   *     // Process file
+   *     xFileClose(file);
    *   }
    * } else {
-   *   // File doesn't exist - create default createDefaultConfig(vol);
+   *   // File doesn't exist - create default
+   *   createDefaultConfig(vol);
    * }
    * @endcode
    *
    * Example 2: Check multiple configuration sources
-   * @code Return_t loadConfig(Volume_t *vol, Config_t *config) {
+   * @code
+   * Return_t loadConfig(Volume_t *vol, Config_t *config) {
    *   Base_t exists;
    *   const char *configPaths[] = {
    *     "/config.user.txt",
@@ -12517,33 +13128,38 @@
    *     "/config.txt"
    *   };
    *
-   *   // Try each config file in priority order for (int i = 0; i < 3; i++) {
+   *   // Try each config file in priority order
+   *   for (int i = 0; i < 3; i++) {
    *     if (OK(xFileExists(vol, (Byte_t*)configPaths[i], &exists)) && exists) {
    *       return loadConfigFromFile(vol, configPaths[i], config);
    *     }
    *   }
    *
-   *   // No config file found - use defaults return loadDefaultConfig(config);
+   *   // No config file found - use defaults
+   *   return loadDefaultConfig(config);
    * }
    * @endcode
    *
    * Example 3: Conditional file creation
-   * @code Return_t ensureLogFile(Volume_t *vol) {
+   * @code
+   * Return_t ensureLogFile(Volume_t *vol) {
    *   Base_t exists;
    *
-   *   // Check if log file exists if (OK(xFileExists(vol,
-   * (Byte_t*)"/system.log", &exists))) {
+   *   // Check if log file exists
+   *   if (OK(xFileExists(vol, (Byte_t*)"/system.log", &exists))) {
    *     if (!exists) {
-   *       // Create new log file with header File_t *logFile;
-   *       if (OK(xFileOpen(&logFile, vol, (Byte_t*)"/system.log", FS_MODE_WRITE
-   * | FS_MODE_CREATE))) {
+   *       // Create new log file with header
+   *       File_t *logFile;
+   *       if (OK(xFileOpen(&logFile, vol, (Byte_t*)"/system.log",
+   *                         FS_MODE_WRITE | FS_MODE_CREATE))) {
    *         const char *header = "=== System Log ===\n";
    *         xFileWrite(logFile, strlen(header), (Byte_t*)header);
    *         xFileClose(logFile);
    *         return ReturnOK;
    *       }
    *     } else {
-   *       // Log file already exists return ReturnOK;
+   *       // Log file already exists
+   *       return ReturnOK;
    *     }
    *   }
    *   return ReturnError;
@@ -12551,7 +13167,8 @@
    * @endcode
    *
    * Example 4: Validate required files
-   * @code Return_t validateRequiredFiles(Volume_t *vol) {
+   * @code
+   * Return_t validateRequiredFiles(Volume_t *vol) {
    *   const char *requiredFiles[] = {
    *     "/firmware.bin",
    *     "/config.dat",
@@ -12560,14 +13177,14 @@
    *   Base_t exists;
    *
    *   for (int i = 0; i < 3; i++) {
-   *     if (ERROR(xFileExists(vol, (Byte_t*)requiredFiles[i], &exists)) ||
-   * !exists) {
+   *     if (ERROR(xFileExists(vol, (Byte_t*)requiredFiles[i], &exists)) || !exists) {
    *       logError("Required file missing: %s", requiredFiles[i]);
    *       return ReturnError;
    *     }
    *   }
    *
-   *   // All required files present return ReturnOK;
+   *   // All required files present
+   *   return ReturnOK;
    * }
    * @endcode
    *
@@ -12622,15 +13239,16 @@
    * - **Space management**: Delete unnecessary files to reclaim storage
    *
    * Example 1: Delete temporary file
-   * @code Volume_t *vol;
+   * @code
+   * Volume_t *vol;
    *
    * void cleanupTempFile(void) {
    *   Base_t exists;
    *
-   *   // Check if temp file exists if (OK(xFileExists(vol,
-   * (Byte_t*)"/temp.dat",
-   * &exists)) && exists) {
-   *     // Delete temp file if (OK(xFileUnlink(vol, (Byte_t*)"/temp.dat"))) {
+   *   // Check if temp file exists
+   *   if (OK(xFileExists(vol, (Byte_t*)"/temp.dat", &exists)) && exists) {
+   *     // Delete temp file
+   *     if (OK(xFileUnlink(vol, (Byte_t*)"/temp.dat"))) {
    *       logInfo("Temp file deleted");
    *     }
    *   }
@@ -12638,21 +13256,22 @@
    * @endcode
    *
    * Example 2: Replace file with new version
-   * @code Return_t updateConfigFile(Volume_t *vol, Byte_t *newConfig, Size_t
-   * size) {
+   * @code
+   * Return_t updateConfigFile(Volume_t *vol, Byte_t *newConfig, Size_t size) {
    *   Base_t exists;
    *
-   *   // Check if old config exists if (OK(xFileExists(vol,
-   * (Byte_t*)"/config.dat", &exists)) && exists) {
-   *     // Delete old version if (ERROR(xFileUnlink(vol,
-   * (Byte_t*)"/config.dat"))) {
+   *   // Check if old config exists
+   *   if (OK(xFileExists(vol, (Byte_t*)"/config.dat", &exists)) && exists) {
+   *     // Delete old version
+   *     if (ERROR(xFileUnlink(vol, (Byte_t*)"/config.dat"))) {
    *       return ReturnError;
    *     }
    *   }
    *
-   *   // Write new config File_t *file;
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/config.dat", FS_MODE_WRITE |
-   * FS_MODE_CREATE))) {
+   *   // Write new config
+   *   File_t *file;
+   *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/config.dat",
+   *                     FS_MODE_WRITE | FS_MODE_CREATE))) {
    *     xFileWrite(file, size, newConfig);
    *     xFileClose(file);
    *     return ReturnOK;
@@ -12662,7 +13281,8 @@
    * @endcode
    *
    * Example 3: Delete old log files to free space
-   * @code void cleanOldLogs(Volume_t *vol) {
+   * @code
+   * void cleanOldLogs(Volume_t *vol) {
    *   const char *oldLogs[] = {
    *     "/log.old.3",
    *     "/log.old.2",
@@ -12671,9 +13291,11 @@
    *   Base_t exists;
    *   VolumeInfo_t *volInfo;
    *
-   *   // Check if we need space if (OK(xFSGetVolumeInfo(vol, &volInfo))) {
+   *   // Check if we need space
+   *   if (OK(xFSGetVolumeInfo(vol, &volInfo))) {
    *     if (volInfo.freeBytes < (50 * 1024)) {  // Less than 50KB free
-   *       // Delete old logs for (int i = 0; i < 3; i++) {
+   *       // Delete old logs
+   *       for (int i = 0; i < 3; i++) {
    *         if (OK(xFileExists(vol, (Byte_t*)oldLogs[i], &exists)) && exists) {
    *           xFileUnlink(vol, (Byte_t*)oldLogs[i]);
    *         }
@@ -12684,23 +13306,24 @@
    * @endcode
    *
    * Example 4: Remove corrupted file
-   * @code Return_t validateAndClean(Volume_t *vol, const char *path) {
+   * @code
+   * Return_t validateAndClean(Volume_t *vol, const char *path) {
    *   File_t *file;
    *   Base_t isValid = 0;
    *
-   *   // Try to validate file if (OK(xFileOpen(&file, vol, (Byte_t*)path,
-   * FS_MODE_READ))) {
+   *   // Try to validate file
+   *   if (OK(xFileOpen(&file, vol, (Byte_t*)path, FS_MODE_READ))) {
    *     Byte_t *data;
    *     Word_t size;
-   *     if (OK(xFileGetSize(file, &size)) && OK(xFileRead(file, size, &data)))
-   * {
+   *     if (OK(xFileGetSize(file, &size)) && OK(xFileRead(file, size, &data))) {
    *       isValid = validateFileData(data, size);
    *       xMemFree((Addr_t *)data);
    *     }
    *     xFileClose(file);
    *   }
    *
-   *   // Delete if corrupted if (!isValid) {
+   *   // Delete if corrupted
+   *   if (!isValid) {
    *     logWarning("Deleting corrupted file: %s", path);
    *     return xFileUnlink(vol, (Byte_t*)path);
    *   }
@@ -12770,15 +13393,16 @@
    * - **Temporary files**: Rename temp file to final name after completion
    *
    * Example 1: Simple rename in same directory
-   * @code Volume_t *vol;
+   * @code
+   * Volume_t *vol;
    *
    * Return_t renameLogFile(void) {
    *   Base_t exists;
    *
-   *   // Check if current log exists if (OK(xFileExists(vol,
-   * (Byte_t*)"/system.log", &exists)) && exists) {
-   *     // Rename to backup if (OK(xFileRename(vol, (Byte_t*)"/system.log",
-   * (Byte_t*)"/system.log.old"))) {
+   *   // Check if current log exists
+   *   if (OK(xFileExists(vol, (Byte_t*)"/system.log", &exists)) && exists) {
+   *     // Rename to backup
+   *     if (OK(xFileRename(vol, (Byte_t*)"/system.log", (Byte_t*)"/system.log.old"))) {
    *       logInfo("Log file renamed for archival");
    *       return ReturnOK;
    *     }
@@ -12788,48 +13412,50 @@
    * @endcode
    *
    * Example 2: Log rotation with multiple versions
-   * @code void rotateLogs(Volume_t *vol) {
+   * @code
+   * void rotateLogs(Volume_t *vol) {
    *   Base_t exists;
    *
-   *   // Rotate log.2 → log.3 (delete log.3 if exists) if (OK(xFileExists(vol,
-   * (Byte_t*)"/log.3", &exists)) && exists) {
+   *   // Rotate log.2 → log.3 (delete log.3 if exists)
+   *   if (OK(xFileExists(vol, (Byte_t*)"/log.3", &exists)) && exists) {
    *     xFileUnlink(vol, (Byte_t*)"/log.3");
    *   }
    *   if (OK(xFileExists(vol, (Byte_t*)"/log.2", &exists)) && exists) {
    *     xFileRename(vol, (Byte_t*)"/log.2", (Byte_t*)"/log.3");
    *   }
    *
-   *   // Rotate log.1 → log.2 if (OK(xFileExists(vol, (Byte_t*)"/log.1",
-   * &exists)) && exists) {
+   *   // Rotate log.1 → log.2
+   *   if (OK(xFileExists(vol, (Byte_t*)"/log.1", &exists)) && exists) {
    *     xFileRename(vol, (Byte_t*)"/log.1", (Byte_t*)"/log.2");
    *   }
    *
-   *   // Rotate current → log.1 if (OK(xFileExists(vol, (Byte_t*)"/system.log",
-   * &exists)) && exists) {
+   *   // Rotate current → log.1
+   *   if (OK(xFileExists(vol, (Byte_t*)"/system.log", &exists)) && exists) {
    *     xFileRename(vol, (Byte_t*)"/system.log", (Byte_t*)"/log.1");
    *   }
    * }
    * @endcode
    *
    * Example 3: Atomic file replacement
-   * @code Return_t atomicConfigUpdate(Volume_t *vol, Byte_t *newConfig, Size_t
-   * size)
-   * {
+   * @code
+   * Return_t atomicConfigUpdate(Volume_t *vol, Byte_t *newConfig, Size_t size) {
    *   File_t *tmpFile;
    *
-   *   // Write to temporary file first if (OK(xFileOpen(&tmpFile, vol,
-   * (Byte_t*)"/config.tmp", FS_MODE_WRITE | FS_MODE_CREATE))) {
+   *   // Write to temporary file first
+   *   if (OK(xFileOpen(&tmpFile, vol, (Byte_t*)"/config.tmp",
+   *                     FS_MODE_WRITE | FS_MODE_CREATE))) {
    *     if (OK(xFileWrite(tmpFile, size, newConfig))) {
-   *       xFileSync(tmpFile);  // Ensure written to disk xFileClose(tmpFile);
+   *       xFileSync(tmpFile);  // Ensure written to disk
+   *       xFileClose(tmpFile);
    *
-   *       // Rename old config to backup Base_t exists;
-   *       if (OK(xFileExists(vol, (Byte_t*)"/config.dat", &exists)) && exists)
-   * {
+   *       // Rename old config to backup
+   *       Base_t exists;
+   *       if (OK(xFileExists(vol, (Byte_t*)"/config.dat", &exists)) && exists) {
    *         xFileRename(vol, (Byte_t*)"/config.dat", (Byte_t*)"/config.bak");
    *       }
    *
-   *       // Rename temp to final name if (OK(xFileRename(vol,
-   * (Byte_t*)"/config.tmp", (Byte_t*)"/config.dat"))) {
+   *       // Rename temp to final name
+   *       if (OK(xFileRename(vol, (Byte_t*)"/config.tmp", (Byte_t*)"/config.dat"))) {
    *         return ReturnOK;  // Atomic update successful
    *       }
    *     } else {
@@ -12841,19 +13467,20 @@
    * @endcode
    *
    * Example 4: Move file to archive directory
-   * @code Return_t archiveOldData(Volume_t *vol, const char *filename) {
+   * @code
+   * Return_t archiveOldData(Volume_t *vol, const char *filename) {
    *   Byte_t oldPath[256];
    *   Byte_t newPath[256];
    *   Base_t exists;
    *
-   *   // Build paths snprintf((char*)oldPath, sizeof(oldPath), "/%s",
-   * filename);
+   *   // Build paths
+   *   snprintf((char*)oldPath, sizeof(oldPath), "/%s", filename);
    *   snprintf((char*)newPath, sizeof(newPath), "/archive/%s", filename);
    *
-   *   // Check if file exists if (OK(xFileExists(vol, oldPath, &exists)) &&
-   * exists) {
-   *     // Move to archive directory if (OK(xFileRename(vol, oldPath,
-   * newPath))) {
+   *   // Check if file exists
+   *   if (OK(xFileExists(vol, oldPath, &exists)) && exists) {
+   *     // Move to archive directory
+   *     if (OK(xFileRename(vol, oldPath, newPath))) {
    *       logInfo("Archived: %s", filename);
    *       return ReturnOK;
    *     }
@@ -12929,15 +13556,16 @@
    * - **Metadata inspection**: Examine file properties without opening
    *
    * Example 1: Get file size without opening
-   * @code Volume_t *vol;
+   * @code
+   * Volume_t *vol;
    * DirEntry_t *entry;
    *
    * if (OK(xFileGetInfo(vol, (Byte_t*)"/data.bin", &entry))) {
    *   if (!entry.isDirectory) {
    *     logInfo("File size: %lu bytes", entry.size);
    *
-   *     // Check if file is too large for processing if (entry.size >
-   * MAX_FILE_SIZE) {
+   *     // Check if file is too large for processing
+   *     if (entry.size > MAX_FILE_SIZE) {
    *       logError("File too large to process");
    *     }
    *   }
@@ -12945,15 +13573,17 @@
    * @endcode
    *
    * Example 2: Check file type before opening
-   * @code Return_t processPath(Volume_t *vol, const char *path) {
+   * @code
+   * Return_t processPath(Volume_t *vol, const char *path) {
    *   DirEntry_t *entry;
    *
    *   if (OK(xFileGetInfo(vol, (Byte_t*)path, &entry))) {
    *     if (entry.isDirectory) {
-   *       // It's a directory - process directory return processDirectory(vol,
-   * path);
+   *       // It's a directory - process directory
+   *       return processDirectory(vol, path);
    *     } else {
-   *       // It's a file - process file return processFile(vol, path);
+   *       // It's a file - process file
+   *       return processFile(vol, path);
    *     }
    *   }
    *   return ReturnError;
@@ -12961,7 +13591,8 @@
    * @endcode
    *
    * Example 3: Display file attributes
-   * @code void displayFileInfo(Volume_t *vol, const char *path) {
+   * @code
+   * void displayFileInfo(Volume_t *vol, const char *path) {
    *   DirEntry_t *entry;
    *
    *   if (OK(xFileGetInfo(vol, (Byte_t*)path, &entry))) {
@@ -12969,7 +13600,8 @@
    *     printf("Size: %lu bytes\n", entry.size);
    *     printf("Type: %s\n", entry.isDirectory ? "Directory" : "File");
    *
-   *     // Display attributes printf("Attributes:");
+   *     // Display attributes
+   *     printf("Attributes:");
    *     if (entry.isReadOnly) printf(" [READ-ONLY]");
    *     if (entry.isHidden) printf(" [HIDDEN]");
    *     if (entry.isSystem) printf(" [SYSTEM]");
@@ -12979,15 +13611,15 @@
    * @endcode
    *
    * Example 4: Filter files by size and attributes
-   * @code Return_t findLargeFiles(Volume_t *vol, const char *dirPath, Word_t
-   * minSize) {
+   * @code
+   * Return_t findLargeFiles(Volume_t *vol, const char *dirPath, Word_t minSize) {
    *   Dir_t *dir;
    *   DirEntry_t *entry;
    *
    *   if (OK(xDirOpen(&dir, vol, (Byte_t*)dirPath))) {
    *     while (OK(xDirRead(dir, &entry))) {
-   *       // Skip directories and hidden files if (!entry.isDirectory &&
-   * !entry.isHidden) {
+   *       // Skip directories and hidden files
+   *       if (!entry.isDirectory && !entry.isHidden) {
    *         if (entry.size >= minSize) {
    *           printf("Large file: %s (%lu bytes)\n", entry.name, entry.size);
    *         }
@@ -13056,7 +13688,8 @@
    * - **Filtering**: Select files matching criteria
    *
    * Example 1: List all files in directory
-   * @code Volume_t *vol;
+   * @code
+   * Volume_t *vol;
    * Dir_t *dir;
    * DirEntry_t *entry;
    *
@@ -13076,8 +13709,8 @@
    * @endcode
    *
    * Example 2: Find specific file in directory
-   * @code Base_t findFileInDirectory(Volume_t *vol, const char *dirPath, const
-   * char *filename) {
+   * @code
+   * Base_t findFileInDirectory(Volume_t *vol, const char *dirPath, const char *filename) {
    *   Dir_t *dir;
    *   DirEntry_t *entry;
    *   Base_t found = 0;
@@ -13097,7 +13730,8 @@
    * @endcode
    *
    * Example 3: Calculate directory size
-   * @code Word_t calculateDirectorySize(Volume_t *vol, const char *path) {
+   * @code
+   * Word_t calculateDirectorySize(Volume_t *vol, const char *path) {
    *   Dir_t *dir;
    *   DirEntry_t *entry;
    *   Word_t totalSize = 0;
@@ -13116,7 +13750,8 @@
    * @endcode
    *
    * Example 4: Count files by type
-   * @code void countFileTypes(Volume_t *vol) {
+   * @code
+   * void countFileTypes(Volume_t *vol) {
    *   Dir_t *dir;
    *   DirEntry_t *entry;
    *   Word_t fileCount = 0, dirCount = 0;
@@ -13182,7 +13817,8 @@
    * them may prevent other directories from being opened.
    *
    * Example 1: Basic directory listing with close
-   * @code Dir_t *dir;
+   * @code
+   * Dir_t *dir;
    * DirEntry_t *entry;
    *
    * if (OK(xDirOpen(&dir, vol, (Byte_t*)"/"))) {
@@ -13190,12 +13826,14 @@
    *     printf("%s\n", entry.name);
    *   }
    *
-   *   // Always close when done xDirClose(dir);
+   *   // Always close when done
+   *   xDirClose(dir);
    * }
    * @endcode
    *
    * Example 2: Error handling with guaranteed close
-   * @code Return_t processDirectory(Volume_t *vol, const char *path) {
+   * @code
+   * Return_t processDirectory(Volume_t *vol, const char *path) {
    *   Dir_t *dir;
    *   DirEntry_t *entry;
    *   Return_t result = ReturnError;
@@ -13207,7 +13845,8 @@
    *       }
    *     }
    *
-   *     // Close regardless of processing success/failure xDirClose(dir);
+   *     // Close regardless of processing success/failure
+   *     xDirClose(dir);
    *   }
    *
    *   return result;
@@ -13247,12 +13886,14 @@
    * entries if needed.
    *
    * Example 1: Process all files (skip directories)
-   * @code Dir_t *dir;
+   * @code
+   * Dir_t *dir;
    * DirEntry_t *entry;
    *
    * if (OK(xDirOpen(&dir, vol, (Byte_t*)"/"))) {
    *   while (OK(xDirRead(dir, &entry))) {
-   *     // Process only files, not directories if (!entry.isDirectory) {
+   *     // Process only files, not directories
+   *     if (!entry.isDirectory) {
    *       processFile(vol, (char*)entry.name);
    *     }
    *   }
@@ -13261,7 +13902,8 @@
    * @endcode
    *
    * Example 2: Filter files by extension
-   * @code Base_t hasExtension(const char *filename, const char *ext) {
+   * @code
+   * Base_t hasExtension(const char *filename, const char *ext) {
    *   const char *dot = strrchr(filename, '.');
    *   return (dot && strcmp(dot, ext) == 0);
    * }
@@ -13310,12 +13952,14 @@
    * reopening it.
    *
    * Example: Count and then process files
-   * @code Dir_t *dir;
+   * @code
+   * Dir_t *dir;
    * DirEntry_t *entry;
    * Word_t fileCount = 0;
    *
    * if (OK(xDirOpen(&dir, vol, (Byte_t*)"/"))) {
-   *   // First pass - count files while (OK(xDirRead(dir, &entry))) {
+   *   // First pass - count files
+   *   while (OK(xDirRead(dir, &entry))) {
    *     if (!entry.isDirectory) {
    *       fileCount++;
    *     }
@@ -13323,9 +13967,11 @@
    *
    *   printf("Processing %lu files...\n", fileCount);
    *
-   *   // Rewind to beginning xDirRewind(dir);
+   *   // Rewind to beginning
+   *   xDirRewind(dir);
    *
-   *   // Second pass - process files while (OK(xDirRead(dir, &entry))) {
+   *   // Second pass - process files
+   *   while (OK(xDirRead(dir, &entry))) {
    *     if (!entry.isDirectory) {
    *       processFile((char*)entry.name);
    *     }
@@ -13355,10 +14001,11 @@
    * structure.
    *
    * Example: Create directory and add file
-   * @code if (OK(xDirMake(vol, (Byte_t*)"/logs"))) {
+   * @code
+   * if (OK(xDirMake(vol, (Byte_t*)"/logs"))) {
    *   File_t *file;
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/logs/system.log", FS_MODE_WRITE |
-   * FS_MODE_CREATE))) {
+   *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/logs/system.log",
+   *                     FS_MODE_WRITE | FS_MODE_CREATE))) {
    *     xFileWrite(file, 10, (Byte_t*)"Log start\n");
    *     xFileClose(file);
    *   }
@@ -13389,7 +14036,8 @@
    *
    * Example: Remove temporary directory
    * @code
-   * // Remove all files first Dir_t *dir;
+   * // Remove all files first
+   * Dir_t *dir;
    * DirEntry_t *entry;
    *
    * if (OK(xDirOpen(&dir, vol, (Byte_t*)"/temp"))) {
@@ -13403,7 +14051,8 @@
    *   xDirClose(dir);
    * }
    *
-   * // Now remove empty directory xDirRemove(vol, (Byte_t*)"/temp");
+   * // Now remove empty directory
+   * xDirRemove(vol, (Byte_t*)"/temp");
    * @endcode
    *
    * @param[in] volume_ Handle to mounted volume.
