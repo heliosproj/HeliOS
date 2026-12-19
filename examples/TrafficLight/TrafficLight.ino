@@ -161,7 +161,7 @@ void setup() {
     xSystemHalt();
   }
 
-  if(ERROR(xTaskCreate(&controller, (const Byte_t *) "Control ", controllerTaskMain, null))) {
+  if(ERROR(xTaskCreate(&controller, (const Byte_t *) "Control", controllerTaskMain, null))) {
     xSystemHalt();
   }
 
@@ -171,7 +171,7 @@ void setup() {
 
   showLight(controller, GREEN);
 
-  if(ERROR(xTaskCreate(&button, (const Byte_t *) "Button  ", buttonTaskMain, null))) {
+  if(ERROR(xTaskCreate(&button, (const Byte_t *) "Button", buttonTaskMain, null))) {
     xSystemHalt();
   }
 

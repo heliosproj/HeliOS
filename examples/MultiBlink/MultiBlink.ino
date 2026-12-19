@@ -48,7 +48,7 @@
 
 /* Everything one task needs to know about its LED. */
 struct Led {
-  const char *name;  /* Task name: exactly 8 characters */
+  const char *name;  /* Task name: up to 8 characters */
   uint8_t pin;
   Ticks_t periodMs;  /* Time between toggles */
   int state;
@@ -58,9 +58,9 @@ struct Led {
 /* The LEDs live in a global array, not in setup(), so that they outlive
  * setup(). A task parameter must stay valid for as long as the task runs. */
 static Led leds[] = {
-  { "Slow    ", LED_BUILTIN, 1000, LOW },
-  { "Medium  ", LED_A_PIN, 333, LOW },
-  { "Fast    ", LED_B_PIN, 125, LOW }
+  { "Slow", LED_BUILTIN, 1000, LOW },
+  { "Medium", LED_A_PIN, 333, LOW },
+  { "Fast", LED_B_PIN, 125, LOW }
 };
 
 #define LED_COUNT (sizeof(leds) / sizeof(leds[0]))

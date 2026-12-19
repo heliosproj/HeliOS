@@ -4,31 +4,10 @@
  * @author Manny Peterson <manny@heliosproj.org>
  * @brief Public API header for HeliOS embedded operating system applications
  *
- * This header file provides the complete public API for HeliOS, a lightweight
- * embedded operating system designed for resource-constrained microcontrollers.
- * It includes all type definitions, enumerations, and system call (syscall)
- * declarations needed to develop applications on HeliOS.
- *
- * HeliOS provides the following subsystems:
- * - Task Management: Create tasks and schedule them co-operatively or
- * event-driven
- * - Memory Management: A zero-initialised heap with block integrity checks,
- * separate from the kernel's own memory region
- * - Device I/O: Abstract device driver interface
- * - Timers: Software timers that tasks poll for expiry
- * - Queues: Inter-task message passing with FIFO semantics
- * - Streams: Byte-oriented data buffers for streaming I/O
- * - Filesystem: FAT32 filesystem support with block device abstraction
- * - Console: UNIX-like command-line interface for system diagnostics and filesystem operations
- *
- * The device I/O, filesystem and console subsystems are built only when
- * CONFIG_ENABLE_IO_SUBSYSTEM is defined (see config.h).
- *
- * All HeliOS system calls follow the naming convention xSubsystem*() where
- * x is the prefix for public APIs and Subsystem identifies the functional area
- * (e.g., xTask, xMem, xQueue). Every syscall returns a Return_t. A syscall that
- * returns memory allocates it from the heap, and the caller frees it with
- * xMemFree().
+ * HeliOS.h is the only header an application includes. It declares every
+ * type and system call (syscall) of the HeliOS public API. The introduction
+ * of the developer's guide (@ref index) gives an overview, and the guide
+ * describes the syscalls by subsystem.
  *
  * @copyright
  * (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
@@ -46,6 +25,213 @@
 
   #include "config.h"
   #include "defines.h"
+
+  /**
+   * @mainpage HeliOS Developer's Guide
+   *
+   * HeliOS is an embedded operating system for small microcontrollers. It
+   * runs tasks co-operatively or when an event occurs, and its services are
+   * system calls (syscalls) declared in HeliOS.h, the only header an
+   * application includes.
+   *
+   * @section intro_subsystems Subsystems
+   * Each subsystem has a chapter of its own:
+   * - @ref system "System": initialise and halt HeliOS, and get information
+   *   about it.
+   * - @ref tasks "Tasks and the scheduler": create tasks and schedule them
+   *   co-operatively or when an event occurs.
+   * - @ref memory "Memory": a zero-initialised heap with block integrity
+   *   checks, separate from the kernel's own memory region.
+   * - @ref queues "Message queues": pass short messages between tasks, first
+   *   in, first out.
+   * - @ref streams "Stream buffers": pass a stream of bytes between tasks.
+   * - @ref timers "Timers": software timers that tasks poll for expiry.
+   * - @ref devices "Devices": a common interface to device drivers.
+   * - @ref filesystem "Filesystem": FAT32 files and directories on a block
+   *   device.
+   * - @ref console "Console": a UNIX-like command line for system diagnostics
+   *   and the filesystem.
+   * - @ref types "Basic types": the integer, pointer and result types of the
+   *   syscalls.
+   *
+   * The settings in config.h decide how HeliOS is built. The device,
+   * filesystem and console subsystems are built only when
+   * CONFIG_ENABLE_IO_SUBSYSTEM is defined, and the console only when
+   * CONFIG_ENABLE_CONSOLE is defined as well.
+   *
+   * @section intro_conventions Conventions
+   * Every syscall is named x, then its subsystem, then what it does:
+   * xTaskCreate(), xMemAlloc(), xQueueSend() and so on. Every syscall returns
+   * a Return_t, ReturnOK or ReturnError, which the macros OK() and ERROR()
+   * test. A syscall that returns memory, such as a statistics structure or a
+   * copy of a queue message, allocates it from the heap, and the caller frees
+   * it with xMemFree(). Kernel objects such as tasks and queues are freed with
+   * their own delete syscall instead (see @ref memory).
+   *
+   * @section intro_structure Program structure
+   * An application calls xSystemInit() first, creates its tasks and sets their
+   * states, then calls xTaskStartScheduler(), which runs the tasks and
+   * normally never returns:
+   * @code
+   * void blinkTask(Task_t *task_, TaskParm_t *parm_) {
+   *   (void) task_;
+   *   (void) parm_;
+   *   toggleLed();
+   * }
+   *
+   * int main(void) {
+   *   Task_t *blink = null;
+   *
+   *   if (OK(xSystemInit()) &&
+   *       OK(xTaskCreate(&blink, (const Byte_t *) "Blink", blinkTask, null)) &&
+   *       OK(xTaskWait(blink)) && OK(xTaskChangePeriod(blink, 500))) {
+   *     xTaskStartScheduler();
+   *   }
+   *
+   *   xSystemHalt();
+   *
+   *   return 0;
+   * }
+   * @endcode
+   *
+   * An Arduino sketch does the same in setup(). As xTaskStartScheduler() does
+   * not return, loop() is never reached, and the tasks do its work. The
+   * sketches in examples/ are complete applications.
+   * @code
+   * #include <HeliOS.h>
+   *
+   * static int ledState = LOW;
+   *
+   * void blinkTask(Task_t *task_, TaskParm_t *parm_) {
+   *   (void) task_;
+   *   (void) parm_;
+   *   ledState = (LOW == ledState) ? HIGH : LOW;
+   *   digitalWrite(LED_BUILTIN, ledState);
+   * }
+   *
+   * void setup() {
+   *   Task_t *blink = null;
+   *
+   *   pinMode(LED_BUILTIN, OUTPUT);
+   *
+   *   if (OK(xSystemInit()) &&
+   *       OK(xTaskCreate(&blink, (const Byte_t *) "Blink", blinkTask, null)) &&
+   *       OK(xTaskWait(blink)) && OK(xTaskChangePeriod(blink, 500))) {
+   *     xTaskStartScheduler();
+   *   }
+   *
+   *   xSystemHalt();
+   * }
+   *
+   * void loop() {
+   *   // Never reached: the scheduler runs the tasks instead.
+   * }
+   * @endcode
+   *
+   * A task is a function that does a little work and returns. HeliOS never
+   * preempts a task, so a task that loops forever or waits in delay() keeps
+   * every other task from running.
+   *
+   * @section intro_interrupts Interrupt handlers
+   * Do not call syscalls from an interrupt handler. Apart from the memory
+   * allocator (see @ref memory), the syscalls do not disable interrupts while
+   * they change the kernel's data, so a handler that calls one can interrupt
+   * a task in the middle of changing the same data and corrupt it. Instead,
+   * have the handler record the event in a volatile variable, and have a task
+   * check the variable each time it runs; a waiting task with a short period
+   * (see xTaskWait()) checks it often and otherwise takes no time. A Byte_t is
+   * one byte, so no processor can interrupt a read or write of one half-way:
+   * @code
+   * static volatile Byte_t pressed = 0x0u;
+   *
+   * void buttonInterrupt(void) {
+   *   pressed = 0x1u;
+   * }
+   *
+   * void buttonTask(Task_t *task_, TaskParm_t *parm_) {
+   *   (void) task_;
+   *   (void) parm_;
+   *
+   *   if (0x0u != pressed) {
+   *     pressed = 0x0u;
+   *     handlePress();
+   *   }
+   * }
+   * @endcode
+   *
+   * A press that arrives while handlePress() runs is handled on the next run,
+   * and several presses between two runs are handled once. The interrupt
+   * routines some drivers provide, such as USART_TX_IRQHandler(), are not
+   * syscalls: call them from the handler as the driver's documentation says.
+   */
+
+
+  /**
+   * @defgroup system System
+   * @brief Initialise and halt HeliOS, report failed assertions and get
+   * information about the system
+   */
+
+
+  /**
+   * @defgroup tasks Tasks and the scheduler
+   * @brief Create tasks, decide when they run, notify them and run the
+   * scheduler
+   */
+
+
+  /**
+   * @defgroup memory Memory
+   * @brief Allocate and free heap memory, and inspect both memory regions
+   */
+
+
+  /**
+   * @defgroup queues Message queues
+   * @brief Pass short messages between tasks, first in, first out
+   */
+
+
+  /**
+   * @defgroup streams Stream buffers
+   * @brief Pass a stream of bytes between tasks
+   */
+
+
+  /**
+   * @defgroup timers Timers
+   * @brief Software timers that tasks poll for expiry
+   */
+
+
+  /**
+   * @defgroup devices Devices
+   * @brief Register, initialise, configure and use device drivers
+   */
+
+
+  /**
+   * @defgroup filesystem Filesystem
+   * @brief FAT32 volumes, files and directories on a block device
+   */
+
+
+  /**
+   * @defgroup console Console
+   * @brief A UNIX-like command line on a character device
+   */
+
+
+  /**
+   * @defgroup types Basic types
+   * @brief The integer, pointer and result types of the syscalls
+   *
+   * The syscalls use these types rather than the plain C types. Byte_t,
+   * HalfWord_t and Word_t are 8, 16 and 32 bits wide on every port, and so is
+   * Ticks_t (32 bits). Size_t is the C library's size_t, and Return_t holds
+   * ReturnOK or ReturnError.
+   */
+
 
   #if defined(DEREF_TASKPARM)
     #undef DEREF_TASKPARM
@@ -69,6 +255,7 @@
    * @sa TaskParm_t
    * @sa xTaskCreate()
    *
+   * @ingroup tasks
    */
   #define DEREF_TASKPARM(type_, ptr_) (*((type_ *) (ptr_)))
 
@@ -104,6 +291,7 @@
      * @sa xTaskWait()
      * @sa xTaskGetTaskState()
      *
+     * @ingroup tasks
      */
     typedef enum TaskState_e {
       TaskStateSuspended, /**< The task is not run. This is the state of a new
@@ -137,6 +325,7 @@
      * @sa xTaskGetSchedulerState()
      * @sa xTaskStartScheduler()
      *
+     * @ingroup tasks
      */
     typedef enum SchedulerState_e {
       SchedulerStateSuspended,
@@ -167,6 +356,7 @@
      * @sa OK()
      * @sa ERROR()
      *
+     * @ingroup types
      */
     typedef enum Return_e {
       ReturnOK, /**< Return value if the syscall was successful. */
@@ -195,6 +385,7 @@
      * @sa xMemAlloc()
      * @sa xMemFree()
      *
+     * @ingroup tasks
      */
     typedef VOID_TYPE TaskParm_t;
   #endif /* ifndef TASKPARM_T_ */
@@ -224,6 +415,7 @@
      *
      * @sa Byte_t
      *
+     * @ingroup types
      */
     typedef UINT8_TYPE Base_t;
   #endif /* ifndef BASE_T_ */
@@ -245,6 +437,7 @@
      *
      * @sa Base_t
      *
+     * @ingroup types
      */
     typedef UINT8_TYPE Byte_t;
   #endif /* ifndef BYTE_T_ */
@@ -267,6 +460,7 @@
      * @sa xMemAlloc()
      * @sa xMemFree()
      *
+     * @ingroup types
      */
     typedef VOID_TYPE Addr_t;
   #endif /* ifndef ADDR_T_ */
@@ -284,6 +478,7 @@
      * The Size_t type is used for the storage requirements of an object in
      * memory and is always represented in bytes. It is the C library size_t.
      *
+     * @ingroup types
      */
     typedef SIZE_TYPE Size_t;
   #endif /* ifndef SIZE_T_ */
@@ -303,6 +498,7 @@
      *
      * @sa Word_t
      *
+     * @ingroup types
      */
     typedef UINT16_TYPE HalfWord_t;
   #endif /* ifndef HALFWORD_T_ */
@@ -322,6 +518,7 @@
      *
      * @sa HalfWord_t
      *
+     * @ingroup types
      */
     typedef UINT32_TYPE Word_t;
   #endif /* ifndef WORD_T_ */
@@ -341,6 +538,7 @@
      * so a Ticks_t wraps around after about 49.7 days. On other ports the
      * length of a tick depends on the system clock configuration.
      *
+     * @ingroup types
      */
     typedef UINT32_TYPE Ticks_t;
   #endif /* ifndef TICKS_T_ */
@@ -359,9 +557,19 @@
      * application passes to the other task syscalls. The kernel allocates the
      * task from the kernel memory region, and xTaskDelete() frees it.
      *
+     * A valid task handle is one returned by xTaskCreate() and not yet passed
+     * to xTaskDelete(). Every task syscall checks its handle: null, a handle of
+     * another kind (for example a queue or timer) or a pointer to any other
+     * memory is rejected with ReturnError, and nothing is changed. So is the
+     * handle of a deleted task, until the kernel reuses its memory: a task
+     * created later can be given the same address, and the old handle then
+     * refers to the new task. Set a handle to null when its task is deleted,
+     * and never use it again.
+     *
      * @sa xTaskCreate()
      * @sa xTaskDelete()
      *
+     * @ingroup tasks
      */
     typedef VOID_TYPE Task_t;
   #endif /* ifndef TASK_T_ */
@@ -380,9 +588,19 @@
      * application passes to the other timer syscalls. The kernel allocates the
      * timer from the kernel memory region, and xTimerDelete() frees it.
      *
+     * A valid timer handle, a live timer, is one returned by xTimerCreate()
+     * and not yet passed to xTimerDelete(). Every timer syscall checks its
+     * handle: null, a handle of another kind (for example a queue or task) or
+     * a pointer to any other memory is rejected with ReturnError, and nothing
+     * is changed. So is the handle of a deleted timer, until the kernel reuses
+     * its memory: a timer created later can be given the same address, and
+     * the old handle then refers to the new timer. Set a handle to null when
+     * its timer is deleted, and never use it again.
+     *
      * @sa xTimerCreate()
      * @sa xTimerDelete()
      *
+     * @ingroup timers
      */
     typedef VOID_TYPE Timer_t;
   #endif /* ifndef TIMER_T_ */
@@ -402,9 +620,19 @@
      * queue and its messages from the kernel memory region, and xQueueDelete()
      * frees them.
      *
+     * A valid queue handle is one returned by xQueueCreate() and not yet passed
+     * to xQueueDelete(). Every queue syscall checks its handle: null, a handle
+     * of another kind (for example a stream buffer, timer or task) or a pointer
+     * to any other memory is rejected with ReturnError, and nothing is changed.
+     * So is the handle of a deleted queue, until the kernel reuses its memory:
+     * a queue created later can be given the same address, and the old handle
+     * then refers to the new queue. Set a handle to null when its queue is
+     * deleted, and never use it again.
+     *
      * @sa xQueueCreate()
      * @sa xQueueDelete()
      *
+     * @ingroup queues
      */
     typedef VOID_TYPE Queue_t;
   #endif /* ifndef QUEUE_T_ */
@@ -424,9 +652,19 @@
      * kernel allocates the stream buffer from the kernel memory region, and
      * xStreamDelete() frees it.
      *
+     * A valid stream handle is one returned by xStreamCreate() and not yet
+     * passed to xStreamDelete(). Every stream syscall checks its handle: null,
+     * a handle of another kind (for example a queue, timer or task) or a
+     * pointer to any other memory is rejected with ReturnError, and nothing is
+     * changed. So is the handle of a deleted stream buffer, until the kernel
+     * reuses its memory: a stream buffer created later can be given the same
+     * address, and the old handle then refers to the new one. Set a handle to
+     * null when its stream buffer is deleted, and never use it again.
+     *
      * @sa xStreamCreate()
      * @sa xStreamDelete()
      *
+     * @ingroup streams
      */
     typedef VOID_TYPE StreamBuffer_t;
   #endif /* ifndef STREAMBUFFER_T_ */
@@ -468,6 +706,7 @@
      * @sa File_t
      * @sa Dir_t
      *
+     * @ingroup filesystem
      */
     typedef VOID_TYPE Volume_t;
   #endif /* ifndef VOLUME_T_ */
@@ -497,6 +736,7 @@
      * @sa xFileClose()
      * @sa Volume_t
      *
+     * @ingroup filesystem
      */
     typedef VOID_TYPE File_t;
   #endif /* ifndef FILE_T_ */
@@ -526,6 +766,7 @@
      * @sa xDirClose()
      * @sa Volume_t
      *
+     * @ingroup filesystem
      */
     typedef VOID_TYPE Dir_t;
   #endif /* ifndef DIR_T_ */
@@ -551,6 +792,7 @@
      * @sa xDirRead()
      * @sa xFileGetInfo()
      *
+     * @ingroup filesystem
      */
     typedef struct DirEntry_s {
       /** Set by the kernel to mark the structure as valid. Applications should
@@ -605,6 +847,7 @@
      * @sa xFSGetVolumeInfo()
      * @sa CONFIG_FS_VOL_INFO_CLUSTER_LIMIT
      *
+     * @ingroup filesystem
      */
     typedef struct VolumeInfo_s {
       /** Set by the kernel to mark the structure as valid. Applications should
@@ -666,6 +909,7 @@
      * @sa xTaskNotifyStateClear()
      * @sa CONFIG_NOTIFICATION_VALUE_BYTES
      *
+     * @ingroup tasks
      */
     typedef struct TaskNotification_s {
       /** Set by the kernel to mark the structure as valid. Applications should
@@ -700,6 +944,7 @@
      * @sa xTaskGetAllRunTimeStats()
      * @sa TaskInfo_t
      *
+     * @ingroup tasks
      */
     typedef struct TaskRunTimeStats_s {
       /** Set by the kernel to mark the structure as valid. Applications should
@@ -741,6 +986,7 @@
      * @sa xMemGetKernelStats()
      * @sa CONFIG_MEMORY_REGION_SIZE
      *
+     * @ingroup memory
      */
     typedef struct MemoryRegionStats_s {
       /** Set by the kernel to mark the structure as valid. Applications should
@@ -793,6 +1039,7 @@
      * @sa TaskRunTimeStats_t
      * @sa CONFIG_TASK_NAME_BYTES
      *
+     * @ingroup tasks
      */
     typedef struct TaskInfo_s {
       /** Set by the kernel to mark the structure as valid. Applications should
@@ -837,6 +1084,7 @@
      * @sa xQueueReceive()
      * @sa CONFIG_MESSAGE_VALUE_BYTES
      *
+     * @ingroup queues
      */
     typedef struct QueueMessage_s {
       /** Set by the kernel to mark the structure as valid. Applications should
@@ -866,6 +1114,7 @@
      *
      * @sa xSystemGetSystemInfo()
      *
+     * @ingroup system
      */
     typedef struct SystemInfo_s {
       /** Set by the kernel to mark the structure as valid. Applications should
@@ -897,13 +1146,16 @@
 
 
   /**
-   * @brief Register a device driver with HeliOS
+   * @addtogroup devices
    *
-   * Calls the driver's self-register function once. That function adds one or
-   * more devices to the kernel's device list by calling `__RegisterDevice__()`.
-   * Each device is identified by a 16-bit unique ID (UID), which the other
-   * device syscalls take as their first argument. Registration calls none of
-   * the driver's callbacks, so call xDeviceInitDevice() next.
+   * A device driver gives a piece of hardware, or another driver, a common
+   * interface. Each device has a 16-bit unique ID (UID), which the device
+   * syscalls take as their first argument. An application registers a driver
+   * with xDeviceRegisterDevice(), initializes the device with
+   * xDeviceInitDevice(), configures it with xDeviceConfigDevice() if the
+   * driver needs that, and then moves data with xDeviceWrite(),
+   * xDeviceRead(), xDeviceSimpleWrite() and xDeviceSimpleRead().
+   * xDeviceIsAvailable() tells whether a device can do I/O yet.
    *
    * The device syscalls are built only when CONFIG_ENABLE_IO_SUBSYSTEM is
    * defined. HeliOS.h declares them in every build, so without that option a
@@ -914,6 +1166,17 @@
    * (USART_TX), 0x1000 (BLOCKDEV) and 0x2000 (CHARDEV0). The filesystem uses
    * the device with UID CONFIG_FS_BLOCK_DEVICE_UID (default 0x1000) and the
    * console the one with UID CONFIG_CHAR_DEVICE_UID (default 0x2000).
+   *
+   * A driver may change its device's state, mode and available fields at any
+   * time, for example in a callback. The four I/O syscalls refuse a device
+   * that is not in DeviceStateRunning or whose mode does not allow the
+   * transfer, and xDeviceIsAvailable() returns the available field. The kernel
+   * never changes these fields after registration. Every driver should set
+   * the available field once its device can do I/O (for example at the end
+   * of init(), or when a configuration request succeeds) and clear it when it
+   * no longer can, and say in its documentation when that is. A driver that
+   * does I/O through another device should check that device with
+   * xDeviceIsAvailable() before it marks itself available.
    *
    * @par Writing a driver
    * Device_t, DeviceState_t and DeviceMode_t are defined in the kernel header
@@ -941,17 +1204,6 @@
    * - simple_write(device_, data_) and simple_read(device_, data_) are called
    *   by xDeviceSimpleWrite() and xDeviceSimpleRead() and move one byte.
    *
-   * A driver may change its device's state, mode and available fields at any
-   * time, for example in a callback. The four I/O syscalls refuse a device
-   * that is not in DeviceStateRunning or whose mode does not allow the
-   * transfer, and xDeviceIsAvailable() returns the available field. The kernel
-   * never changes these fields after registration. Every driver should set
-   * the available field once its device can do I/O (for example at the end
-   * of init(), or when a configuration request succeeds) and clear it when it
-   * no longer can, and say in its documentation when that is. A driver that
-   * does I/O through another device should check that device with
-   * xDeviceIsAvailable() before it marks itself available.
-   *
    * A failed callback must not leave a buffer allocated. Whatever it did to
    * the size, the syscall leaves the caller's size unchanged when the
    * callback fails.
@@ -967,15 +1219,27 @@
    *                             MYDEV_simple_write);
    * }
    * @endcode
+   * @{
+   */
+
+
+  /**
+   * @brief Register a device driver with HeliOS
    *
-   * Registering and initializing that device and CHARDEV0 at startup:
+   * Calls the driver's self-register function once. That function adds one or
+   * more devices to the kernel's device list by calling `__RegisterDevice__()`
+   * (see Writing a driver in @ref devices). Each device is identified by a
+   * 16-bit unique ID (UID), which the other device syscalls take as their
+   * first argument. Registration calls none of the driver's callbacks, so
+   * call xDeviceInitDevice() next.
+   *
+   * Registering and initializing the device MYDEV (UID 0x3000), whose
+   * self-register function is shown in @ref devices, at startup:
    * @code
    * int main(void) {
    *   if (OK(xSystemInit()) &&
    *       OK(xDeviceRegisterDevice(MYDEV_self_register)) &&
-   *       OK(xDeviceInitDevice(0x3000u)) &&
-   *       OK(xDeviceRegisterDevice(CHARDEV0_self_register)) &&
-   *       OK(xDeviceInitDevice(0x2000u))) {
+   *       OK(xDeviceInitDevice(0x3000u))) {
    *     startApplication();
    *   }
    *
@@ -984,6 +1248,11 @@
    *   return 0;
    * }
    * @endcode
+   *
+   * A device that does its I/O through another device, such as CHARDEV0 or
+   * BLOCKDEV, also needs a configuration request (xDeviceConfigDevice()) that
+   * names that device before it is available. @ref console shows a complete
+   * startup with CHARDEV0, and @ref filesystem one with BLOCKDEV.
    *
    * @param[in] device_self_register_ The driver's self-register function, by
    *                                  convention named NAME_self_register(),
@@ -1296,8 +1565,11 @@
    * suspended device.
    *
    * Pointing CHARDEV0 at the serial driver it sends its bytes through (here
-   * UID 0x0200, USART_TX in drivers/usart_stm32). CHARDEV0 answers with the
-   * buffer sizes it chose:
+   * UID 0x0200, USART_TX in drivers/usart_stm32). A buffer size of zero asks
+   * for CHARDEV0's default size (CONFIG_CHAR_DEFAULT_RX_BUFFER_SIZE and
+   * CONFIG_CHAR_DEFAULT_TX_BUFFER_SIZE), and CHARDEV0 answers with the sizes
+   * it chose. CharDeviceConfig_t and the CHAR_* constants are defined in
+   * drivers/char/char_driver.h, not in HeliOS.h:
    * @code
    * Return_t serialAttach(void) {
    *   CharDeviceConfig_t config;
@@ -1347,13 +1619,61 @@
   Return_t xDeviceConfigDevice(const HalfWord_t uid_, Size_t *size_, Addr_t *config_);
 
 
+  /** @} */
+
+
+  /**
+   * @addtogroup memory
+   *
+   * HeliOS has two memory regions of CONFIG_MEMORY_REGION_SIZE bytes each
+   * (default 512), set aside as static arrays when the program is built:
+   * - the heap, from which xMemAlloc() allocates memory for the application,
+   *   and from which syscalls allocate the results they return, such as the
+   *   structures from xTaskGetTaskInfo() and xMemGetHeapStats() and the
+   *   message copies from xQueueReceive();
+   * - the kernel memory region, which holds tasks, queues and their messages,
+   *   timers, stream buffers and, with CONFIG_ENABLE_IO_SUBSYSTEM, devices,
+   *   filesystem handles and the buffers of device and filesystem operations.
+   *   An application uses it only through the syscalls that create and delete
+   *   those objects.
+   *
+   * Memory from xMemAlloc(), and memory a syscall returned, is freed with
+   * xMemFree(). Kernel objects are freed with their own delete syscall, such
+   * as xTaskDelete() or xQueueDelete(), never with xMemFree(). Both regions
+   * check the header of each block, and a region that finds a corrupt header
+   * stops allocating (see xMemAlloc()).
+   *
+   * @par Choosing the region size
+   * The default of 512 bytes per region fits an Arduino Uno. It is enough for
+   * a few tasks, queues and timers (on an AVR a task takes about 72 bytes of
+   * kernel memory) but not for the filesystem (see Memory in
+   * @ref filesystem). To find what an application needs, run it through its
+   * busiest work and read minimumEverFreeBytesRemaining from
+   * xMemGetKernelStats() and xMemGetHeapStats(): it is the least free memory
+   * the region has had. CONFIG_MEMORY_REGION_SIZE sets the size of both
+   * regions, so size it for the one that needs more.
+   *
+   * @par Interrupts
+   * The allocator disables interrupts while it changes a region, so that an
+   * allocation or a free is not interrupted half-way, and then restores the
+   * interrupt state it found: a syscall made with interrupts disabled returns
+   * with them still disabled. That holds for xMemAlloc() and xMemFree() and
+   * for every syscall that allocates or frees memory in either region, such as
+   * xTaskCreate() and xQueueSend(), on AVR, on Arm (the Arduino cores and the
+   * CMSIS Cortex-M port) and on ESP8266. Other Arduino cores give HeliOS no
+   * way to read the interrupt state, so there the allocator always enables
+   * interrupts when it returns. On ESP32 it does not change them. Either way,
+   * do not call syscalls from an interrupt handler (see @ref intro_interrupts
+   * "Interrupt handlers").
+   * @{
+   */
+
+
   /**
    * @brief Allocate memory from the heap
    *
-   * Allocates size_ bytes from the heap and returns their address in *addr_.
-   * The memory is zeroed. The heap is a memory region of
-   * CONFIG_MEMORY_REGION_SIZE bytes (default 512), separate from the kernel
-   * memory region that holds tasks, queues and other kernel objects.
+   * Allocates size_ bytes from the heap (see @ref memory) and returns their
+   * address in *addr_. The memory is zeroed. Free it with xMemFree().
    *
    * The returned address is aligned to CONFIG_MEMORY_ALIGNMENT (default 8).
    * Each allocation is rounded up to a multiple of CONFIG_MEMORY_ALIGNMENT and
@@ -1375,11 +1695,6 @@
    * own, so corruption in the heap does not stop syscalls that create kernel
    * objects, such as xTaskCreate() and xQueueSend(). The kernel region's flag
    * is cleared only by a reset of the microcontroller.
-   *
-   * Memory from xMemAlloc() must be freed with xMemFree(). Syscalls that return
-   * memory, such as xMemGetHeapStats(), xTaskGetTaskInfo(), xQueueReceive() and
-   * xSystemGetSystemInfo(), also allocate it from the heap, and the caller
-   * frees it with xMemFree() as well.
    *
    * In this example newSample() returns null if the allocation fails, and the
    * caller frees the sample with xMemFree(). The sample's timestamp is zero
@@ -1417,9 +1732,9 @@
    * when the total free memory is enough. xMemGetHeapStats() reports the
    * largest free block.
    *
-   * @note On the Arduino and Cortex-M ports, xMemAlloc() disables interrupts
-   * while it runs and enables them before it returns, even if they were
-   * disabled when it was called.
+   * @note xMemAlloc() disables interrupts while it changes the heap and then
+   * restores the interrupt state it found, on most ports; see Interrupts in
+   * @ref memory.
    *
    * @sa xMemFree()
    * @sa xMemFreeAll()
@@ -1471,8 +1786,9 @@
    *
    * @warning Do not use a block after it has been freed.
    *
-   * @note On the Arduino and Cortex-M ports, xMemFree() disables interrupts
-   * while it runs and enables them before it returns.
+   * @note xMemFree() disables interrupts while it changes the heap and then
+   * restores the interrupt state it found, on most ports; see Interrupts in
+   * @ref memory.
    *
    * @sa xMemAlloc()
    * @sa xMemFreeAll()
@@ -1690,31 +2006,45 @@
   Return_t xMemGetKernelStats(MemoryRegionStats_t **stats_);
 
 
+  /** @} */
+
+
+  /**
+   * @addtogroup queues
+   *
+   * A message queue passes short messages between tasks, first in, first
+   * out. Each message is a copy of 1 to CONFIG_MESSAGE_VALUE_BYTES (default
+   * 8) bytes, so the messages in one queue may have different sizes. A queue
+   * holds at most the number of messages given to xQueueCreate(). Messages
+   * are added with xQueueSend() and taken with xQueueReceive(), xQueuePeek()
+   * and xQueueDropMessage(), and xQueueLockQueue() stops new messages for a
+   * while. A stream buffer (@ref streams) passes bytes without message
+   * boundaries instead.
+   *
+   * Each message is allocated from kernel memory when it is sent and freed
+   * when it is received or dropped, so xQueueSend() can fail because kernel
+   * memory is full even when the queue is below its limit. The copies that
+   * xQueueReceive() and xQueuePeek() return come from the heap, and the
+   * caller frees them with xMemFree().
+   *
+   * No queue syscall blocks; each one returns at once. HeliOS tasks are
+   * co-operative and never preempt each other, so tasks can share a queue
+   * without further locking. The queue syscalls do not disable interrupts
+   * while they change a queue, so do not call them from an interrupt handler
+   * (see @ref intro_interrupts "Interrupt handlers"). xQueueCreate() shows a
+   * producer task and a consumer task sharing a queue.
+   * @{
+   */
+
+
   /**
    * @brief Create a message queue
    *
-   * Creates an empty message queue in kernel memory and returns its handle. A
-   * queue holds up to limit_ messages in FIFO order. Each message is a copy of
-   * 1 to CONFIG_MESSAGE_VALUE_BYTES (default 8) bytes, so the messages in one
-   * queue may have different sizes. Messages are added with xQueueSend() and
-   * taken with xQueueReceive(), xQueuePeek() and xQueueDropMessage().
+   * Creates an empty message queue in kernel memory and returns its handle.
+   * The queue holds at most limit_ messages. Creating it allocates only the
+   * queue itself: the limit reserves no memory (see @ref queues).
    *
-   * Creating a queue allocates only the queue itself; the limit reserves no
-   * memory. Each message is allocated from kernel memory when it is sent and
-   * freed when it is received or dropped, so xQueueSend() can fail because
-   * kernel memory is full even when the queue is below its limit.
-   *
-   * A valid queue handle is one returned by xQueueCreate() and not yet passed
-   * to xQueueDelete(). Every queue syscall checks its handle: null, a deleted
-   * queue, a handle of another kind (for example a stream buffer, timer or
-   * task) or a pointer to any other memory is rejected with ReturnError, and
-   * nothing is changed.
-   *
-   * No queue syscall blocks; each one returns at once. HeliOS tasks are
-   * cooperative and never preempt each other, so tasks can share a queue
-   * without further locking. The queue syscalls do not disable interrupts while
-   * they change a queue, so do not call them from an interrupt handler.
-   *
+   * A producer task and a consumer task sharing a queue:
    * @code
    * Queue_t *queue = null;
    * Word_t overruns = 0x0u;
@@ -1781,9 +2111,9 @@
    *
    * Frees every message still waiting in the queue, then frees the queue. The
    * waiting messages are lost; to keep them, receive them first. The handle is
-   * invalid afterwards, and passing it to any queue syscall returns
-   * ReturnError. A locked queue can be deleted without unlocking it first.
-   * Copies already returned by xQueuePeek() or xQueueReceive() are not
+   * invalid afterwards: set it to null, as in the example, and do not use it
+   * again (see Queue_t). A locked queue can be deleted without unlocking it
+   * first. Copies already returned by xQueuePeek() or xQueueReceive() are not
    * affected; the caller still frees them with xMemFree().
    *
    * @code
@@ -1797,7 +2127,7 @@
    * @endcode
    *
    * @param[in] queue_ Handle of the queue to delete. Must be a valid queue
-   *                   handle (see xQueueCreate()).
+   *                   handle (see Queue_t).
    *
    * @return ReturnOK if the queue and its messages were freed. ReturnError if
    *         queue_ is not a valid queue handle, in which case nothing is
@@ -1831,7 +2161,7 @@
    * @endcode
    *
    * @param[in]  queue_ Handle of the queue. Must be a valid queue handle (see
-   *                    xQueueCreate()).
+   *                    Queue_t).
    * @param[out] res_   Receives the number of messages in the queue.
    *
    * @return ReturnOK on success. ReturnError if queue_ is not a valid queue
@@ -1866,7 +2196,7 @@
    * @endcode
    *
    * @param[in]  queue_ Handle of the queue. Must be a valid queue handle (see
-   *                    xQueueCreate()).
+   *                    Queue_t).
    * @param[out] res_   Receives true if the queue is empty, false otherwise.
    *
    * @return ReturnOK on success. ReturnError if queue_ is not a valid queue
@@ -1910,7 +2240,7 @@
    * @endcode
    *
    * @param[in]  queue_ Handle of the queue. Must be a valid queue handle (see
-   *                    xQueueCreate()).
+   *                    Queue_t).
    * @param[out] res_   Receives true if the queue is full, false otherwise.
    *
    * @return ReturnOK on success. ReturnError if queue_ is not a valid queue
@@ -1948,7 +2278,7 @@
    * @endcode
    *
    * @param[in]  queue_ Handle of the queue. Must be a valid queue handle (see
-   *                    xQueueCreate()).
+   *                    Queue_t).
    * @param[out] res_   Receives true if the queue holds at least one message,
    *                    false if it is empty.
    *
@@ -1999,7 +2329,7 @@
    * @endcode
    *
    * @param[in] queue_ Handle of the queue. Must be a valid queue handle (see
-   *                   xQueueCreate()).
+   *                   Queue_t).
    * @param[in] bytes_ Number of bytes to send, from 1 to
    *                   CONFIG_MESSAGE_VALUE_BYTES (default 8).
    * @param[in] value_ The bytes to send. Must point to at least bytes_ readable
@@ -2052,7 +2382,7 @@
    * @endcode
    *
    * @param[in]  queue_   Handle of the queue. Must be a valid queue handle (see
-   *                      xQueueCreate()).
+   *                      Queue_t).
    * @param[out] message_ Receives the address of the heap copy of the message.
    *                      Use it only if the call returns ReturnOK.
    *
@@ -2090,7 +2420,7 @@
    * @endcode
    *
    * @param[in] queue_ Handle of the queue. Must be a valid queue handle (see
-   *                   xQueueCreate()).
+   *                   Queue_t).
    *
    * @return ReturnOK if a message was removed. ReturnError if queue_ is not a
    *         valid queue handle or the queue is empty.
@@ -2132,7 +2462,7 @@
    * @endcode
    *
    * @param[in]  queue_   Handle of the queue. Must be a valid queue handle (see
-   *                      xQueueCreate()).
+   *                      Queue_t).
    * @param[out] message_ Receives the address of the heap copy of the message.
    *                      Use it only if the call returns ReturnOK.
    *
@@ -2183,7 +2513,7 @@
    * @endcode
    *
    * @param[in] queue_ Handle of the queue. Must be a valid queue handle (see
-   *                   xQueueCreate()).
+   *                   Queue_t).
    *
    * @return ReturnOK if the queue is now locked, including when it was already
    *         locked. ReturnError if queue_ is not a valid queue handle.
@@ -2224,7 +2554,7 @@
    * @endcode
    *
    * @param[in] queue_ Handle of the queue. Must be a valid queue handle (see
-   *                   xQueueCreate()).
+   *                   Queue_t).
    *
    * @return ReturnOK if the queue is now unlocked, including when it was not
    *         locked. ReturnError if queue_ is not a valid queue handle.
@@ -2235,32 +2565,43 @@
   Return_t xQueueUnLockQueue(Queue_t *queue_);
 
 
+  /** @} */
+
+
+  /**
+   * @addtogroup streams
+   *
+   * A stream buffer passes bytes between tasks. It is a byte buffer of fixed
+   * size CONFIG_STREAM_BUFFER_BYTES (default 32). xStreamSend() adds one byte
+   * at a time to the end, and xStreamReceive() takes every waiting byte at
+   * once, oldest first, and leaves the stream empty. Bytes carry no message
+   * boundaries: bytes sent by separate calls come back as one sequence, so add
+   * your own framing if you need it. Use a message queue (@ref queues) to pass
+   * separate messages.
+   *
+   * The whole buffer is allocated from kernel memory when the stream is
+   * created, so xStreamSend() and xStreamReset() never allocate memory.
+   * xStreamReceive() allocates its result from the heap, and the caller frees
+   * it with xMemFree().
+   *
+   * No stream syscall blocks; each one returns at once. HeliOS tasks are
+   * co-operative and never preempt each other, so tasks can share a stream
+   * without further locking. The stream syscalls do not disable interrupts
+   * while they change a stream, so do not call them from an interrupt handler
+   * (see @ref intro_interrupts "Interrupt handlers"). xStreamCreate() shows a
+   * producer task and a consumer task sharing a stream buffer.
+   * @{
+   */
+
+
   /**
    * @brief Create a stream buffer
    *
-   * Creates an empty stream buffer in kernel memory and returns its handle. A
-   * stream buffer is a byte buffer of fixed size CONFIG_STREAM_BUFFER_BYTES
-   * (default 32). xStreamSend() adds one byte at a time to the end, and
-   * xStreamReceive() takes every waiting byte at once, oldest first, and leaves
-   * the stream empty. Bytes carry no message boundaries: bytes sent by separate
-   * calls come back as one sequence, so add your own framing if you need it.
-   * Use a message queue (xQueueCreate()) to pass separate messages.
+   * Creates an empty stream buffer in kernel memory and returns its handle.
+   * The whole buffer of CONFIG_STREAM_BUFFER_BYTES (default 32) bytes is
+   * allocated now (see @ref streams).
    *
-   * The whole buffer is allocated when the stream is created, so xStreamSend()
-   * and xStreamReset() never allocate memory. xStreamReceive() allocates its
-   * result from the heap.
-   *
-   * A valid stream handle is one returned by xStreamCreate() and not yet passed
-   * to xStreamDelete(). Every stream syscall checks its handle: null, a deleted
-   * stream, a handle of another kind (for example a queue, timer or task) or a
-   * pointer to any other memory is rejected with ReturnError, and nothing is
-   * changed.
-   *
-   * No stream syscall blocks; each one returns at once. HeliOS tasks are
-   * cooperative and never preempt each other, so tasks can share a stream
-   * without further locking. The stream syscalls do not disable interrupts
-   * while they change a stream, so do not call them from an interrupt handler.
-   *
+   * A producer task and a consumer task sharing a stream buffer:
    * @code
    * StreamBuffer_t *stream = null;
    * Word_t overruns = 0x0u;
@@ -2305,10 +2646,10 @@
    * @brief Delete a stream buffer
    *
    * Frees the stream buffer. Any bytes still waiting in it are lost; to keep
-   * them, receive them first. The handle is invalid afterwards, and passing it
-   * to any stream syscall returns ReturnError. Buffers already returned by
-   * xStreamReceive() are not affected; the caller still frees them with
-   * xMemFree().
+   * them, receive them first. The handle is invalid afterwards: set it to null,
+   * as in the example, and do not use it again (see StreamBuffer_t). Buffers
+   * already returned by xStreamReceive() are not affected; the caller still
+   * frees them with xMemFree().
    *
    * @code
    * StreamBuffer_t *stream = null;
@@ -2321,7 +2662,7 @@
    * @endcode
    *
    * @param[in] stream_ Handle of the stream to delete. Must be a valid stream
-   *                    handle (see xStreamCreate()).
+   *                    handle (see StreamBuffer_t).
    *
    * @return ReturnOK if the stream was freed. ReturnError if stream_ is not a
    *         valid stream handle, in which case nothing is changed.
@@ -2366,7 +2707,7 @@
    * @endcode
    *
    * @param[in] stream_ Handle of the stream. Must be a valid stream handle (see
-   *                    xStreamCreate()).
+   *                    StreamBuffer_t).
    * @param[in] byte_   The byte to send.
    *
    * @return ReturnOK if the byte was added. ReturnError if stream_ is not a
@@ -2408,7 +2749,7 @@
    * @endcode
    *
    * @param[in]  stream_ Handle of the stream. Must be a valid stream handle
-   *                     (see xStreamCreate()). The stream is emptied even
+   *                     (see StreamBuffer_t). The stream is emptied even
    *                     though the parameter is declared const.
    * @param[out] bytes_  Receives the number of bytes received, from 0 to
    *                     CONFIG_STREAM_BUFFER_BYTES.
@@ -2459,7 +2800,7 @@
    * @endcode
    *
    * @param[in]  stream_ Handle of the stream. Must be a valid stream handle
-   *                     (see xStreamCreate()).
+   *                     (see StreamBuffer_t).
    * @param[out] bytes_  Receives the number of bytes waiting.
    *
    * @return ReturnOK on success, including for an empty stream. ReturnError if
@@ -2499,7 +2840,7 @@
    * @endcode
    *
    * @param[in] stream_ Handle of the stream. Must be a valid stream handle (see
-   *                    xStreamCreate()). The stream is emptied even though the
+   *                    StreamBuffer_t). The stream is emptied even though the
    *                    parameter is declared const.
    *
    * @return ReturnOK if the stream was emptied. ReturnError only if stream_ is
@@ -2535,7 +2876,7 @@
    * @endcode
    *
    * @param[in]  stream_ Handle of the stream. Must be a valid stream handle
-   *                     (see xStreamCreate()).
+   *                     (see StreamBuffer_t).
    * @param[out] res_    Receives true if the stream is empty, false otherwise.
    *
    * @return ReturnOK on success. ReturnError if stream_ is not a valid stream
@@ -2574,7 +2915,7 @@
    * @endcode
    *
    * @param[in]  stream_ Handle of the stream. Must be a valid stream handle
-   *                     (see xStreamCreate()).
+   *                     (see StreamBuffer_t).
    * @param[out] res_    Receives true if the stream is full, false otherwise.
    *
    * @return ReturnOK on success. ReturnError if stream_ is not a valid stream
@@ -2585,6 +2926,21 @@
    * @sa xStreamSend()
    */
   Return_t xStreamIsFull(const StreamBuffer_t *stream_, Base_t *res_);
+
+
+  /** @} */
+
+
+  /**
+   * @addtogroup system
+   *
+   * xSystemInit() is the first syscall an application calls (see
+   * @ref intro_structure "Program structure"). xSystemHalt() stops the system
+   * for good, xSystemAssert() reports a failed assertion through
+   * CONFIG_SYSTEM_ASSERT_BEHAVIOR, and xSystemGetSystemInfo() returns the
+   * version of HeliOS and the number of tasks.
+   * @{
+   */
 
 
   /**
@@ -2763,6 +3119,38 @@
   Return_t xSystemGetSystemInfo(SystemInfo_t **info_);
 
 
+  /** @} */
+
+
+  /**
+   * @addtogroup tasks
+   *
+   * A task is a function, its callback, that the scheduler calls each time
+   * the task runs. The scheduler passes it the task's handle (Task_t) and
+   * the task parameter (TaskParm_t) given to xTaskCreate(). A new task is
+   * suspended, and its state (TaskState_t) decides when it runs:
+   * - xTaskResume() makes it a running task, run co-operatively: on each pass
+   *   the scheduler runs the running task with the least total run time.
+   * - xTaskWait() makes it a waiting task, run when it has a direct-to-task
+   *   notification pending (xTaskNotifyGive()) or its timer period has passed
+   *   (xTaskChangePeriod()).
+   * - xTaskSuspend() suspends it again, so it does not run.
+   *
+   * xTaskStartScheduler() runs the tasks; its documentation describes how the
+   * scheduler picks them. HeliOS never preempts a task: each callback runs
+   * until it returns, so a task should do a little work and return. The task
+   * watchdog (xTaskChangeWDPeriod()) suspends a task whose run took too long.
+   *
+   * Tasks are created and deleted only while the scheduler is not running:
+   * before xTaskStartScheduler() or after it has returned (see
+   * xTaskSuspendAll()). The other task syscalls may also be called from
+   * tasks. xTaskGetTaskInfo(), xTaskGetAllTaskInfo() and the run-time
+   * statistics syscalls report on the tasks, and Task_t describes which
+   * handles the task syscalls accept.
+   * @{
+   */
+
+
   /**
    * @brief Create a task
    *
@@ -2780,7 +3168,8 @@
    * deleted. Ids are Base_t (8 bits), so at most 255 tasks can be created in
    * one boot, counting tasks that have since been deleted. After that,
    * xTaskCreate() returns ReturnError. With CONFIG_ENABLE_CONSOLE defined,
-   * xTaskStartScheduler() also creates a task each time it starts.
+   * the first xTaskStartScheduler() also creates the console task, which
+   * takes an id too (see xConsoleInit()).
    *
    * The name is copied into the task. It ends at its first NUL byte or after
    * CONFIG_TASK_NAME_BYTES (default 8) bytes, whichever comes first, and the
@@ -4023,13 +4412,14 @@
   Return_t xTaskGetWDPeriod(const Task_t *task_, Ticks_t *period_);
 
 
+  /** @} */
+
+
   /**
-   * @brief Create a timer
+   * @addtogroup timers
    *
-   * Allocates a timer with a period of period_ ticks and returns its handle
-   * in *timer_. A timer is a stopwatch with a period: once started, it reports
-   * when at least period_ ticks have passed. The new timer is stopped; call
-   * xTimerStart() to start it.
+   * A timer is a stopwatch with a period: once started, it reports when at
+   * least that many ticks have passed. xTimerCreate() creates one.
    *
    * How timers work:
    * - A timer is either stopped or running. xTimerStart() starts a stopped
@@ -4051,15 +4441,28 @@
    *   how often that task runs.
    *
    * Ticks come from the port, not from the scheduler, so timers do not need
-   * the scheduler to be running. On Arduino a tick is one millisecond (the
-   * value of millis()), as it is on the POSIX build. On the CMSIS Cortex-M
-   * port a tick is one SysTick interrupt.
+   * the scheduler to be running. On the Arduino ports a tick is one
+   * millisecond (the value of millis(), or of esp_timer_get_time() divided by
+   * 1000 on ESP32), as it is on the POSIX build. On the CMSIS Cortex-M port a
+   * tick is one SysTick interrupt.
    *
-   * The timer is allocated from the kernel memory region, which is
-   * CONFIG_MEMORY_REGION_SIZE bytes (default 512) and also holds tasks, queues
-   * and other kernel objects. The kernel owns this memory: free a timer with
-   * xTimerDelete(), not xMemFree(). Timers may be created before the scheduler
-   * starts or from a running task.
+   * Each timer is allocated from the kernel memory region, which also holds
+   * tasks, queues and other kernel objects. The kernel owns this memory: free
+   * a timer with xTimerDelete(), not xMemFree().
+   *
+   * Timers are separate from the timer period of a waiting task
+   * (xTaskChangePeriod()), which makes the scheduler run the task itself.
+   * @{
+   */
+
+
+  /**
+   * @brief Create a timer
+   *
+   * Allocates a timer with a period of period_ ticks from kernel memory and
+   * returns its handle in *timer_. The new timer is stopped; call
+   * xTimerStart() to start it. Timers may be created before the scheduler
+   * starts or from a running task. @ref timers describes how timers work.
    *
    * This example turns a light off 10000 ticks (ten seconds with 1 ms ticks)
    * after the last button press, like examples/AutoOffLight. buttonPressed(),
@@ -4104,7 +4507,7 @@
    *     xSystemHalt();
    *   }
    *
-   *   if(ERROR(xTaskCreate(&lightTask, (const Byte_t *) "Light   ",
+   *   if(ERROR(xTaskCreate(&lightTask, (const Byte_t *) "Light",
    *                        lightTaskMain, null))) {
    *     xSystemHalt();
    *   }
@@ -4475,7 +4878,89 @@
   Return_t xTimerStop(Timer_t *timer_);
 
 
-  /* Filesystem syscalls */
+  /** @} */
+
+
+  /**
+   * @addtogroup filesystem
+   *
+   * The filesystem stores files and directories in a FAT32 volume. It reads
+   * and writes the volume one sector at a time through the block device with
+   * UID CONFIG_FS_BLOCK_DEVICE_UID (default 0x1000, BLOCKDEV). xFSFormat()
+   * writes an empty volume and xFSMount() mounts one. Files are then opened
+   * with xFileOpen() and directories with xDirOpen(); the paths of every
+   * filesystem syscall follow the rules in xFileOpen(). Volume_t, File_t and
+   * Dir_t describe the handles. The filesystem syscalls are built only when
+   * CONFIG_ENABLE_IO_SUBSYSTEM is defined.
+   *
+   * The filesystem syscalls may be called before or after
+   * xTaskStartScheduler(). Each one does all of its device I/O before it
+   * returns, and no other task runs in the meantime.
+   *
+   * HeliOS keeps no cache, so file data is on the device when xFileWrite()
+   * returns; only the file's size and first cluster wait for its directory
+   * entry to be written (see xFileSync()).
+   *
+   * @par Setting up a volume
+   * The block device driver BLOCKDEV (drivers/block, UID 0x1000) passes the
+   * filesystem's sector requests on to an I/O driver such as the RAM disk
+   * RAMDISK0 (drivers/ramdisk, UID 0x0100, CONFIG_RAMDISK_SIZE_BYTES bytes,
+   * default 1 MB). Register and initialize both drivers, point BLOCKDEV at
+   * the RAM disk with a BLOCK_CMD_CONFIG request whose block size is the
+   * volume's sector size (CONFIG_FS_FORMAT_BYTES_PER_SECTOR, default 512),
+   * format the volume with xFSFormat(), then mount it. A RAM disk is empty at
+   * every start, so it is formatted every time; on a device that keeps its
+   * data, call xFSMount() first and format only if it fails.
+   * BlockDeviceConfig_t, BLOCK_CMD_CONFIG and BLOCK_PROTOCOL_RAW are defined
+   * in drivers/block/block_driver.h, and RAMDISK0_self_register() is declared
+   * in drivers/ramdisk/ramdisk_driver.h.
+   * @code
+   * #include "HeliOS.h"
+   * #include "block_driver.h"
+   * #include "ramdisk_driver.h"
+   *
+   * Return_t storageInit(Volume_t **volume_) {
+   *   BlockDeviceConfig_t config;
+   *   Size_t size = sizeof(config);
+   *
+   *   config.command = BLOCK_CMD_CONFIG;
+   *   config.ioDriverUID = 0x0100u;
+   *   config.protocol = BLOCK_PROTOCOL_RAW;
+   *   config.blockSize = 0x200u;
+   *   config.totalBlocks = CONFIG_RAMDISK_SIZE_BYTES / 0x200u;
+   *
+   *   if (OK(xDeviceRegisterDevice(RAMDISK0_self_register)) &&
+   *       OK(xDeviceInitDevice(0x0100u)) &&
+   *       OK(xDeviceRegisterDevice(BLOCKDEV_self_register)) &&
+   *       OK(xDeviceInitDevice(0x1000u)) &&
+   *       OK(xDeviceConfigDevice(0x1000u, &size, (Addr_t *) &config)) &&
+   *       OK(xFSFormat((const Byte_t *) "HELIOS     ")) &&
+   *       OK(xFSMount(volume_))) {
+   *     return ReturnOK;
+   *   }
+   *
+   *   return ReturnError;
+   * }
+   * @endcode
+   *
+   * @par Memory
+   * The filesystem needs much more memory than the default
+   * CONFIG_MEMORY_REGION_SIZE of 512 bytes per region allows. With 512 bytes
+   * neither xFSFormat() nor xFSMount() can allocate a sector buffer, and with
+   * 1 KB xFSFormat() still fails for lack of kernel memory. On the POSIX
+   * build, a 64-bit host, a short session (format, mount, create a directory,
+   * write and read back a 1000-byte file, list the directory, get the volume
+   * information, unmount) needed about 1.5 KB of kernel memory at most, and
+   * about 300 bytes of heap. Allow at least 0x800 (2 KB) for the filesystem,
+   * plus room for the application's own tasks and objects. Each mounted
+   * Volume_t and each open File_t and Dir_t keeps a little kernel memory
+   * until it is unmounted or closed. In the heap, each DirEntry_t that
+   * xDirRead() or xFileGetInfo() returns takes about 270 bytes, because its
+   * name field is 256 bytes long, so free each entry before reading the next.
+   * Check the real need with xMemGetKernelStats() and xMemGetHeapStats() (see
+   * Choosing the region size in @ref memory).
+   * @{
+   */
 
 
   /**
@@ -4484,7 +4969,8 @@
    * Writes a new, empty FAT32 volume to the block device with UID
    * CONFIG_FS_BLOCK_DEVICE_UID (default 0x1000, BLOCKDEV). Everything that
    * was on the volume is lost. The device must already be registered,
-   * initialized and configured; xFSMount() shows the whole setup. Mount the
+   * initialized and configured; Setting up a volume in @ref filesystem shows
+   * the whole setup. Mount the
    * new volume with xFSMount().
    *
    * The layout comes from config.h, not from the device. The volume has
@@ -4566,7 +5052,9 @@
    * it. Mounting writes nothing to the device.
    *
    * Every mount uses the same device and xFSMount() refuses a device that is
-   * already mounted, so only one volume can be mounted at a time.
+   * already mounted, so only one volume can be mounted at a time. Setting up
+   * a volume in @ref filesystem shows how to prepare the device, format it
+   * and mount it.
    *
    * xFSMount() accepts the volume only if the boot sector ends with the
    * signature 0x55AA; the sector size is a power of two from 512 to 4096; the
@@ -4576,53 +5064,6 @@
    * data area fits in the volume and holds at least one cluster; each FAT has
    * an entry for every cluster; and the root directory's cluster is on the
    * volume. It does not check that the device is as large as the volume.
-   *
-   * The filesystem syscalls may be called before or after
-   * xTaskStartScheduler(). Each one does all of its device I/O before it
-   * returns, and no other task runs in the meantime.
-   *
-   * @par Setting up a volume
-   * The filesystem reads and writes the volume one sector at a time through
-   * the block device driver BLOCKDEV (drivers/block, UID 0x1000), which
-   * passes the requests on to an I/O driver such as the RAM disk RAMDISK0
-   * (drivers/ramdisk, UID 0x0100, CONFIG_RAMDISK_SIZE_BYTES bytes, default
-   * 1 MB). Register and initialize both drivers, point BLOCKDEV at the RAM
-   * disk with a BLOCK_CMD_CONFIG request whose block size is the volume's
-   * sector size (CONFIG_FS_FORMAT_BYTES_PER_SECTOR, default 512), format the
-   * volume with xFSFormat(), then mount it. A RAM disk is empty at every
-   * start, so it is formatted every time; on a device that keeps its data,
-   * call xFSMount() first and format only if it fails. BlockDeviceConfig_t,
-   * BLOCK_CMD_CONFIG and BLOCK_PROTOCOL_RAW are defined in
-   * drivers/block/block_driver.h, and RAMDISK0_self_register() is declared in
-   * drivers/ramdisk/ramdisk_driver.h.
-   * @code
-   * #include "HeliOS.h"
-   * #include "block_driver.h"
-   * #include "ramdisk_driver.h"
-   *
-   * Return_t storageInit(Volume_t **volume_) {
-   *   BlockDeviceConfig_t config;
-   *   Size_t size = sizeof(config);
-   *
-   *   config.command = BLOCK_CMD_CONFIG;
-   *   config.ioDriverUID = 0x0100u;
-   *   config.protocol = BLOCK_PROTOCOL_RAW;
-   *   config.blockSize = 0x200u;
-   *   config.totalBlocks = CONFIG_RAMDISK_SIZE_BYTES / 0x200u;
-   *
-   *   if (OK(xDeviceRegisterDevice(RAMDISK0_self_register)) &&
-   *       OK(xDeviceInitDevice(0x0100u)) &&
-   *       OK(xDeviceRegisterDevice(BLOCKDEV_self_register)) &&
-   *       OK(xDeviceInitDevice(0x1000u)) &&
-   *       OK(xDeviceConfigDevice(0x1000u, &size, (Addr_t *) &config)) &&
-   *       OK(xFSFormat((const Byte_t *) "HELIOS     ")) &&
-   *       OK(xFSMount(volume_))) {
-   *     return ReturnOK;
-   *   }
-   *
-   *   return ReturnError;
-   * }
-   * @endcode
    *
    * @param[out] volume_ Receives the volume handle. Not changed if the call
    *                     fails.
@@ -4662,6 +5103,21 @@
    * given one of them, xFileClose(), xDirClose() and a second xFSUnmount()
    * included, returns ReturnError and changes nothing, unless a later call
    * put a new handle of the same type at the same address (see Volume_t).
+   *
+   * Unmounting before the device is switched off. The handle is not used
+   * again whatever the result, because a failed directory-entry write still
+   * unmounts the volume:
+   * @code
+   * Volume_t *volume = null;
+   *
+   * Return_t storageShutdown(void) {
+   *   Return_t ret = xFSUnmount(volume);
+   *
+   *   volume = null;
+   *
+   *   return ret;
+   * }
+   * @endcode
    *
    * @param[in] volume_ A handle returned by xFSMount() and not yet unmounted.
    *
@@ -5089,6 +5545,22 @@
    * xFileWrite(), xFileSeek() and xFileTruncate() move it. After xFileSeek()
    * it may be past the end of the file. With FS_MODE_APPEND it starts at the
    * file's size.
+   *
+   * Working out how many bytes are left to read:
+   * @code
+   * Return_t bytesLeft(const File_t *file_, Word_t *left_) {
+   *   Word_t position = 0x0u;
+   *   Word_t size = 0x0u;
+   *
+   *   if (OK(xFileTell(file_, &position)) && OK(xFileGetSize(file_, &size))) {
+   *     *left_ = (position < size) ? (size - position) : 0x0u;
+   *
+   *     return ReturnOK;
+   *   }
+   *
+   *   return ReturnError;
+   * }
+   * @endcode
    *
    * @param[in]  file_     An open handle.
    * @param[out] position_ Receives the position. Not changed if the call
@@ -5847,7 +6319,173 @@
   Return_t xDirRemove(Volume_t *volume_, const Byte_t *path_);
 
 
+  /** @} */
+
+
   #if defined(CONFIG_ENABLE_CONSOLE)
+
+
+    /**
+     * @addtogroup console
+     *
+     * The console is a UNIX-like command line on a character device, for
+     * system diagnostics and the filesystem. It is built when
+     * CONFIG_ENABLE_CONSOLE is defined, together with
+     * CONFIG_ENABLE_IO_SUBSYSTEM. The scheduler then runs it as a task named
+     * "Console" (see xConsoleInit()), so the application only sets up the
+     * character device.
+     *
+     * @par Character device
+     * The console talks through the device with UID CONFIG_CHAR_DEVICE_UID
+     * (default 0x2000, CHARDEV0 in drivers/char). It calls the device's driver
+     * directly and sends it a CHAR_CMD_SET_PARAMS request before each read and
+     * write, so the device must be CHARDEV0 or a driver that accepts the same
+     * requests. Before starting the scheduler, register and initialize the I/O
+     * device that CHARDEV0 sends its bytes through (for example USART_TX,
+     * 0x0200) and CHARDEV0 itself, then configure CHARDEV0 with a
+     * CHAR_CMD_CONFIG request through xDeviceConfigDevice() that names that
+     * I/O device and sets the protocol CHAR_PROTOCOL_RAW (CHARDEV0 refuses to
+     * read or write with any other). CHARDEV0 refuses the request unless that
+     * I/O device is available (see xDeviceIsAvailable()), so set the I/O
+     * device up first. The console waits for CHARDEV0 to be available, which
+     * it is once the request succeeds, so it does not matter whether that
+     * happens before or after the scheduler starts. For the filesystem
+     * commands, also set up the block device as shown in Setting up a volume
+     * in @ref filesystem.
+     *
+     * The console reads with CHAR_IO_MODE_NONBLOCKING, so a run with no input
+     * waiting returns at once, and writes with CHAR_IO_MODE_INTERRUPT, falling
+     * back to CHAR_IO_MODE_BLOCKING if that write fails.
+     *
+     * @par Connecting
+     * Each time it runs, the task looks for the device in DeviceStateRunning
+     * with its available field set.
+     * - If the device is missing, not running or not available, the task does
+     *   nothing else. If the console was connected, it disconnects: it
+     *   discards a partly typed line and unmounts its volume. The working
+     *   directory and the echo setting are kept.
+     * - If the device is running and available and the console was not
+     *   connected (the first run, after xConsoleInit(), or after the device
+     *   stopped running or being available), the console connects: it prints
+     *   the banner (the HeliOS logo, "HeliOS Embedded Operating System", the
+     *   version OS_VERSION_STRING, and the copyright and license lines),
+     *   mounts the filesystem with xFSMount(),
+     *   prints "Filesystem mounted successfully." or "Warning: Filesystem not
+     *   available.", and prints the prompt CONFIG_CONSOLE_PROMPT (default
+     *   "$ "). A failed mount is not retried until the console connects again.
+     *
+     * @par Input
+     * Each run reads at most one character (see CONFIG_CONSOLE_TIMER_PERIOD_MS
+     * for what that means for typing speed).
+     * - A printable character (0x20 to 0x7E) is added to the line and, if echo
+     *   is on, echoed. Characters beyond CONFIG_CONSOLE_MAX_COMMAND_LENGTH
+     *   (default 80) are ignored.
+     * - Backspace (0x08) or DEL (0x7F) removes the last character and, if echo
+     *   is on, prints backspace, space, backspace.
+     * - CR or LF ends the line; CR followed by LF ends only one. The console
+     *   prints CR LF, runs the line if it is not empty, and prints the prompt.
+     * - Every other byte is ignored.
+     *
+     * @par Commands
+     * The first word of a line is the command name, matched exactly and case
+     * sensitively. The rest of the line, after the spaces that follow the
+     * name, is its argument. An unknown name prints "Unknown command: " with
+     * the name and a hint to type help. A command that fails prints a line that
+     * starts with "Error: ". Numbers are printed in hexadecimal with a 0x
+     * prefix.
+     * - help: lists the commands, each with a short description.
+     * - version: prints the OS name, OS_VERSION_STRING, copyright and license.
+     * - tasks: prints one line per task with its id, its state (Running,
+     *   Suspended or Waiting) and its total run time, from
+     *   xTaskGetAllTaskInfo().
+     * - mem: prints the heap's available space, number of free blocks, and
+     *   largest and smallest free block, from xMemGetHeapStats().
+     * - clear: sends the ANSI sequence ESC[2J ESC[H, which clears the screen.
+     * - echo [text]: prints text. Without an argument it turns the echo of
+     *   typed characters off or on.
+     * - pwd: prints the working directory.
+     * - cd [dir]: makes dir the working directory if it is a directory.
+     *   Without an argument it goes to "/".
+     * - ls [dir]: lists dir, or without an argument the working directory, one
+     *   entry per line as "[DIR]  NAME" or "[FILE] NAME (size bytes)",
+     *   including the "." and ".." of a subdirectory.
+     * - cat file: prints the file, with each LF sent as CR LF.
+     * - mv old new: renames or moves with xFileRename().
+     * - rm file: deletes a file with xFileUnlink(). No command deletes a
+     *   directory.
+     * - mkdir dir: creates a directory with xDirMake().
+     *
+     * @par Paths
+     * The filesystem commands use the volume the console mounted, and without
+     * one they print "Error: No filesystem mounted.". A path that starts with
+     * '/' is absolute; any other path is appended to the working directory.
+     * The commands then resolve "." and ".." components (".." at the root
+     * stays at the root) and drop empty ones. The result must follow the path
+     * rules in xFileOpen(), so names are 8.3 names, matched without regard to
+     * case. ls shows names as stored, in upper case; pwd shows the working
+     * directory as it was typed.
+     *
+     * Starting the console on CHARDEV0 over USART_TX, next to an application
+     * task. USART_TX receives by interrupt, and in CHAR_IO_MODE_INTERRUPT
+     * (which the console uses for output) queues what it is given in its own
+     * transmit buffer of USART_TX_BUFFER_SIZE bytes and sends it from the
+     * interrupt, so the USART's interrupt handler must call
+     * USART_TX_IRQHandler(). In CHAR_IO_MODE_DMA it sends the queue by DMA if
+     * the application's HAL_UART_MspInit() linked a DMA channel to the UART
+     * handle's hdmatx, and by interrupt otherwise:
+     * @code
+     * void blinkTask(Task_t *task_, TaskParm_t *parm_) {
+     *   (void) task_;
+     *   (void) parm_;
+     *   toggleLed();
+     * }
+     *
+     * void USART2_IRQHandler(void) {
+     *   USART_TX_IRQHandler();
+     * }
+     *
+     * int main(void) {
+     *   Task_t *blink = null;
+     *   USARTSTMInitConfig_t serial;
+     *   Size_t serialSize = sizeof(serial);
+     *   CharDeviceConfig_t config;
+     *   Size_t size = sizeof(config);
+     *
+     *   serial.command = USART_CMD_INIT;
+     *   serial.usartInstance = USART2;
+     *   serial.irqNumber = USART2_IRQn;
+     *   serial.baudRate = 115200u;
+     *   serial.dataBits = CHAR_IO_DATA_BITS_8;
+     *   serial.parity = CHAR_IO_PARITY_NONE;
+     *   serial.stopBits = CHAR_IO_STOP_BITS_1;
+     *
+     *   config.command = CHAR_CMD_CONFIG;
+     *   config.ioDriverUID = 0x0200u;
+     *   config.protocol = CHAR_PROTOCOL_RAW;
+     *   config.lineMode = CHAR_LINE_RAW;
+     *   config.baudRate = 115200u;
+     *   config.rxBufferSize = 0x0u;
+     *   config.txBufferSize = 0x0u;
+     *
+     *   if (OK(xSystemInit()) &&
+     *       OK(xDeviceRegisterDevice(USART_TX_self_register)) &&
+     *       OK(xDeviceInitDevice(0x0200u)) &&
+     *       OK(xDeviceConfigDevice(0x0200u, &serialSize, (Addr_t *) &serial)) &&
+     *       OK(xDeviceRegisterDevice(CHARDEV0_self_register)) &&
+     *       OK(xDeviceInitDevice(CONFIG_CHAR_DEVICE_UID)) &&
+     *       OK(xDeviceConfigDevice(CONFIG_CHAR_DEVICE_UID, &size, (Addr_t *) &config)) &&
+     *       OK(xTaskCreate(&blink, (const Byte_t *) "Blink", blinkTask, null)) &&
+     *       OK(xTaskWait(blink)) && OK(xTaskChangePeriod(blink, 500))) {
+     *     xTaskStartScheduler();
+     *   }
+     *
+     *   xSystemHalt();
+     *
+     *   return 0;
+     * }
+     * @endcode
+     * @{
+     */
 
 
     /**
@@ -5916,156 +6554,8 @@
      * is an ordinary task: it counts in xTaskGetNumberOfTasks(), and each
      * command runs to completion within one run of the task, so a long
      * command such as cat of a large file holds up every other task.
-     *
-     * @par Character device
-     * The console talks through the device with UID CONFIG_CHAR_DEVICE_UID
-     * (default 0x2000, CHARDEV0 in drivers/char). It calls the device's driver
-     * directly and sends it a CHAR_CMD_SET_PARAMS request before each read and
-     * write, so the device must be CHARDEV0 or a driver that accepts the same
-     * requests. Before starting the scheduler, register and initialize the I/O
-     * device that CHARDEV0 sends its bytes through (for example USART_TX,
-     * 0x0200) and CHARDEV0 itself, then configure CHARDEV0 with a
-     * CHAR_CMD_CONFIG request through xDeviceConfigDevice() that names that
-     * I/O device and sets the protocol CHAR_PROTOCOL_RAW (CHARDEV0 refuses to
-     * read or write with any other). CHARDEV0 refuses the request unless that
-     * I/O device is available (see xDeviceIsAvailable()), so set the I/O
-     * device up first. The console waits for CHARDEV0 to be available, which
-     * it is once the request succeeds, so it does not matter whether that
-     * happens before or after the scheduler starts. For the filesystem
-     * commands, also set up the block device as shown in xFSMount().
-     *
-     * The console reads with CHAR_IO_MODE_NONBLOCKING, so a run with no input
-     * waiting returns at once, and writes with CHAR_IO_MODE_INTERRUPT, falling
-     * back to CHAR_IO_MODE_BLOCKING if that write fails.
-     *
-     * @par Connecting
-     * Each time it runs, the task looks for the device in DeviceStateRunning
-     * with its available field set.
-     * - If the device is missing, not running or not available, the task does
-     *   nothing else. If the console was connected, it disconnects: it
-     *   discards a partly typed line and unmounts its volume. The working
-     *   directory and the echo setting are kept.
-     * - If the device is running and available and the console was not
-     *   connected (the first run, after xConsoleInit(), or after the device
-     *   stopped running or being available), the
-     *   console connects: it prints the banner (the HeliOS logo, "HeliOS
-     *   Embedded Operating System", the version OS_VERSION_STRING, and the
-     *   copyright and license lines), mounts the filesystem with xFSMount(),
-     *   prints "Filesystem mounted successfully." or "Warning: Filesystem not
-     *   available.", and prints the prompt CONFIG_CONSOLE_PROMPT (default
-     *   "$ "). A failed mount is not retried until the console connects again.
-     *
-     * @par Input
-     * Each run reads at most one character (see CONFIG_CONSOLE_TIMER_PERIOD_MS
-     * for what that means for typing speed).
-     * - A printable character (0x20 to 0x7E) is added to the line and, if echo
-     *   is on, echoed. Characters beyond CONFIG_CONSOLE_MAX_COMMAND_LENGTH
-     *   (default 80) are ignored.
-     * - Backspace (0x08) or DEL (0x7F) removes the last character and, if echo
-     *   is on, prints backspace, space, backspace.
-     * - CR or LF ends the line; CR followed by LF ends only one. The console
-     *   prints CR LF, runs the line if it is not empty, and prints the prompt.
-     * - Every other byte is ignored.
-     *
-     * @par Commands
-     * The first word of a line is the command name, matched exactly and case
-     * sensitively. The rest of the line, after the spaces that follow the
-     * name, is its argument. An unknown name prints "Unknown command: " with
-     * the name and a hint to type help. A command that fails prints a line that
-     * starts with "Error: ". Numbers are printed in hexadecimal with a 0x
-     * prefix.
-     * - help: lists the commands, each with a short description.
-     * - version: prints the OS name, OS_VERSION_STRING, copyright and license.
-     * - tasks: prints one line per task with its id, its state (Running,
-     *   Suspended or Waiting) and its total run time, from
-     *   xTaskGetAllTaskInfo().
-     * - mem: prints the heap's available space, number of free blocks, and
-     *   largest and smallest free block, from xMemGetHeapStats().
-     * - clear: sends the ANSI sequence ESC[2J ESC[H, which clears the screen.
-     * - echo [text]: prints text. Without an argument it turns the echo of
-     *   typed characters off or on.
-     * - pwd: prints the working directory.
-     * - cd [dir]: makes dir the working directory if it is a directory.
-     *   Without an argument it goes to "/".
-     * - ls [dir]: lists dir, or without an argument the working directory, one
-     *   entry per line as "[DIR]  NAME" or "[FILE] NAME (size bytes)",
-     *   including the "." and ".." of a subdirectory.
-     * - cat file: prints the file, with each LF sent as CR LF.
-     * - mv old new: renames or moves with xFileRename().
-     * - rm file: deletes a file with xFileUnlink(). No command deletes a
-     *   directory.
-     * - mkdir dir: creates a directory with xDirMake().
-     *
-     * @par Paths
-     * The filesystem commands use the volume the console mounted, and without
-     * one they print "Error: No filesystem mounted.". A path that starts with
-     * '/' is absolute; any other path is appended to the working directory.
-     * The commands then resolve "." and ".." components (".." at the root
-     * stays at the root) and drop empty ones. The result must follow the path
-     * rules in xFileOpen(), so names are 8.3 names, matched without regard to
-     * case. ls
-     * shows names as stored, in upper case; pwd shows the working directory as
-     * it was typed.
-     *
-     * Starting the console on CHARDEV0 over USART_TX, next to an application
-     * task. USART_TX receives by interrupt, and in CHAR_IO_MODE_INTERRUPT
-     * (which the console uses for output) queues what it is given in its own
-     * transmit buffer of USART_TX_BUFFER_SIZE bytes and sends it from the
-     * interrupt, so the USART's interrupt handler must call
-     * USART_TX_IRQHandler(). In CHAR_IO_MODE_DMA it sends the queue by DMA if
-     * the application's HAL_UART_MspInit() linked a DMA channel to the UART
-     * handle's hdmatx, and by interrupt otherwise:
-     * @code
-     * void blinkTask(Task_t *task_, TaskParm_t *parm_) {
-     *   (void) task_;
-     *   (void) parm_;
-     *   toggleLed();
-     * }
-     *
-     * void USART2_IRQHandler(void) {
-     *   USART_TX_IRQHandler();
-     * }
-     *
-     * int main(void) {
-     *   Task_t *blink = null;
-     *   USARTSTMInitConfig_t serial;
-     *   Size_t serialSize = sizeof(serial);
-     *   CharDeviceConfig_t config;
-     *   Size_t size = sizeof(config);
-     *
-     *   serial.command = USART_CMD_INIT;
-     *   serial.usartInstance = USART2;
-     *   serial.irqNumber = USART2_IRQn;
-     *   serial.baudRate = 115200u;
-     *   serial.dataBits = CHAR_IO_DATA_BITS_8;
-     *   serial.parity = CHAR_IO_PARITY_NONE;
-     *   serial.stopBits = CHAR_IO_STOP_BITS_1;
-     *
-     *   config.command = CHAR_CMD_CONFIG;
-     *   config.ioDriverUID = 0x0200u;
-     *   config.protocol = CHAR_PROTOCOL_RAW;
-     *   config.lineMode = CHAR_LINE_RAW;
-     *   config.baudRate = 115200u;
-     *   config.rxBufferSize = 0x0u;
-     *   config.txBufferSize = 0x0u;
-     *
-     *   if (OK(xSystemInit()) &&
-     *       OK(xDeviceRegisterDevice(USART_TX_self_register)) &&
-     *       OK(xDeviceInitDevice(0x0200u)) &&
-     *       OK(xDeviceConfigDevice(0x0200u, &serialSize, (Addr_t *) &serial)) &&
-     *       OK(xDeviceRegisterDevice(CHARDEV0_self_register)) &&
-     *       OK(xDeviceInitDevice(CONFIG_CHAR_DEVICE_UID)) &&
-     *       OK(xDeviceConfigDevice(CONFIG_CHAR_DEVICE_UID, &size, (Addr_t *) &config)) &&
-     *       OK(xTaskCreate(&blink, (const Byte_t *) "Blink", blinkTask, null)) &&
-     *       OK(xTaskWait(blink)) && OK(xTaskChangePeriod(blink, 500))) {
-     *     xTaskStartScheduler();
-     *   }
-     *
-     *   xSystemHalt();
-     *
-     *   return 0;
-     * }
-     * @endcode
+     * @ref console describes how to set the console up, how it connects to
+     * its character device, and its commands.
      *
      * @param[in] task_ Not used.
      * @param[in] parm_ Not used.
@@ -6084,6 +6574,9 @@
      * @sa CONFIG_CONSOLE_PROMPT
      */
     void vConsoleTask(Task_t *task_, TaskParm_t *parm_);
+
+
+    /** @} */
 
 
   #endif /* if defined(CONFIG_ENABLE_CONSOLE) */

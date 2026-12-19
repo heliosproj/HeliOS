@@ -134,7 +134,7 @@ static void runCommand(char *command) {
 
   /* Any task can find another by its name, so the blink task's handle needs
    * no global variable */
-  if(ERROR(xTaskGetHandleByName(&blinkTask, (const Byte_t *) "Blink   "))) {
+  if(ERROR(xTaskGetHandleByName(&blinkTask, (const Byte_t *) "Blink"))) {
     Serial.println(F("Error: no blink task"));
 
     return;
@@ -231,7 +231,7 @@ void setup() {
     xSystemHalt();
   }
 
-  if(ERROR(xTaskCreate(&reader, (const Byte_t *) "Reader  ", readerTaskMain, null))) {
+  if(ERROR(xTaskCreate(&reader, (const Byte_t *) "Reader", readerTaskMain, null))) {
     xSystemHalt();
   }
 
@@ -245,7 +245,7 @@ void setup() {
 
   /* The command task waits with no period, so it runs only when the reader
    * task notifies it */
-  if(ERROR(xTaskCreate(&commandTask, (const Byte_t *) "Command ", commandTaskMain, null))) {
+  if(ERROR(xTaskCreate(&commandTask, (const Byte_t *) "Command", commandTaskMain, null))) {
     xSystemHalt();
   }
 
@@ -253,7 +253,7 @@ void setup() {
     xSystemHalt();
   }
 
-  if(ERROR(xTaskCreate(&blinkTask, (const Byte_t *) "Blink   ", blinkTaskMain, null))) {
+  if(ERROR(xTaskCreate(&blinkTask, (const Byte_t *) "Blink", blinkTaskMain, null))) {
     xSystemHalt();
   }
 

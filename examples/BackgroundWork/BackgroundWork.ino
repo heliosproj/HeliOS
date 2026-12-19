@@ -154,7 +154,7 @@ void setup() {
     xSystemHalt();
   }
 
-  if(ERROR(xTaskCreate(&primeTask, (const Byte_t *) "Primes  ", primeTaskMain, null))) {
+  if(ERROR(xTaskCreate(&primeTask, (const Byte_t *) "Primes", primeTaskMain, null))) {
     xSystemHalt();
   }
 
@@ -163,7 +163,7 @@ void setup() {
     xSystemHalt();
   }
 
-  createPeriodicTask("Blink   ", blinkTaskMain, BLINK_PERIOD_MS);
+  createPeriodicTask("Blink", blinkTaskMain, BLINK_PERIOD_MS);
   createPeriodicTask("Progress", progressTaskMain, PROGRESS_PERIOD_MS);
 
   startedAt = millis();

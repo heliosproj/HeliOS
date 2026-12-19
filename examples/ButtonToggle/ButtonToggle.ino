@@ -164,7 +164,7 @@ void setup() {
     xSystemHalt();
   }
 
-  if(ERROR(xTaskCreate(&buttonTask, (const Byte_t *) "Button  ", buttonTaskMain, null))) {
+  if(ERROR(xTaskCreate(&buttonTask, (const Byte_t *) "Button", buttonTaskMain, null))) {
     xSystemHalt();
   }
 
@@ -177,7 +177,7 @@ void setup() {
   }
 
   /* The LED task waits with no period: it runs only when notified */
-  if(ERROR(xTaskCreate(&ledTask, (const Byte_t *) "LED     ", ledTaskMain, null))) {
+  if(ERROR(xTaskCreate(&ledTask, (const Byte_t *) "LED", ledTaskMain, null))) {
     xSystemHalt();
   }
 

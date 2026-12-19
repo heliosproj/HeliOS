@@ -139,10 +139,11 @@ static void printTasks(void) {
     printNumber(tasks[i].id, 4);
     Serial.print(F("  "));
 
-    /* Task names are CONFIG_TASK_NAME_BYTES long, with no terminating
-     * zero */
+    /* A task name fills CONFIG_TASK_NAME_BYTES bytes: a shorter name is
+     * padded with zero bytes, which are printed as spaces to keep the
+     * columns, and a name that fills the field has no terminating zero */
     for(j = 0; j < CONFIG_TASK_NAME_BYTES; j++) {
-      Serial.print((char) tasks[i].name[j]);
+      Serial.print((0x0u == tasks[i].name[j]) ? ' ' : (char) tasks[i].name[j]);
     }
 
     Serial.print(F("  "));
@@ -240,26 +241,26 @@ void setup() {
     xSystemHalt();
   }
 
-  task = createTask("Monitor ", monitorTaskMain);
+  task = createTask("Monitor", monitorTaskMain);
 
   if(ERROR(xTaskWait(task)) || ERROR(xTaskChangePeriod(task, REPORT_PERIOD_MS))) {
     xSystemHalt();
   }
 
-  task = createTask("Blink   ", blinkTaskMain);
+  task = createTask("Blink", blinkTaskMain);
 
   if(ERROR(xTaskWait(task)) || ERROR(xTaskChangePeriod(task, 500))) {
     xSystemHalt();
   }
 
-  task = createTask("Busy    ", busyTaskMain);
+  task = createTask("Busy", busyTaskMain);
 
   if(ERROR(xTaskResume(task))) {
     xSystemHalt();
   }
 
   /* A new task is suspended until it is told to wait or resume */
-  createTask("Sleeper ", sleeperTaskMain);
+  createTask("Sleeper", sleeperTaskMain);
 
   xTaskStartScheduler();
   xSystemHalt();

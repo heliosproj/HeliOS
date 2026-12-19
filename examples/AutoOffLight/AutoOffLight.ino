@@ -121,7 +121,7 @@ void setup() {
     xSystemHalt();
   }
 
-  if(ERROR(xTaskCreate(&lightTask, (const Byte_t *) "Light   ", lightTaskMain, null))) {
+  if(ERROR(xTaskCreate(&lightTask, (const Byte_t *) "Light", lightTaskMain, null))) {
     xSystemHalt();
   }
 

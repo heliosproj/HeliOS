@@ -147,7 +147,7 @@ void setup() {
     xSystemHalt();
   }
 
-  if(ERROR(xTaskCreate(&sampler, (const Byte_t *) "Sampler ", samplerTaskMain, null))) {
+  if(ERROR(xTaskCreate(&sampler, (const Byte_t *) "Sampler", samplerTaskMain, null))) {
     xSystemHalt();
   }
 

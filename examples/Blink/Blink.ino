@@ -73,8 +73,9 @@ void setup() {
     xSystemHalt();
   }
 
-  /* Task names are exactly 8 characters: pad shorter names with spaces. */
-  if(ERROR(xTaskCreate(&blink, (const Byte_t *) "Blink   ", blinkTask, null))) {
+  /* A task's name is for finding and listing the task. HeliOS keeps up to
+   * CONFIG_TASK_NAME_BYTES (8) characters of it. */
+  if(ERROR(xTaskCreate(&blink, (const Byte_t *) "Blink", blinkTask, null))) {
     xSystemHalt();
   }
 
