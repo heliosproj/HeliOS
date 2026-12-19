@@ -1155,12 +1155,25 @@ static void test_closed_file_operations(void) {
   unit_begin("Closed File Operations - Operations on Closed File");
 
 
-  /* Try operations on closed file (file pointer is now invalid/freed) */
+  /* The handle was freed by xFileClose(), and nothing has been allocated
+   * since, so every syscall must reject it rather than use freed memory */
+  {
+    Byte_t *data = null;
+    Word_t pos = 0x0u;
+    Word_t size = 0x0u;
+    Base_t eof = false;
 
 
-  /* Note: These will likely crash or corrupt memory, so we can't test them In a
-   * real implementation, file handles would be validated */
-  unit_print("Cannot safely test operations on freed file handle");
+    unit_assert_not_ok(xFileWrite(file, CLOSED_FILE_SIZE, (const Byte_t *) CLOSED_FILE_DATA));
+    unit_assert_not_ok(xFileRead(file, CLOSED_FILE_SIZE, &data));
+    unit_assert_null(data);
+    unit_assert_not_ok(xFileSeek(file, 0x0, FS_SEEK_SET));
+    unit_assert_not_ok(xFileTell(file, &pos));
+    unit_assert_not_ok(xFileGetSize(file, &size));
+    unit_assert_not_ok(xFileEOF(file, &eof));
+    unit_assert_not_ok(xFileSync(file));
+    unit_assert_not_ok(xFileTruncate(file, 0x0u));
+  }
   unit_end();
   unit_begin("Closed File Operations - Double Close");
 
@@ -1172,9 +1185,8 @@ static void test_closed_file_operations(void) {
   unit_assert_ok(xFileClose(file));
 
 
-  /* Try to close again - should fail as memory is freed */
-  /* Cannot test this safely as file pointer is invalid */
-  unit_print("Cannot safely test double close on freed handle");
+  /* Closing it again must fail: the handle no longer exists */
+  unit_assert_not_ok(xFileClose(file));
   unit_end();
 
 

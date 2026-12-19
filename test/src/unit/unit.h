@@ -29,9 +29,8 @@
     #undef UNIT_NAME_LENGTH
   #endif /* if defined(UNIT_NAME_LENGTH) */
   #define UNIT_NAME_LENGTH 0x40 /* 64 */
-  /* Test framework limits */
-  #define MAX_TESTS 1000
-  #define MAX_ASSERTIONS_PER_TEST 100
+  /* Test framework limits (tests and assertions are stored in arrays that
+   * grow as needed, so there is no limit on their number) */
   #define MAX_EXPRESSION_LENGTH 128
   #define MAX_FILE_PATH_LENGTH 256
 
@@ -64,8 +63,9 @@
   typedef struct test_result_s {
     char name[UNIT_NAME_LENGTH];
     int32_t passed;
-    test_assertion_t assertions[MAX_ASSERTIONS_PER_TEST];
+    test_assertion_t *assertions;
     int32_t assertion_count;
+    int32_t assertion_capacity;
   } test_result_t;
   typedef struct unit_s {
     char name[UNIT_NAME_LENGTH];
@@ -78,8 +78,10 @@
     /* JSON output fields */
     int32_t json_enabled;
     const char *json_file;
-    test_result_t tests[MAX_TESTS];
+    test_result_t *tests;
     int32_t test_count;
+    int32_t test_capacity;
+    int32_t stray_assertions;
     int32_t current_test_assertions;
   } unit_t;
 

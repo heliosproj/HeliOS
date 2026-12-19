@@ -529,17 +529,14 @@ static void test_null_pointer_validation(void) {
   unit_begin("Path utilities handle null pointers gracefully");
 
 
-  /* Test null in path_join */
-  __path_join__(result, null, (const Byte_t *) "test", CONFIG_FS_MAX_PATH_LENGTH, 0, 5);
-  __path_join__(result, (const Byte_t *) "test", null, CONFIG_FS_MAX_PATH_LENGTH, 5, 0);
-
-
-  /* Test null in path_dirname */
-  __path_dirname__(result, null, CONFIG_FS_MAX_PATH_LENGTH, 0);
-
-
-  /* Test null in path_basename */
-  __path_basename__(result, null, CONFIG_FS_MAX_PATH_LENGTH, 0);
+  /* Each utility must refuse a null pointer, whatever the sizes say */
+  unit_assert_not_ok(__path_join__(result, null, (const Byte_t *) "test", CONFIG_FS_MAX_PATH_LENGTH, 5, 5));
+  unit_assert_not_ok(__path_join__(result, (const Byte_t *) "test", null, CONFIG_FS_MAX_PATH_LENGTH, 5, 5));
+  unit_assert_not_ok(__path_join__(null, (const Byte_t *) "a", (const Byte_t *) "b", CONFIG_FS_MAX_PATH_LENGTH, 2, 2));
+  unit_assert_not_ok(__path_dirname__(result, null, CONFIG_FS_MAX_PATH_LENGTH, 5));
+  unit_assert_not_ok(__path_dirname__(null, (const Byte_t *) "/a/b", CONFIG_FS_MAX_PATH_LENGTH, 5));
+  unit_assert_not_ok(__path_basename__(result, null, CONFIG_FS_MAX_PATH_LENGTH, 5));
+  unit_assert_not_ok(__path_basename__(null, (const Byte_t *) "/a/b", CONFIG_FS_MAX_PATH_LENGTH, 5));
   unit_end();
 
 
@@ -577,11 +574,9 @@ static void test_buffered_file_operations(void) {
   __SetupConsoleEnvironment__();
 
 
-  /* Inject cat command for non-existent file to test error handling */
-  if(OK(__InjectCommandAndVerify__((const Byte_t *) "cat /nonexistent", (const Byte_t *) ""))) {
-    /* Command was processed */
-  }
-
+  /* cat of a file that does not exist must report an error, never succeed
+   * silently */
+  unit_assert_ok(__InjectCommandAndVerify__((const Byte_t *) "cat /nonexistent", (const Byte_t *) "Error: "));
   unit_end();
 
 

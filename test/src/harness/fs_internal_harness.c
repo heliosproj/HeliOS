@@ -196,12 +196,6 @@ static void test_read_le16(void) {
   unit_assert_equal(result, TEST_LE16_HIGH_BYTE);
   unit_end();
 
-  /* Test 1.1.8: Null pointer - behavior depends on implementation */
-  unit_begin("__ReadLE16__ - Null pointer parameter");
-  /* Note: Passing null will likely crash, but documenting expected behavior */
-  /* In production code, this should be validated by caller */
-  unit_print("Null pointer test skipped - undefined behavior");
-  unit_end();
 }
 
 
@@ -281,10 +275,6 @@ static void test_read_le32(void) {
   unit_assert_equal(result, TEST_LE32_HIGH_WORD);
   unit_end();
 
-  /* Test 1.2.8: Null pointer */
-  unit_begin("__ReadLE32__ - Null pointer parameter");
-  unit_print("Null pointer test skipped - undefined behavior");
-  unit_end();
 }
 
 
@@ -360,10 +350,6 @@ static void test_write_le16(void) {
   unit_assert_equal(buffer[1], 0xFFu);
   unit_end();
 
-  /* Test 2.1.8: Null pointer */
-  unit_begin("__WriteLE16__ - Null pointer parameter");
-  unit_print("Null pointer test skipped - undefined behavior");
-  unit_end();
 }
 
 
@@ -463,10 +449,6 @@ static void test_write_le32(void) {
   unit_assert_equal(buffer[3], 0xFFu);
   unit_end();
 
-  /* Test 2.2.8: Null pointer */
-  unit_begin("__WriteLE32__ - Null pointer parameter");
-  unit_print("Null pointer test skipped - undefined behavior");
-  unit_end();
 }
 
 
@@ -642,22 +624,8 @@ static void test_byte_compare_edge_cases(void) {
 static void test_byte_compare_null_pointers(void) {
   const Byte_t pattern[] = "TEST";
 
-  unit_print("--- Section 4.3: __ByteCompare__ Null Pointer Tests ---");
+  unit_print("--- Section 4.3: __ByteCompare__ Reference Test ---");
 
-  /* Test 4.3.1: First parameter null */
-  unit_begin("__ByteCompare__ - First parameter null");
-  unit_print("Null pointer test skipped - would cause assertion/crash");
-  unit_end();
-
-  /* Test 4.3.2: Second parameter null */
-  unit_begin("__ByteCompare__ - Second parameter null");
-  unit_print("Null pointer test skipped - would cause assertion/crash");
-  unit_end();
-
-  /* Test 4.3.3: Both parameters null */
-  unit_begin("__ByteCompare__ - Both parameters null");
-  unit_print("Null pointer test skipped - would cause assertion/crash");
-  unit_end();
 
   /* Test 4.3.4: Valid comparison for reference */
   unit_begin("__ByteCompare__ - Valid parameters (reference test)");
@@ -933,12 +901,8 @@ static void test_cluster_to_sector_null_pointer(void) {
   Volume_t vol;
   Word_t sector;
 
-  unit_print("--- Section 6.3: __ClusterToSector__ Null Pointer Tests ---");
+  unit_print("--- Section 6.3: __ClusterToSector__ Reference Test ---");
 
-  /* Test 6.3.1: Null volume pointer */
-  unit_begin("__ClusterToSector__ - Null volume pointer");
-  unit_print("Null pointer test skipped - would cause crash/undefined behavior");
-  unit_end();
 
   /* Test 6.3.2: Valid volume for reference */
   unit_begin("__ClusterToSector__ - Valid volume pointer (reference test)");

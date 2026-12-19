@@ -898,6 +898,8 @@ void memory_harness(void) {
     }
   }
 
+  /* 100 blocks of 50 bytes fit easily in the test heap */
+  unit_assert_equal(count, 100);
   unit_end();
 
 
@@ -1027,16 +1029,11 @@ void memory_harness(void) {
   unit_end();
 
 
-  /* Test 14.2: Use blocks normally */
-  unit_begin("Use blocks normally");
+  /* Test 14.2: Use the blocks, then verify their contents */
+  unit_begin("Verify patterns");
   fill_pattern(ptr1, 100, 0x11);
   fill_pattern(ptr2, 100, 0x22);
   fill_pattern(ptr3, 100, 0x33);
-  unit_end();
-
-
-  /* Test 14.3: Verify patterns */
-  unit_begin("Verify patterns");
   unit_assert_true(verify_pattern(ptr1, 100, 0x11));
   unit_assert_true(verify_pattern(ptr2, 100, 0x22));
   unit_assert_true(verify_pattern(ptr3, 100, 0x33));
