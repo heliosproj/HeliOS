@@ -77,6 +77,8 @@ static void test_error_handling_and_null_pointers(void) {
   TaskNotification_t *notification;
   TaskState_t state;
   Ticks_t period;
+  Task_t *retrieved;
+  static Task_t sentinel;
 
 
   unit_print("--- Section 1: Error Handling and null Pointer Tests ---");
@@ -134,9 +136,15 @@ static void test_error_handling_and_null_pointers(void) {
   unit_end();
 
 
-  /* Test 1.9: Invalid ID (zero) in xTaskGetHandleById */
-  unit_begin("xTaskGetHandleById with zero ID returns error");
-  unit_assert_not_ok(xTaskGetHandleById(&task, 0x0u));
+  /* Test 1.9: An ID that no task has in xTaskGetHandleById. HeliOS.h does
+   * not reserve any ID value (it describes IDs from 0 upwards), so the test
+   * asks for the ID after the only existing task's ID, which no task has. */
+  unit_begin("xTaskGetHandleById with an unused ID returns error");
+  result = 0x0u;
+  unit_assert_ok(xTaskGetId(task, &result));
+  retrieved = &sentinel;
+  unit_assert_not_ok(xTaskGetHandleById(&retrieved, (Base_t) (result + 0x1u)));
+  unit_assert_equal(retrieved, &sentinel);
   unit_end();
 
 
@@ -182,9 +190,25 @@ static void test_error_handling_and_null_pointers(void) {
   unit_end();
 
 
-  /* Test 1.17: Zero bytes in xTaskNotifyGive */
-  unit_begin("xTaskNotifyGive with zero bytes returns error");
-  unit_assert_not_ok(xTaskNotifyGive(task, 0x0u, (Byte_t *) MESSAGE_TEXT));
+  /* Test 1.17: Zero bytes in xTaskNotifyGive. HeliOS.h: bytes_ "Must be 0
+   * to CONFIG_NOTIFICATION_VALUE_BYTES ... Use 0 for simple event
+   * notifications without data", value_ may be "null if bytes_=0", and
+   * xTaskNotifyTake(): "Zero-length notifications (bytes=0) are valid" */
+  unit_begin("xTaskNotifyGive with zero bytes is a valid notification");
+  unit_assert_ok(xTaskNotifyGive(task, 0x0u, null));
+  result = false;
+  unit_assert_ok(xTaskNotificationIsWaiting(task, &result));
+  unit_assert_true(result);
+  notification = null;
+  unit_assert_ok(xTaskNotifyTake(task, &notification));
+  unit_assert_not_null(notification);
+
+  if(null != notification) {
+    unit_assert_equal(notification->notificationBytes, 0x0u);
+    (void) xMemFree(notification);
+  }
+
+  (void) xTaskNotifyStateClear(task); /* Clean up */
   unit_end();
 
 
@@ -254,17 +278,34 @@ static void test_error_handling_and_null_pointers(void) {
   unit_end();
 
 
-  /* Test 1.29: Attempting to clear notification when none exists */
-  unit_begin("xTaskNotifyStateClear with no pending notification returns error");
-  unit_assert_not_ok(xTaskNotifyStateClear(task));
+  /* Test 1.29: Clearing when no notification is pending. HeliOS.h: "If no
+   * notification is pending when this function is called, it has no effect
+   * and still returns ReturnOK." */
+  unit_begin("xTaskNotifyStateClear with no pending notification succeeds");
+  unit_assert_ok(xTaskNotifyStateClear(task));
+  result = true;
+  unit_assert_ok(xTaskNotificationIsWaiting(task, &result));
+  unit_assert_false(result);
   unit_end();
 
 
-  /* Test 1.30: Attempting to send notification when one already pending */
-  unit_begin("xTaskNotifyGive when notification already pending returns error");
+  /* Test 1.30: Sending a notification when one is already pending. HeliOS.h:
+   * "If a notification is sent while one is already pending, the old
+   * notification is overwritten with the new one - there is no queuing" */
+  unit_begin("xTaskNotifyGive when notification already pending overwrites it");
   unit_assert_ok(xTaskNotifyGive(task, MESSAGE_LENGTH, (Byte_t *) MESSAGE_TEXT));
-  unit_assert_not_ok(xTaskNotifyGive(task, MESSAGE2_LENGTH, (Byte_t *) MESSAGE2_TEXT));
-  unit_assert_ok(xTaskNotifyStateClear(task)); /* Clean up */
+  unit_assert_ok(xTaskNotifyGive(task, MESSAGE2_LENGTH, (Byte_t *) MESSAGE2_TEXT));
+  notification = null;
+  unit_assert_ok(xTaskNotifyTake(task, &notification));
+  unit_assert_not_null(notification);
+
+  if(null != notification) {
+    unit_assert_equal(notification->notificationBytes, MESSAGE2_LENGTH);
+    unit_assert_equal(memcmp(MESSAGE2_TEXT, notification->notificationValue, MESSAGE2_LENGTH), 0x0);
+    (void) xMemFree(notification);
+  }
+
+  (void) xTaskNotifyStateClear(task); /* Clean up */
   unit_end();
 
 
@@ -434,7 +475,12 @@ static void test_basic_task_operations(void) {
   unit_assert_equal(task14, task03); /* Verify consistent ID retrieval */
   unit_end();
   unit_begin("Task notification delivery succeeds");
+  task15 = false;
+  unit_assert_ok(xTaskNotificationIsWaiting(task01, &task15));
+  unit_assert_false(task15);
   unit_assert_ok(xTaskNotifyGive(task01, MESSAGE_LENGTH, (Byte_t *) MESSAGE_TEXT));
+  unit_assert_ok(xTaskNotificationIsWaiting(task01, &task15));
+  unit_assert_true(task15);
   unit_end();
   unit_begin("Task notification waiting check returns true");
   unit_assert_ok(xTaskNotificationIsWaiting(task01, &task15));
@@ -481,6 +527,11 @@ static void test_basic_task_operations(void) {
   unit_end();
   unit_begin("Task timer reset succeeds");
   unit_assert_ok(xTaskResetTimer(task01));
+  task21 = 0x0u;
+  unit_assert_ok(xTaskGetPeriod(task01, &task21));
+  unit_assert_equal(TASK_PERIOD_7777_MS, task21);
+  unit_assert_ok(xTaskGetTaskState(task01, &task19));
+  unit_assert_equal(TaskStateWaiting, task19);
   unit_end();
   unit_begin("Scheduler state retrieval reflects suspend and resume");
   unit_assert_ok(xTaskSuspendAll());
@@ -491,7 +542,14 @@ static void test_basic_task_operations(void) {
   unit_assert_equal(SchedulerStateRunning, task23);
   unit_end();
   unit_begin("Task deletion succeeds");
+  unit_assert_ok(xTaskGetId(task01, &task14));
   unit_assert_ok(xTaskDelete(task01));
+  task06 = 0xFFu;
+  unit_assert_ok(xTaskGetNumberOfTasks(&task06));
+  unit_assert_equal(0x0u, task06);
+  task02 = null;
+  unit_assert_not_ok(xTaskGetHandleById(&task02, task14));
+  unit_assert_null(task02);
   unit_end();
 }
 
@@ -511,6 +569,8 @@ static void test_multi_task_scenarios(void) {
   Base_t taskId;
   TaskState_t state;
   TaskNotification_t *notif;
+  Base_t j;
+  Base_t matches;
 
 
   unit_print("--- Section 3: Multi-Task Scenarios ---");
@@ -569,7 +629,27 @@ static void test_multi_task_scenarios(void) {
   unit_assert_ok(xTaskGetAllTaskInfo(&allInfo, &taskCount));
   unit_assert_not_null(allInfo);
   unit_assert_equal(MAX_TASKS_TEST, taskCount);
-  unit_assert_ok(xMemFree(allInfo));
+
+  if(null != allInfo) {
+    for(i = 0x0u; i < MAX_TASKS_TEST; i++) {
+      unit_assert_ok(xTaskGetId(tasks[i], &taskId));
+      snprintf((char *) taskName, CONFIG_TASK_NAME_BYTES, "TSK%02d", (int) (i + 1));
+      matches = 0x0u;
+
+      for(j = 0x0u; j < taskCount; j++) {
+        if(allInfo[j].id == taskId) {
+          matches++;
+          unit_assert_equal(memcmp(allInfo[j].name, taskName, CONFIG_TASK_NAME_BYTES), 0x0);
+          unit_assert_equal(allInfo[j].state, TaskStateSuspended);
+        }
+      }
+
+      unit_assert_equal(matches, 0x1u);
+    }
+
+    unit_assert_ok(xMemFree(allInfo));
+  }
+
   unit_end();
 
 
@@ -580,7 +660,25 @@ static void test_multi_task_scenarios(void) {
   unit_assert_ok(xTaskGetAllRunTimeStats(&allStats, &taskCount));
   unit_assert_not_null(allStats);
   unit_assert_equal(MAX_TASKS_TEST, taskCount);
-  unit_assert_ok(xMemFree(allStats));
+
+  if(null != allStats) {
+    for(i = 0x0u; i < MAX_TASKS_TEST; i++) {
+      unit_assert_ok(xTaskGetId(tasks[i], &taskId));
+      matches = 0x0u;
+
+      for(j = 0x0u; j < taskCount; j++) {
+        if(allStats[j].id == taskId) {
+          matches++;
+          unit_assert_equal(allStats[j].totalRunTime, 0x0u);
+        }
+      }
+
+      unit_assert_equal(matches, 0x1u);
+    }
+
+    unit_assert_ok(xMemFree(allStats));
+  }
+
   unit_end();
 
 
@@ -621,9 +719,11 @@ static void test_multi_task_scenarios(void) {
   unit_assert_ok(xMemFree(notif));
   unit_assert_ok(xTaskNotifyTake(tasks[1], &notif));
   unit_assert_equal(notif->notificationBytes, MESSAGE2_LENGTH);
+  unit_assert_equal(memcmp(MESSAGE2_TEXT, notif->notificationValue, MESSAGE2_LENGTH), 0x0);
   unit_assert_ok(xMemFree(notif));
   unit_assert_ok(xTaskNotifyTake(tasks[2], &notif));
   unit_assert_equal(notif->notificationBytes, MESSAGE3_LENGTH);
+  unit_assert_equal(memcmp(MESSAGE3_TEXT, notif->notificationValue, MESSAGE3_LENGTH), 0x0);
   unit_assert_ok(xMemFree(notif));
   unit_end();
 
@@ -884,6 +984,7 @@ static void test_scheduler_behavior(void) {
   Task_t *task3;
   SchedulerState_t schedState;
   Base_t isWaiting;
+  Ticks_t before;
 
 
   unit_print("--- Section 6: Scheduler Behavior ---");
@@ -937,9 +1038,16 @@ static void test_scheduler_behavior(void) {
   unit_begin("Task with timer event executes correctly");
   unit_assert_ok(xTaskChangePeriod(task1, TASK_PERIOD_3000_MS));
   unit_assert_ok(xTaskWait(task1));
+  before = __PortGetSysTicks__();
   unit_assert_ok(xTaskResetTimer(task1));
   unit_assert_ok(xTaskResumeAll()); /* Ensure scheduler is running */
   unit_assert_ok(xTaskStartScheduler());
+
+
+  /* Only task1 can stop the scheduler, and only once its period elapsed */
+  unit_assert_true((__PortGetSysTicks__() - before) >= TASK_PERIOD_3000_MS);
+  unit_assert_ok(xTaskGetSchedulerState(&schedState));
+  unit_assert_equal(SchedulerStateSuspended, schedState);
   unit_end();
 
 

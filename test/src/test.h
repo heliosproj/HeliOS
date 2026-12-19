@@ -20,6 +20,7 @@
   #include "memory_harness.h"
   #include "queue_harness.h"
   #include "task_harness.h"
+  #include "task_contract_harness.h"
   #include "timer_harness.h"
   #include "stream_harness.h"
   #include "device_harness.h"

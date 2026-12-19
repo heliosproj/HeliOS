@@ -53,6 +53,8 @@ int main(int argc, char **argv) {
   reset();
   task_harness();
   reset();
+  task_contract_harness();
+  reset();
   stream_harness();
   reset();
   device_harness();
