@@ -22,7 +22,6 @@ Return_t TO_FUNCTION(DEVICE_NAME, _self_register)(void) {
 }
 Return_t TO_FUNCTION(DEVICE_NAME, _init)(Device_t *device_) {
   FUNCTION_ENTER;
-  (void) device_;
   state.initialized = false;
   state.ioDriverUID = 0x0u;
   state.protocol = 0x0u;
@@ -31,12 +30,12 @@ Return_t TO_FUNCTION(DEVICE_NAME, _init)(Device_t *device_) {
   state.currentBlockNumber = 0x0u;
   state.currentBlockCount = 0x0u;
   state.currentTransferMode = BLOCK_IO_MODE_BLOCKING;
+  device_->available = false;
   __ReturnOk__();
   FUNCTION_EXIT;
 }
 Return_t TO_FUNCTION(DEVICE_NAME, _config)(Device_t *device_, Size_t *size_, Addr_t *config_) {
   FUNCTION_ENTER;
-  (void) device_;
   if(__PointerIsNotNull__(config_) && __PointerIsNotNull__(size_)) {
     Byte_t command = *(Byte_t *) config_;
     switch(command) {
@@ -51,6 +50,7 @@ Return_t TO_FUNCTION(DEVICE_NAME, _config)(Device_t *device_, Size_t *size_, Add
           state.initialized = true;
           cfg->blockSize = state.blockSize;
           cfg->totalBlocks = state.totalBlocks;
+          device_->available = true;
           __ReturnOk__();
         } else {
           __AssertOnElse__();

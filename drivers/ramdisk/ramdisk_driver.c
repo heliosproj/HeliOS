@@ -39,7 +39,6 @@ Return_t TO_FUNCTION(DEVICE_NAME, _self_register)(void) {
 }
 Return_t TO_FUNCTION(DEVICE_NAME, _init)(Device_t *device_) {
   FUNCTION_ENTER;
-  (void) device_;
   state.currentPosition = 0x0u;
   state.bytesRead = 0x0u;
   state.bytesWritten = 0x0u;
@@ -47,6 +46,7 @@ Return_t TO_FUNCTION(DEVICE_NAME, _init)(Device_t *device_) {
   state.writeOperations = 0x0u;
   state.initialized = true;
   __memset__(ramdisk, 0x00u, CONFIG_RAMDISK_SIZE_BYTES);
+  device_->available = true;
   __ReturnOk__();
   FUNCTION_EXIT;
 }

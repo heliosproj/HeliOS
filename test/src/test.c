@@ -22,6 +22,7 @@ extern void __BlockDeviceStateClear__(void);
 extern void __RAMDiskStateClear__(void);
 extern void __ConsoleStateClear__(void);
 extern void __CharDeviceStateClear__(void);
+extern void __USARTSTMStateClear__(void);
 
 
 int main(int argc, char **argv) {
@@ -75,6 +76,8 @@ int main(int argc, char **argv) {
   reset();
   device_contract_harness();
   reset();
+  usart_harness();
+  reset();
   layout_harness();
   unit_exit();
 
@@ -92,6 +95,7 @@ void reset(void) {
   __RAMDiskStateClear__();
   __ConsoleStateClear__();
   __CharDeviceStateClear__();
+  __USARTSTMStateClear__();
 
   return;
 }

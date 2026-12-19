@@ -80,7 +80,12 @@
     #undef USART_DEFAULT_TIMEOUT_MS
   #endif
   #define USART_DEFAULT_TIMEOUT_MS 0x3E8u
+  #if defined(USART_CMD_INIT)
+    #undef USART_CMD_INIT
+  #endif
+  #define USART_CMD_INIT 0x20u
   typedef struct USARTSTMInitConfig_s {
+    Byte_t command;
   #if !defined(POSIX_ARCH_OTHER)
       USART_TypeDef *usartInstance;
       IRQn_Type irqNumber;
@@ -111,6 +116,7 @@ typedef struct USARTDriverState_s {
   CharIORequest_t currentRequest;
   Base_t initialized;
   Byte_t rxSingleByte;
+  Device_t *device;
 } USARTDriverState_t;
   #ifdef __cplusplus
     extern "C" {
@@ -123,10 +129,12 @@ typedef struct USARTDriverState_s {
   Return_t TO_FUNCTION(DEVICE_NAME, _simple_read)(Device_t *device_, Byte_t *data_);
   Return_t TO_FUNCTION(DEVICE_NAME, _simple_write)(Device_t *device_, Byte_t data_);
   void USART_TX_IRQHandler(void);
-  HalfWord_t __CircularBufferSpace__(const HalfWord_t head_, const HalfWord_t tail_, const HalfWord_t size_);
-HalfWord_t __CircularBufferAvailable__(const HalfWord_t head_, const HalfWord_t tail_, const HalfWord_t size_);
-void __CircularBufferPut__(Byte_t *buffer_, HalfWord_t *head_, const HalfWord_t size_, const Byte_t data_);
-Byte_t __CircularBufferGet__(const Byte_t *buffer_, HalfWord_t *tail_, const HalfWord_t size_);
+  void __USARTReceiveByte__(const Byte_t data_);
+  void __USARTRefreshAvailable__(void);
+  HalfWord_t __USARTBufferSpace__(const HalfWord_t head_, const HalfWord_t tail_, const HalfWord_t size_);
+HalfWord_t __USARTBufferAvailable__(const HalfWord_t head_, const HalfWord_t tail_, const HalfWord_t size_);
+void __USARTBufferPut__(Byte_t *buffer_, volatile HalfWord_t *head_, const HalfWord_t size_, const Byte_t data_);
+Byte_t __USARTBufferGet__(const Byte_t *buffer_, volatile HalfWord_t *tail_, const HalfWord_t size_);
 #if !defined(POSIX_ARCH_OTHER)
   Return_t __TranslateHALToParity__(const Byte_t parity_, Word_t *halParity_);
   Return_t __TranslateHALToStopBits__(const Byte_t stopBits_, Word_t *halStopBits_);

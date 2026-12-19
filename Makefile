@@ -30,6 +30,7 @@ INCLUDES = -I$(BASE_DIR)/src \
            -I$(BASE_DIR)/drivers/ramdisk \
            -I$(BASE_DIR)/drivers/block \
            -I$(BASE_DIR)/drivers/char \
+           -I$(BASE_DIR)/drivers/usart_stm32 \
            -I$(BASE_DIR)/test/src \
            -I$(BASE_DIR)/test/src/harness \
            -I$(BASE_DIR)/test/src/unit
@@ -57,6 +58,7 @@ SOURCES = $(wildcard $(BASE_DIR)/src/*.c) \
           $(wildcard $(BASE_DIR)/drivers/ramdisk/*.c) \
           $(wildcard $(BASE_DIR)/drivers/block/*.c) \
           $(wildcard $(BASE_DIR)/drivers/char/*.c) \
+          $(wildcard $(BASE_DIR)/drivers/usart_stm32/*.c) \
           $(wildcard test/src/*.c) \
           $(wildcard test/src/harness/*.c) \
           $(wildcard test/src/unit/*.c)
@@ -66,6 +68,7 @@ HEADERS = $(wildcard $(BASE_DIR)/src/*.h) \
           $(wildcard $(BASE_DIR)/drivers/ramdisk/*.h) \
           $(wildcard $(BASE_DIR)/drivers/block/*.h) \
           $(wildcard $(BASE_DIR)/drivers/char/*.h) \
+          $(wildcard $(BASE_DIR)/drivers/usart_stm32/*.h) \
           $(wildcard test/src/*.h) \
           $(wildcard test/src/harness/*.h) \
           $(wildcard test/src/unit/*.h)
@@ -85,7 +88,8 @@ KERNEL_CHECK_CORE = $(addprefix $(BASE_DIR)/src/,mem.c port.c queue.c streams.c 
 KERNEL_CHECK_IO = $(addprefix $(BASE_DIR)/src/,console.c device.c fat.c fs.c) \
                   $(BASE_DIR)/drivers/ramdisk/ramdisk_driver.c \
                   $(BASE_DIR)/drivers/block/block_driver.c \
-                  $(BASE_DIR)/drivers/char/char_driver.c
+                  $(BASE_DIR)/drivers/char/char_driver.c \
+                  $(BASE_DIR)/drivers/usart_stm32/usart_stm32_driver.c
 KERNEL_CHECK_CORE_CONFIGS = "" \
                             "-DCONFIG_ENABLE_SYSTEM_ASSERT" \
                             "-DCONFIG_TASK_WD_TIMER_ENABLE" \

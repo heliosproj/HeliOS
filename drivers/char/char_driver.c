@@ -22,7 +22,7 @@ Return_t TO_FUNCTION(DEVICE_NAME, _self_register)(void) {
 }
 Return_t TO_FUNCTION(DEVICE_NAME, _init)(Device_t *device_) {
   FUNCTION_ENTER;
-  (void) device_;
+  __CharDeviceReleaseBuffers__();
   state.initialized = false;
   state.ioDriverUID = 0x0u;
   state.protocol = 0x0u;
@@ -38,12 +38,12 @@ Return_t TO_FUNCTION(DEVICE_NAME, _init)(Device_t *device_) {
   state.txTail = 0x0u;
   state.currentByteCount = 0x0u;
   state.currentTransferMode = CHAR_IO_MODE_BLOCKING;
+  device_->available = false;
   __ReturnOk__();
   FUNCTION_EXIT;
 }
 Return_t TO_FUNCTION(DEVICE_NAME, _config)(Device_t *device_, Size_t *size_, Addr_t *config_) {
   FUNCTION_ENTER;
-  (void) device_;
   if(__PointerIsNotNull__(config_) && __PointerIsNotNull__(size_)) {
     Byte_t command = *(Byte_t *) config_;
     switch(command) {
@@ -57,6 +57,7 @@ Return_t TO_FUNCTION(DEVICE_NAME, _config)(Device_t *device_, Size_t *size_, Add
         if((CHAR_PROTOCOL_RAW == cfg->protocol) && (CHAR_LINE_RAW == cfg->lineMode)) {
           __CharDeviceReleaseBuffers__();
           __CharDeviceApplyConfig__(cfg, rxBufferSize, txBufferSize);
+          device_->available = true;
           __ReturnOk__();
         } else if(CHAR_LINE_COOKED == cfg->lineMode) {
           if(OK(__KernelAllocateMemory__((volatile Addr_t **) &rxBuffer, rxBufferSize))) {
@@ -65,6 +66,7 @@ Return_t TO_FUNCTION(DEVICE_NAME, _config)(Device_t *device_, Size_t *size_, Add
               state.rxBuffer = rxBuffer;
               state.txBuffer = txBuffer;
               __CharDeviceApplyConfig__(cfg, rxBufferSize, txBufferSize);
+              device_->available = true;
               __ReturnOk__();
             } else {
               __KernelFreeMemory__(rxBuffer);

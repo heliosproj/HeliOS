@@ -859,7 +859,9 @@
    * time, for example in a callback. The four I/O syscalls refuse a device
    * that is not in DeviceStateRunning or whose mode does not allow the
    * transfer, and xDeviceIsAvailable() returns the available field. The kernel
-   * never changes these fields after registration.
+   * never changes these fields after registration. Every driver should set
+   * the available field, and say in its documentation what it means for its
+   * device.
    *
    * A driver's self-register function, in a driver source file that includes
    * the kernel headers:
@@ -917,8 +919,16 @@
    * Returns the available field of the device with UID uid_. The kernel sets
    * the field to zero when the device is registered and never changes it;
    * only the device's driver does, so what "available" means (for example,
-   * that received data is waiting) is up to the driver. The drivers shipped in
-   * drivers/ never set it, so for their devices the result is always zero.
+   * that received data is waiting) is defined by the driver's author. The
+   * drivers shipped in drivers/ set it as follows:
+   * - RAMDISK0: set by xDeviceInitDevice().
+   * - BLOCKDEV: set when it accepts a BLOCK_CMD_CONFIG request, cleared by
+   *   xDeviceInitDevice().
+   * - CHARDEV0: set when it accepts a CHAR_CMD_CONFIG request, cleared by
+   *   xDeviceInitDevice().
+   * - USART_TX: set while received bytes wait in its receive buffer. Its
+   *   receive interrupt sets it; a read that empties the buffer, or
+   *   xDeviceInitDevice(), clears it.
    *
    * The call reads the field only: it calls no driver code, allocates no
    * memory, and works whatever the device's state and mode.
@@ -7088,10 +7098,24 @@
      *   toggleLed();
      * }
      *
+     * void USART2_IRQHandler(void) {
+     *   USART_TX_IRQHandler();
+     * }
+     *
      * int main(void) {
      *   Task_t *blink = null;
+     *   USARTSTMInitConfig_t serial;
+     *   Size_t serialSize = sizeof(serial);
      *   CharDeviceConfig_t config;
      *   Size_t size = sizeof(config);
+     *
+     *   serial.command = USART_CMD_INIT;
+     *   serial.usartInstance = USART2;
+     *   serial.irqNumber = USART2_IRQn;
+     *   serial.baudRate = 115200u;
+     *   serial.dataBits = CHAR_IO_DATA_BITS_8;
+     *   serial.parity = CHAR_IO_PARITY_NONE;
+     *   serial.stopBits = CHAR_IO_STOP_BITS_1;
      *
      *   config.command = CHAR_CMD_CONFIG;
      *   config.ioDriverUID = 0x0200u;
@@ -7104,6 +7128,7 @@
      *   if (OK(xSystemInit()) &&
      *       OK(xDeviceRegisterDevice(USART_TX_self_register)) &&
      *       OK(xDeviceInitDevice(0x0200u)) &&
+     *       OK(xDeviceConfigDevice(0x0200u, &serialSize, (Addr_t *) &serial)) &&
      *       OK(xDeviceRegisterDevice(CHARDEV0_self_register)) &&
      *       OK(xDeviceInitDevice(CONFIG_CHAR_DEVICE_UID)) &&
      *       OK(xDeviceConfigDevice(CONFIG_CHAR_DEVICE_UID, &size, (Addr_t *) &config)) &&

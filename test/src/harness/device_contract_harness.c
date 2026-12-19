@@ -3559,6 +3559,158 @@ static void sectionBlockDevice(void) {
 
 
 /* ============================================================================
+ * SECTION: xDeviceIsAvailable() on the shipped drivers
+ * ============================================================================
+ */
+static Base_t isAvailable(const HalfWord_t uid_) {
+  Base_t res = PROBE_SENTINEL;
+
+
+  if(ERROR(xDeviceIsAvailable(uid_, &res))) {
+    res = PROBE_SENTINEL;
+  }
+
+  return(res);
+}
+
+
+/* Sends BLOCK_CMD_CONFIG to BLOCKDEV with the given protocol. */
+static Return_t blockConfig(const Byte_t protocol_) {
+  BlockDeviceConfig_t *cfg = null;
+  Size_t size = sizeof(BlockDeviceConfig_t);
+  Return_t ret = ReturnError;
+
+
+  if(OK(xMemAlloc((volatile Addr_t **) &cfg, sizeof(BlockDeviceConfig_t))) && __PointerIsNotNull__(cfg)) {
+    cfg->command = BLOCK_CMD_CONFIG;
+    cfg->ioDriverUID = ramdiskUid;
+    cfg->protocol = protocol_;
+    cfg->blockSize = CONFIG_DEFAULT_SECTOR_SIZE;
+    cfg->totalBlocks = CONFIG_RAMDISK_SIZE_BYTES / CONFIG_DEFAULT_SECTOR_SIZE;
+    ret = xDeviceConfigDevice(CONFIG_FS_BLOCK_DEVICE_UID, &size, (Addr_t *) cfg);
+    xMemFree(cfg);
+  }
+
+  return(ret);
+}
+
+
+/* Sends CHAR_CMD_CONFIG to CHARDEV0 with the given protocol and line mode. */
+static Return_t charConfig(const Byte_t protocol_, const Byte_t lineMode_) {
+  CharDeviceConfig_t *cfg = null;
+  Size_t size = sizeof(CharDeviceConfig_t);
+  Return_t ret = ReturnError;
+
+
+  if(OK(xMemAlloc((volatile Addr_t **) &cfg, sizeof(CharDeviceConfig_t))) && __PointerIsNotNull__(cfg)) {
+    cfg->command = CHAR_CMD_CONFIG;
+    cfg->ioDriverUID = CONIO_UID;
+    cfg->protocol = protocol_;
+    cfg->lineMode = lineMode_;
+    cfg->baudRate = 115200u;
+    cfg->rxBufferSize = 0x0u;
+    cfg->txBufferSize = 0x0u;
+    ret = xDeviceConfigDevice(CONFIG_CHAR_DEVICE_UID, &size, (Addr_t *) cfg);
+    xMemFree(cfg);
+  }
+
+  return(ret);
+}
+
+
+static void sectionDriverAvailable(void) {
+  HalfWord_t live = 0x0u;
+
+
+  /* RAMDISK0: available once initialised */
+  unit_begin("ramdisk avail: registered but not initialised is not available");
+  reset();
+  unit_assert_ok(xDeviceRegisterDevice(RAMDISK0_self_register));
+  unit_assert_equal(isAvailable(ramdiskUid), false);
+  unit_end();
+
+
+  unit_begin("ramdisk avail: available once initialised");
+  unit_assert_true(ramdiskSetup());
+  unit_assert_equal(isAvailable(ramdiskUid), true);
+  unit_assert_ok(xDeviceInitDevice(ramdiskUid));
+  unit_assert_equal(isAvailable(ramdiskUid), true);
+  unit_end();
+
+
+  /* BLOCKDEV: available once BLOCK_CMD_CONFIG is accepted, until init */
+  unit_begin("block avail: not available until BLOCK_CMD_CONFIG");
+  unit_assert_true(ramdiskSetup());
+  unit_assert_ok(xDeviceRegisterDevice(BLOCKDEV_self_register));
+  unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), false);
+  unit_assert_ok(xDeviceInitDevice(CONFIG_FS_BLOCK_DEVICE_UID));
+  unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), false);
+  unit_assert_ok(blockConfig(BLOCK_PROTOCOL_RAW));
+  unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), true);
+  unit_end();
+
+
+  unit_begin("block avail: a refused BLOCK_CMD_CONFIG leaves it unavailable");
+  unit_assert_true(ramdiskSetup());
+  unit_assert_ok(xDeviceRegisterDevice(BLOCKDEV_self_register));
+  unit_assert_ok(xDeviceInitDevice(CONFIG_FS_BLOCK_DEVICE_UID));
+  unit_assert_not_ok(blockConfig(0x7Eu));
+  unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), false);
+  unit_end();
+
+
+  unit_begin("block avail: init makes a configured device unavailable");
+  unit_assert_true(blockSetup());
+  unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), true);
+  unit_assert_ok(xDeviceInitDevice(CONFIG_FS_BLOCK_DEVICE_UID));
+  unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), false);
+  unit_end();
+
+
+  /* CHARDEV0: available once CHAR_CMD_CONFIG is accepted, until init */
+  unit_begin("char avail: not available until CHAR_CMD_CONFIG");
+  unit_assert_true(charDevSetup(false));
+  unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), false);
+  unit_assert_ok(charConfig(CHAR_PROTOCOL_RAW, CHAR_LINE_RAW));
+  unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), true);
+  unit_end();
+
+
+  unit_begin("char avail: a cooked configuration makes it available");
+  unit_assert_true(charDevSetup(false));
+  unit_assert_ok(charConfig(CHAR_PROTOCOL_RAW, CHAR_LINE_COOKED));
+  unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), true);
+  unit_end();
+
+
+  unit_begin("char avail: a refused CHAR_CMD_CONFIG leaves it unavailable");
+  unit_assert_true(charDevSetup(false));
+  unit_assert_not_ok(charConfig(0x7Eu, CHAR_LINE_RAW));
+  unit_assert_not_ok(charConfig(CHAR_PROTOCOL_RAW, 0x7Eu));
+  unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), false);
+  unit_end();
+
+
+  unit_begin("char avail: init makes a configured device unavailable");
+  unit_assert_true(charDevSetup(true));
+  unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), true);
+  unit_assert_ok(xDeviceInitDevice(CONFIG_CHAR_DEVICE_UID));
+  unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), false);
+  unit_end();
+
+
+  unit_begin("char init: frees the buffers a cooked configuration allocated");
+  unit_assert_true(charDevSetup(false));
+  live = kernelLive();
+  unit_assert_ok(charConfig(CHAR_PROTOCOL_RAW, CHAR_LINE_COOKED));
+  unit_assert_equal(kernelLive(), live + 0x2u);
+  unit_assert_ok(xDeviceInitDevice(CONFIG_CHAR_DEVICE_UID));
+  unit_assert_equal(kernelLive(), live);
+  unit_end();
+}
+
+
+/* ============================================================================
  * SECTION M: CONSOLE (xConsoleInit / vConsoleTask)
  * ============================================================================
  */
@@ -4542,6 +4694,7 @@ void device_contract_harness(void) {
   sectionCharDevice();
   sectionRamDisk();
   sectionBlockDevice();
+  sectionDriverAvailable();
   sectionConsoleBasics();
   sectionConsoleCommands();
   sectionConsoleFs();
