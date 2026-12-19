@@ -46,6 +46,12 @@ TARGET = test/bin/test
 # Report output file
 TEST_REPORT = test/test-report.json
 
+# The same tests built with AddressSanitizer and UndefinedBehaviorSanitizer.
+# Any report from either stops the run with an error.
+SANITIZE_TARGET = test/bin/test-sanitize
+SANITIZE_REPORT = test/bin/test-report-sanitize.json
+SANITIZE_FLAGS = -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+
 # Source files
 SOURCES = $(wildcard $(BASE_DIR)/src/*.c) \
           $(wildcard $(BASE_DIR)/drivers/ramdisk/*.c) \
@@ -54,6 +60,15 @@ SOURCES = $(wildcard $(BASE_DIR)/src/*.c) \
           $(wildcard test/src/*.c) \
           $(wildcard test/src/harness/*.c) \
           $(wildcard test/src/unit/*.c)
+
+# Header files: a change to any of them rebuilds the tests
+HEADERS = $(wildcard $(BASE_DIR)/src/*.h) \
+          $(wildcard $(BASE_DIR)/drivers/ramdisk/*.h) \
+          $(wildcard $(BASE_DIR)/drivers/block/*.h) \
+          $(wildcard $(BASE_DIR)/drivers/char/*.h) \
+          $(wildcard test/src/*.h) \
+          $(wildcard test/src/harness/*.h) \
+          $(wildcard test/src/unit/*.h)
 
 # Public header check: a minimal application compiled against HeliOS.h alone,
 # once for each feature set below, as C and as C++
@@ -67,7 +82,7 @@ HEADER_CHECK_CONFIGS = "" \
 all: $(TARGET)
 
 # Build the test binary
-$(TARGET): $(SOURCES) | test/bin
+$(TARGET): $(SOURCES) $(HEADERS) | test/bin
 	@$(CC) $(CFLAGS) $(INCLUDES) $(DEFINES) -o $@ $(SOURCES)
 
 # Create bin directory if it doesn't exist
@@ -77,6 +92,13 @@ test/bin:
 # Run the tests
 test: $(TARGET)
 	@./$(TARGET) --json $(TEST_REPORT)
+
+# Build and run the tests with the sanitizers
+$(SANITIZE_TARGET): $(SOURCES) $(HEADERS) | test/bin
+	@$(CC) $(filter-out -O0,$(CFLAGS)) $(SANITIZE_FLAGS) $(INCLUDES) $(DEFINES) -o $@ $(SOURCES)
+
+test-sanitize: $(SANITIZE_TARGET)
+	@ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 UBSAN_OPTIONS=print_stacktrace=1 ./$(SANITIZE_TARGET) --json $(SANITIZE_REPORT)
 
 # Compile a minimal application against the public HeliOS.h header
 check-header:
@@ -121,9 +143,10 @@ version:
 	echo ""; \
 	echo "Updating files..."; \
 	echo ""; \
-	sed -i "s/#define OS_MAJOR_VERSION_NO 0x[0-9a-fA-F]*u \/\* [0-9]* \*\//#define OS_MAJOR_VERSION_NO $$MAJOR_HEX \/\* $$MAJOR \*\//" src/defines.h && echo "✓ src/defines.h (MAJOR)"; \
-	sed -i "s/#define OS_MINOR_VERSION_NO 0x[0-9a-fA-F]*u \/\* [0-9]* \*\//#define OS_MINOR_VERSION_NO $$MINOR_HEX \/\* $$MINOR \*\//" src/defines.h && echo "✓ src/defines.h (MINOR)"; \
-	sed -i "s/#define OS_PATCH_VERSION_NO 0x[0-9a-fA-F]*u \/\* [0-9]* \*\//#define OS_PATCH_VERSION_NO $$PATCH_HEX \/\* $$PATCH \*\//" src/defines.h && echo "✓ src/defines.h (PATCH)"; \
+	sed -i "s/#define OS_MAJOR_VERSION_NO 0x[0-9a-fA-F]*u$$/#define OS_MAJOR_VERSION_NO $$MAJOR_HEX/" src/defines.h && echo "✓ src/defines.h (MAJOR)"; \
+	sed -i "s/#define OS_MINOR_VERSION_NO 0x[0-9a-fA-F]*u$$/#define OS_MINOR_VERSION_NO $$MINOR_HEX/" src/defines.h && echo "✓ src/defines.h (MINOR)"; \
+	sed -i "s/#define OS_PATCH_VERSION_NO 0x[0-9a-fA-F]*u$$/#define OS_PATCH_VERSION_NO $$PATCH_HEX/" src/defines.h && echo "✓ src/defines.h (PATCH)"; \
+	sed -i "s/#define OS_VERSION_STRING \"[^\"]*\"/#define OS_VERSION_STRING \"$$VERSION\"/" src/defines.h && echo "✓ src/defines.h (STRING)"; \
 	sed -i "s/\"version\":\"[^\"]*\"/\"version\":\"$$VERSION\"/" library.json && echo "✓ library.json"; \
 	sed -i "s/^version=.*/version=$$VERSION/" library.properties && echo "✓ library.properties"; \
 
@@ -139,12 +162,13 @@ uncrustify: config
 	@find $(BASE_DIR)/drivers -name "*.h" -exec uncrustify -c $(BASE_DIR)/extras/uncrustify/helios.cfg --no-backup {} \;
 
 # Phony targets
-.PHONY: all test check-header debug clean help version config uncrustify
+.PHONY: all test test-sanitize check-header debug clean help version config uncrustify
 
 # Help target
 help:
 	@echo "  all        - Build the unit test binary (default)"
 	@echo "  test       - Run unit tests and generate test-report.json"
+	@echo "  test-sanitize - Run the unit tests with AddressSanitizer and UndefinedBehaviorSanitizer"
 	@echo "  check-header - Compile a minimal application against HeliOS.h as C and C++"
 	@echo "  version   - Sync version from VERSION file to all project files"
 	@echo "  config     - Generate uncrustify helios.cfg from defaults.cfg"

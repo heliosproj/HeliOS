@@ -1,7 +1,7 @@
 name: HeliOS CI
 
 # One pipeline for every push and pull request:
-#   host       - unit tests, public header check and Cppcheck on Linux
+#   host       - unit tests (also under the sanitizers), public header check and Cppcheck on Linux
 #   docs       - the developer's guide PDF, committed back to develop on a push to develop
 #   platformio - the bundled examples built for Arduino, STM32, Teensy and ESP8266 boards
 
@@ -34,6 +34,9 @@ jobs:
 
       - name: Run the unit tests
         run: make test
+
+      - name: Run the unit tests with AddressSanitizer and UndefinedBehaviorSanitizer
+        run: make test-sanitize
 
       - name: Check the HeliOS.h public header
         run: make check-header
