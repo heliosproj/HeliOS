@@ -5921,7 +5921,13 @@
      * it was typed.
      *
      * Starting the console on CHARDEV0 over USART_TX, next to an application
-     * task:
+     * task. USART_TX receives by interrupt, and in CHAR_IO_MODE_INTERRUPT
+     * (which the console uses for output) queues what it is given in its own
+     * transmit buffer of USART_TX_BUFFER_SIZE bytes and sends it from the
+     * interrupt, so the USART's interrupt handler must call
+     * USART_TX_IRQHandler(). In CHAR_IO_MODE_DMA it sends the queue by DMA if
+     * the application's HAL_UART_MspInit() linked a DMA channel to the UART
+     * handle's hdmatx, and by interrupt otherwise:
      * @code
      * void blinkTask(Task_t *task_, TaskParm_t *parm_) {
      *   (void) task_;
