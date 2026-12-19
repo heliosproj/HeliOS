@@ -257,7 +257,21 @@ To use HeliOS on ESP32, you must:
 
 # :man_teacher: Examples
 
-Explore ready‑to‑run sketches in `examples/` covering scheduling, IPC, memory, filesystem, console, and drivers. The classic “Blink” example is included alongside multi‑task patterns and I/O demos.
+The sketches in [`examples/`](/examples) are small, practical Arduino projects, each built around one part of HeliOS. In the Arduino IDE they are under **File → Examples → HeliOS**. Each sketch explains at the top what it does, the parts it needs and what to look for. Start with Blink, then take the others in any order.
+
+| Example | What it does | What it shows |
+|---|---|---|
+| [Blink](/examples/Blink/Blink.ino) | Blinks the built‑in LED | Creating a task and running it on a period |
+| [MultiBlink](/examples/MultiBlink/MultiBlink.ino) | Blinks three LEDs at three rates | Several tasks sharing one task function, task parameters |
+| [ButtonToggle](/examples/ButtonToggle/ButtonToggle.ino) | A debounced button switches an LED on and off, or makes it blink | Task notifications, tasks that run only when notified |
+| [SensorAverage](/examples/SensorAverage/SensorAverage.ino) | Samples an analog sensor and prints the minimum, average and maximum each second | Message queues between two tasks |
+| [SerialCommands](/examples/SerialCommands/SerialCommands.ino) | Controls an LED with commands typed in the serial monitor | Stream buffers, one task controlling another |
+| [AutoOffLight](/examples/AutoOffLight/AutoOffLight.ino) | A button turns a light on; it turns itself off ten seconds after the last press | Timers |
+| [TrafficLight](/examples/TrafficLight/TrafficLight.ino) | A traffic light with a pedestrian crossing button | A task that changes its own period, waking a task early |
+| [BackgroundWork](/examples/BackgroundWork/BackgroundWork.ino) | Counts primes in the background while an LED blinks on time | Cooperative tasks, splitting long work into short steps |
+| [TaskMonitor](/examples/TaskMonitor/TaskMonitor.ino) | Prints a table of tasks and free memory every five seconds | Task information, run‑time statistics, memory statistics |
+
+Every example builds for the Arduino AVR, megaAVR, SAM, SAMD, Uno R4 and Mbed cores, STM32duino, Teensy and ESP8266, including the Arduino Uno with its 2 KB of RAM. The pins they use are defined at the top of each sketch; change them to suit your board.
 
 ***
 

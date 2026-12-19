@@ -56,45 +56,59 @@
       ]
     },
     {
-      "name":"Coop",
-      "base":"examples/Coop",
+      "name":"MultiBlink",
+      "base":"examples/MultiBlink",
       "files":[
-        "Coop.ino"
+        "MultiBlink.ino"
       ]
     },
     {
-      "name":"GetInfo",
-      "base":"examples/GetInfo",
+      "name":"ButtonToggle",
+      "base":"examples/ButtonToggle",
       "files":[
-        "GetInfo.ino"
+        "ButtonToggle.ino"
       ]
     },
     {
-      "name":"ListTasks",
-      "base":"examples/ListTasks",
+      "name":"SensorAverage",
+      "base":"examples/SensorAverage",
       "files":[
-        "ListTasks.ino"
+        "SensorAverage.ino"
       ]
     },
     {
-      "name":"Mem",
-      "base":"examples/Mem",
+      "name":"SerialCommands",
+      "base":"examples/SerialCommands",
       "files":[
-        "Mem.ino"
+        "SerialCommands.ino"
       ]
     },
     {
-      "name":"Timer",
-      "base":"examples/Timer",
+      "name":"AutoOffLight",
+      "base":"examples/AutoOffLight",
       "files":[
-        "Timer.ino"
+        "AutoOffLight.ino"
       ]
     },
     {
-      "name":"WaitNotify",
-      "base":"examples/WaitNotify",
+      "name":"TrafficLight",
+      "base":"examples/TrafficLight",
       "files":[
-        "WaitNotify.ino"
+        "TrafficLight.ino"
+      ]
+    },
+    {
+      "name":"BackgroundWork",
+      "base":"examples/BackgroundWork",
+      "files":[
+        "BackgroundWork.ino"
+      ]
+    },
+    {
+      "name":"TaskMonitor",
+      "base":"examples/TaskMonitor",
+      "files":[
+        "TaskMonitor.ino"
       ]
     }
   ]
