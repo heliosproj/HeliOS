@@ -58,7 +58,6 @@
   Return_t MOCKUSRT_simple_read(Device_t *device_, Byte_t *data_);
   Return_t MOCKUSRT_simple_write(Device_t *device_, Byte_t data_);
 
-
   /* Test helper functions */
   void xMockUSARTInjectInput(const Byte_t *input_);
   void xMockUSARTGetOutput(Byte_t *buffer_, HalfWord_t maxLen_, HalfWord_t *actualLen_);

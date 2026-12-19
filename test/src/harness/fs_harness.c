@@ -21,7 +21,7 @@
 #define BLOCK_CMD_CONFIG 0x01u
 
 typedef struct BlockDeviceConfig_s {
-  Byte_t command;          /* BLOCK_CMD_CONFIG */
+  Byte_t command; /* BLOCK_CMD_CONFIG */
   HalfWord_t ioDriverUID;
   Byte_t protocol;
   HalfWord_t blockSize;
@@ -95,13 +95,16 @@ typedef struct BlockDeviceConfig_s {
 /* Test constants - Closed File Operations */
 #define CLOSED_FILE_DATA "test data!!\0"
 #define CLOSED_FILE_SIZE 12
+
 /* Driver registration function declarations */
 extern Return_t RAMDISK0_self_register(void);
 extern Return_t BLOCKDEV_self_register(void);
+
 /* Cleanup function declarations */
 extern void __FSStateClear__(void);
 extern void __BlockDeviceStateClear__(void);
 extern void __RAMDiskStateClear__(void);
+
 /* Helper function prototypes */
 static Word_t fs_kernel_free(void);
 static void test_driver_registration_and_mount(void);
@@ -140,7 +143,6 @@ void fs_harness(void) {
   test_volume_info_with_files();
   unit_print("=== FILESYSTEM TEST SUITE COMPLETE ===");
 
-
   /* Cleanup */
   __FSStateClear__();
   __BlockDeviceStateClear__();
@@ -152,7 +154,6 @@ void fs_harness(void) {
 static Word_t fs_kernel_free(void) {
   MemoryRegionStats_t *stats = null;
   Word_t v = 0x0u;
-
 
   if(OK(xMemGetKernelStats(&stats)) && (null != stats)) {
     v = stats->availableSpaceInBytes;
@@ -173,9 +174,7 @@ static void test_driver_registration_and_mount(void) {
   Volume_t *vol = null;
   VolumeInfo_t *volInfo = null;
 
-
   unit_print("--- Section 1: Driver Registration and Filesystem Mount ---");
-
 
   /* Test 1.1: RAM disk driver registration */
   unit_begin("Register and initialize RAM disk driver");
@@ -183,13 +182,11 @@ static void test_driver_registration_and_mount(void) {
   unit_assert_ok(xDeviceInitDevice(RAMDISK_UID));
   unit_end();
 
-
   /* Test 1.2: Block device driver registration */
   unit_begin("Register and initialize block device driver");
   unit_assert_ok(xDeviceRegisterDevice(BLOCKDEV_self_register));
   unit_assert_ok(xDeviceInitDevice(BLOCKDEV_UID));
   unit_end();
-
 
   /* Test 1.3: Block device configuration */
   unit_begin("Configure block device with RAM disk backend");
@@ -204,12 +201,10 @@ static void test_driver_registration_and_mount(void) {
   xMemFree((Addr_t *) blockConfig);
   unit_end();
 
-
   /* Test 1.4: Format filesystem */
   unit_begin("Format block device with FAT32 filesystem");
   unit_assert_ok(xFSFormat((const Byte_t *) TEST_VOLUME_LABEL));
   unit_end();
-
 
   /* Test 1.5: Mount filesystem */
   unit_begin("Mount filesystem and verify mount state");
@@ -219,14 +214,12 @@ static void test_driver_registration_and_mount(void) {
   unit_assert_equal(vol->blockDeviceUID, BLOCKDEV_UID);
   unit_end();
 
-
   /* Test 1.6: Get volume information */
   unit_begin("Retrieve volume information after mount");
   unit_assert_ok(xFSGetVolumeInfo(vol, &volInfo));
   unit_assert_not_null(volInfo);
   unit_assert_ok(xMemFree(volInfo));
   unit_end();
-
 
   /* Test 1.7: Unmount filesystem */
   unit_begin("Unmount filesystem successfully");
@@ -247,7 +240,6 @@ static void test_basic_file_operations(void) {
   Word_t fileSize = 0x0u;
   Base_t eof = 0x0u;
 
-
   unit_print("--- Section 2: Basic File Operations ---");
 
   /* Mount filesystem first */
@@ -264,12 +256,10 @@ static void test_basic_file_operations(void) {
   unit_assert_true(file->isOpen);
   unit_end();
 
-
   /* Test 2.2: File write */
   unit_begin("File write operation stores data successfully");
   unit_assert_ok(xFileWrite(file, TEST_FILE_SIZE, (const Byte_t *) TEST_FILE_DATA));
   unit_end();
-
 
   /* Test 2.3: File tell */
   unit_begin("File position retrieval returns correct offset");
@@ -277,16 +267,13 @@ static void test_basic_file_operations(void) {
   unit_assert_equal(TEST_FILE_SIZE, position);
   unit_end();
 
-
   /* Test 2.4: File sync */
   unit_begin("File sync flushes data to storage");
   unit_assert_ok(xFileSync(file));
   {
     DirEntry_t *synced = null;
 
-
-    /* HeliOS.h xFileSync(): the directory entry is updated, so the file and
-     * its size are visible on the volume before it is closed */
+    /* HeliOS.h xFileSync(): the directory entry is updated, so the file and its size are visible on the volume before it is closed */
     unit_assert_ok(xFileGetInfo(vol, (const Byte_t *) "/test.txt", &synced));
     unit_assert_not_null(synced);
 
@@ -299,13 +286,11 @@ static void test_basic_file_operations(void) {
   unit_assert_equal(TEST_FILE_SIZE, position);
   unit_end();
 
-
   /* Test 2.5: File get size */
   unit_begin("File size retrieval returns correct size");
   unit_assert_ok(xFileGetSize(file, &fileSize));
   unit_assert_equal(TEST_FILE_SIZE, fileSize);
   unit_end();
-
 
   /* Test 2.6: Seek to beginning */
   unit_begin("File seek to start positions at beginning");
@@ -313,7 +298,6 @@ static void test_basic_file_operations(void) {
   unit_assert_ok(xFileTell(file, &position));
   unit_assert_equal(0, position);
   unit_end();
-
 
   /* Test 2.7: File read */
   unit_begin("File read retrieves previously written data");
@@ -327,14 +311,12 @@ static void test_basic_file_operations(void) {
 
   unit_end();
 
-
   /* Test 2.8: File seek from beginning */
   unit_begin("File seek from beginning sets absolute position");
   unit_assert_ok(xFileSeek(file, 0, FS_SEEK_SET));
   unit_assert_ok(xFileTell(file, &position));
   unit_assert_equal(0, position);
   unit_end();
-
 
   /* Test 2.9: File seek from current */
   unit_begin("File seek from current advances position");
@@ -343,7 +325,6 @@ static void test_basic_file_operations(void) {
   unit_assert_equal(TEST_SEEK_OFFSET_7, position);
   unit_end();
 
-
   /* Test 2.10: File seek from end */
   unit_begin("File seek from end positions at file end");
   unit_assert_ok(xFileSeek(file, 0, FS_SEEK_END));
@@ -351,25 +332,20 @@ static void test_basic_file_operations(void) {
   unit_assert_equal(TEST_FILE_SIZE, position);
   unit_end();
 
-
   /* Test 2.11: EOF detection */
   unit_begin("File EOF detection identifies end of file");
   unit_assert_ok(xFileEOF(file, &eof));
   unit_assert_true(eof);
   unit_end();
 
-
   /* Close file */
   xFileClose(file);
-
 
   /* Test 2.12: File truncate */
   unit_begin("File truncate reduces file size");
   file = null;
 
-
-  /* READ|WRITE: FS_MODE_WRITE alone truncates to zero on open (HeliOS.h
-   * xFileOpen), which would turn this into an extension */
+  /* READ|WRITE: FS_MODE_WRITE alone truncates to zero on open (HeliOS.h xFileOpen), which would turn this into an extension */
   unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/test.txt", FS_MODE_READ | FS_MODE_WRITE));
   unit_assert_not_null(file);
   unit_assert_ok(xFileTruncate(file, TEST_TRUNCATE_SIZE));
@@ -391,7 +367,6 @@ static void test_basic_file_operations(void) {
 
   unit_assert_ok(xFileClose(file));
   unit_end();
-
 
   /* Test 2.13: File append mode */
   unit_begin("File open in append mode adds data at end");
@@ -417,7 +392,6 @@ static void test_basic_file_operations(void) {
   unit_assert_ok(xFileClose(file));
   unit_end();
 
-
   /* Unmount filesystem */
   xFSUnmount(vol);
 }
@@ -442,7 +416,6 @@ static void test_directory_operations(void) {
   };
   Word_t kernelFree = 0x0u;
 
-
   unit_print("--- Section 3: Directory Operations ---");
 
   /* Mount filesystem first */
@@ -458,7 +431,6 @@ static void test_directory_operations(void) {
   {
     DirEntry_t *info = null;
 
-
     unit_assert_ok(xFileGetInfo(vol, (const Byte_t *) "/testdir", &info));
     unit_assert_not_null(info);
 
@@ -469,15 +441,12 @@ static void test_directory_operations(void) {
   }
   unit_end();
 
-
-  /* Test 3.2: HeliOS.h xFileExists(): "This function returns true only for
-   * files, not directories." */
+  /* Test 3.2: HeliOS.h xFileExists(): "This function returns true only for files, not directories." */
   unit_begin("xFileExists reports false for a directory");
   exists = true;
   unit_assert_ok(xFileExists(vol, (const Byte_t *) "/testdir", &exists));
   unit_assert_false(exists);
   unit_end();
-
 
   /* Test 3.3: Create files in directory */
   unit_begin("Create test files in directory");
@@ -492,14 +461,12 @@ static void test_directory_operations(void) {
   unit_assert_ok(xFileClose(file));
   unit_end();
 
-
   /* Test 3.4: Directory open */
   unit_begin("Directory open for reading succeeds");
   kernelFree = fs_kernel_free();
   unit_assert_ok(xDirOpen(&dir, vol, (const Byte_t *) "/testdir"));
   unit_assert_not_null(dir);
   unit_end();
-
 
   /* Test 3.5: Directory read */
   unit_begin("Directory read returns all entries");
@@ -535,7 +502,6 @@ static void test_directory_operations(void) {
   unit_assert_equal(MIN_DIR_ENTRIES, entryCount - dotCount);
   unit_end();
 
-
   /* Test 3.6: Directory rewind */
   unit_begin("Directory rewind resets read position to start");
   unit_assert_ok(xDirRewind(dir));
@@ -550,13 +516,11 @@ static void test_directory_operations(void) {
 
   unit_end();
 
-
   /* Test 3.7: Directory close */
   unit_begin("Directory close releases resources");
   unit_assert_ok(xDirClose(dir));
   unit_assert_equal(kernelFree, fs_kernel_free());
   unit_end();
-
 
   /* Test 3.8: Root directory open */
   unit_begin("Root directory open succeeds");
@@ -566,7 +530,6 @@ static void test_directory_operations(void) {
   unit_assert_ok(xDirClose(dir));
   unit_end();
 
-
   /* Test 3.9: Remove non-empty directory fails */
   unit_begin("Directory removal fails for non-empty directory");
   unit_assert_not_ok(xDirRemove(vol, (const Byte_t *) "/testdir"));
@@ -574,7 +537,6 @@ static void test_directory_operations(void) {
   unit_assert_ok(xFileExists(vol, (const Byte_t *) "/testdir/file1.txt", &exists));
   unit_assert_true(exists);
   unit_end();
-
 
   /* Unmount filesystem */
   xFSUnmount(vol);
@@ -590,7 +552,6 @@ static void test_file_management(void) {
   File_t *file = null;
   Base_t exists = 0x0u;
   DirEntry_t *info = null;
-
 
   unit_print("--- Section 4: File Management Operations ---");
 
@@ -609,13 +570,11 @@ static void test_file_management(void) {
   unit_assert_ok(xFileClose(file));
   unit_end();
 
-
   /* Test 4.2: File exists check */
   unit_begin("File existence check confirms existing file");
   unit_assert_ok(xFileExists(vol, (const Byte_t *) "/manage.txt", &exists));
   unit_assert_true(exists);
   unit_end();
-
 
   /* Test 4.3: Non-existing file check */
   unit_begin("File existence check returns false for non-existing file");
@@ -623,7 +582,6 @@ static void test_file_management(void) {
   unit_assert_ok(xFileExists(vol, (const Byte_t *) "/nonexist.txt", &exists));
   unit_assert_false(exists);
   unit_end();
-
 
   /* Test 4.4: File information retrieval */
   unit_begin("File information retrieval returns file details");
@@ -639,17 +597,14 @@ static void test_file_management(void) {
 
   unit_end();
 
-
   /* Test 4.5: File rename */
   unit_begin("File rename updates filename successfully");
   unit_assert_ok(xFileRename(vol, (const Byte_t *) "/manage.txt", (const Byte_t *) "/renamed.txt"));
-
 
   /* Verify old name doesn't exist */
   exists = 0x0u;
   unit_assert_ok(xFileExists(vol, (const Byte_t *) "/manage.txt", &exists));
   unit_assert_false(exists);
-
 
   /* Verify new name exists */
   exists = 0x0u;
@@ -657,18 +612,15 @@ static void test_file_management(void) {
   unit_assert_true(exists);
   unit_end();
 
-
   /* Test 4.6: File unlink */
   unit_begin("File unlink removes file from filesystem");
   unit_assert_ok(xFileUnlink(vol, (const Byte_t *) "/renamed.txt"));
-
 
   /* Verify file no longer exists */
   exists = 0x0u;
   unit_assert_ok(xFileExists(vol, (const Byte_t *) "/renamed.txt", &exists));
   unit_assert_false(exists);
   unit_end();
-
 
   /* Unmount filesystem */
   xFSUnmount(vol);
@@ -685,7 +637,6 @@ static void test_null_pointer_and_edge_cases(void) {
   Dir_t *dir = null;
   Base_t exists = 0x0u;
 
-
   unit_print("--- Section 5: null Pointer and Edge Cases ---");
 
   /* Mount filesystem first */
@@ -698,119 +649,91 @@ static void test_null_pointer_and_edge_cases(void) {
   /* Test 5.1: null pointer handling */
   unit_begin("Edge Case - null Pointers");
 
-
   /* xFileOpen with null file pointer */
   unit_assert_not_ok(xFileOpen(null, vol, (const Byte_t *) "/test.txt", FS_MODE_READ));
-
 
   /* xFileOpen with null volume */
   unit_assert_not_ok(xFileOpen(&file, null, (const Byte_t *) "/test.txt", FS_MODE_READ));
 
-
   /* xFileOpen with null path */
   unit_assert_not_ok(xFileOpen(&file, vol, null, FS_MODE_READ));
-
 
   /* xFileClose with null file */
   unit_assert_not_ok(xFileClose(null));
 
-
   /* xDirOpen with null directory pointer */
   unit_assert_not_ok(xDirOpen(null, vol, (const Byte_t *) "/"));
-
 
   /* xDirOpen with null volume */
   unit_assert_not_ok(xDirOpen(&dir, null, (const Byte_t *) "/"));
 
-
   /* xDirOpen with null path */
   unit_assert_not_ok(xDirOpen(&dir, vol, null));
-
 
   /* xDirClose with null directory */
   unit_assert_not_ok(xDirClose(null));
 
-
   /* xDirMake with null volume */
   unit_assert_not_ok(xDirMake(null, (const Byte_t *) "/testdir"));
-
 
   /* xDirMake with null path */
   unit_assert_not_ok(xDirMake(vol, null));
 
-
   /* xDirRead with null directory */
   unit_assert_not_ok(xDirRead(null, (DirEntry_t **) &dir));
-
 
   /* xDirRewind with null directory */
   unit_assert_not_ok(xDirRewind(null));
 
-
   /* xFileEOF with null file */
   unit_assert_not_ok(xFileEOF(null, &exists));
-
 
   /* xFileGetInfo with null volume */
   unit_assert_not_ok(xFileGetInfo(null, (const Byte_t *) "/test.txt", (DirEntry_t **) &dir));
 
-
   /* xFileGetInfo with null path */
   unit_assert_not_ok(xFileGetInfo(vol, null, (DirEntry_t **) &dir));
-
 
   /* xFileGetSize with null file */
   unit_assert_not_ok(xFileGetSize(null, (Word_t *) &exists));
 
-
   /* xFileSeek with null file */
   unit_assert_not_ok(xFileSeek(null, 0, FS_SEEK_SET));
-
 
   /* xFileSync with null file */
   unit_assert_not_ok(xFileSync(null));
 
-
   /* xFileTell with null file */
   unit_assert_not_ok(xFileTell(null, (Word_t *) &exists));
-
 
   /* xFileTruncate with null file */
   unit_assert_not_ok(xFileTruncate(null, 0));
 
-
   /* xFSFormat with null label */
   unit_assert_not_ok(xFSFormat(null));
-
 
   /* xFSUnmount with null volume */
   unit_assert_not_ok(xFSUnmount(null));
   unit_end();
 
-
   /* Test invalid file operations */
   unit_begin("Edge Case - Invalid File Operations");
-
 
   /* Try to open non-existent file in read mode (should fail without CREATE) */
   file = null;
   unit_assert_not_ok(xFileOpen(&file, vol, (const Byte_t *) "/nonexist.txt", FS_MODE_READ));
   unit_assert_null(file);
 
-
   /* Try to read from a file opened in write-only mode */
   file = null;
   unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/wronly.txt", FS_MODE_CREATE | FS_MODE_WRITE));
   unit_assert_not_null(file);
 
-
-  /* HeliOS.h xFileRead(): "Attempting to read from a write-only file will
-   * fail." The file holds data, so only the mode can refuse the read. */
+  /* HeliOS.h xFileRead(): "Attempting to read from a write-only file will fail." The file holds data, so only the mode can refuse the read. */
   unit_assert_ok(xFileWrite(file, TEST_APPEND_SIZE, (const Byte_t *) TEST_APPEND_DATA));
   unit_assert_ok(xFileSeek(file, 0, FS_SEEK_SET));
   {
     Byte_t *data = null;
-
 
     unit_assert_not_ok(xFileRead(file, TEST_APPEND_SIZE, &data));
     unit_assert_null(data);
@@ -822,44 +745,36 @@ static void test_null_pointer_and_edge_cases(void) {
   unit_assert_ok(xFileClose(file));
   unit_end();
 
-
   /* Test invalid path operations */
   unit_begin("Edge Case - Invalid Paths");
-
 
   /* Try to unlink non-existent file */
   unit_assert_not_ok(xFileUnlink(vol, (const Byte_t *) "/notexist.txt"));
 
-
   /* Try to rename non-existent file */
   unit_assert_not_ok(xFileRename(vol, (const Byte_t *) "/nosuch.txt", (const Byte_t *) "/newname.txt"));
-
 
   /* Try to open non-existent directory */
   dir = null;
   unit_assert_not_ok(xDirOpen(&dir, vol, (const Byte_t *) "/nosuchdr"));
 
-
   /* Try to remove non-existent directory */
   unit_assert_not_ok(xDirRemove(vol, (const Byte_t *) "/nosuchdr"));
   unit_end();
-
 
   /* Test 5.2: Double mount (should fail) */
   unit_begin("Edge Case - Double Mount");
   {
     Volume_t *vol2 = null;
 
-
     unit_assert_not_ok(xFSMount(&vol2));
     unit_assert_null(vol2);
-  } unit_end();
-
+  }
+  unit_end();
 
   /* Test 5.3: Operations on unmounted volume */
   unit_begin("Edge Case - Operations After Unmount");
   xFSUnmount(vol);
-
 
   /* These should fail after unmount */
   file = null;
@@ -888,7 +803,6 @@ static void test_large_file_operations(void) {
   Word_t fileSize = 0x0u;
   Word_t position = 0x0u;
 
-
   unit_print("--- Section 6: Large File Operations ---");
 
   /* Mount filesystem first */
@@ -900,7 +814,6 @@ static void test_large_file_operations(void) {
 
   /* Test 6.1: Multi-cluster write */
   unit_begin("Large File Operations - Multi-cluster Write");
-
 
   /* Allocate large buffer with pattern data */
   unit_assert_ok(xMemAlloc((volatile Addr_t **) &writeData, LARGE_FILE_SIZE));
@@ -916,25 +829,20 @@ static void test_large_file_operations(void) {
   unit_assert_not_null(file);
   unit_assert_ok(xFileWrite(file, LARGE_FILE_SIZE, writeData));
 
-
   /* Verify file size */
   unit_assert_ok(xFileGetSize(file, &fileSize));
   unit_assert_equal(LARGE_FILE_SIZE, fileSize);
-
 
   /* Verify position */
   unit_assert_ok(xFileTell(file, &position));
   unit_assert_equal(LARGE_FILE_SIZE, position);
   unit_end();
 
-
   /* Test 6.2: Multi-cluster read */
   unit_begin("Large File Operations - Multi-cluster Read");
 
-
   /* Seek back to start */
   unit_assert_ok(xFileSeek(file, 0, FS_SEEK_SET));
-
 
   /* Read entire file */
   unit_assert_ok(xFileRead(file, LARGE_FILE_SIZE, &readData));
@@ -954,7 +862,6 @@ static void test_large_file_operations(void) {
   unit_assert_ok(xFileClose(file));
   unit_end();
 
-
   /* Unmount filesystem */
   xFSUnmount(vol);
 }
@@ -973,7 +880,6 @@ static void test_cluster_boundary_operations(void) {
   Size_t i = 0x0u;
   Word_t position = 0x0u;
 
-
   unit_print("--- Section 7: Cluster Boundary Operations ---");
 
   /* Mount filesystem first */
@@ -985,7 +891,6 @@ static void test_cluster_boundary_operations(void) {
 
   /* Test 7.1: Write at cluster boundary */
   unit_begin("Cluster Boundary - Write at Boundary");
-
 
   /* Allocate buffer */
   unit_assert_ok(xMemAlloc((volatile Addr_t **) &writeData, CLUSTER_SIZE + CLUSTER_SPAN_SIZE));
@@ -1001,23 +906,19 @@ static void test_cluster_boundary_operations(void) {
   unit_assert_not_null(file);
   unit_assert_ok(xFileWrite(file, testSize, writeData));
 
-
   /* Write more data to cross cluster boundary */
   unit_assert_ok(xFileWrite(file, CLUSTER_SPAN_SIZE, writeData + testSize));
   unit_assert_ok(xFileTell(file, &position));
   unit_assert_equal(testSize + CLUSTER_SPAN_SIZE, position);
   unit_end();
 
-
   /* Test 7.2: Read across cluster boundary */
   unit_begin("Cluster Boundary - Read Across Boundary");
-
 
   /* Seek to position near cluster boundary */
   unit_assert_ok(xFileSeek(file, CLUSTER_SIZE - CLUSTER_BOUNDARY_READ_OFFSET, FS_SEEK_SET));
   unit_assert_ok(xFileTell(file, &position));
   unit_assert_equal(CLUSTER_SIZE - CLUSTER_BOUNDARY_READ_OFFSET, position);
-
 
   /* Read data that spans cluster boundary */
   unit_assert_ok(xFileRead(file, CLUSTER_BOUNDARY_READ_SIZE, &readData));
@@ -1037,7 +938,6 @@ static void test_cluster_boundary_operations(void) {
   unit_assert_ok(xFileClose(file));
   unit_end();
 
-
   /* Unmount filesystem */
   xFSUnmount(vol);
 }
@@ -1053,7 +953,6 @@ static void test_partial_io_operations(void) {
   Byte_t *readData = null;
   Word_t position = 0x0u;
 
-
   unit_print("--- Section 8: Partial I/O Operations ---");
 
   /* Mount filesystem first */
@@ -1066,14 +965,12 @@ static void test_partial_io_operations(void) {
   /* Test 8.1: Write and partial reads */
   unit_begin("Partial I/O - Write and Partial Reads");
 
-
   /* Create file with test data */
   unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/partial.txt", FS_MODE_CREATE | FS_MODE_READ | FS_MODE_WRITE));
   unit_assert_not_null(file);
   unit_assert_ok(xFileWrite(file, PARTIAL_IO_SIZE, (const Byte_t *) PARTIAL_IO_DATA));
   unit_assert_ok(xFileSeek(file, 0, FS_SEEK_SET));
   unit_end();
-
 
   /* Test 8.2: Read first 10 bytes */
   unit_begin("Partial I/O - Read First 10 Bytes");
@@ -1084,7 +981,6 @@ static void test_partial_io_operations(void) {
   unit_assert_equal(PARTIAL_READ_FIRST, position);
   unit_assert_ok(xMemFree(readData));
   unit_end();
-
 
   /* Test 8.3: Read middle 10 bytes */
   unit_begin("Partial I/O - Read Middle 10 Bytes");
@@ -1097,7 +993,6 @@ static void test_partial_io_operations(void) {
   unit_assert_ok(xMemFree(readData));
   unit_end();
 
-
   /* Test 8.4: Seek and read from middle */
   unit_begin("Partial I/O - Seek and Read from Middle");
   unit_assert_ok(xFileSeek(file, PARTIAL_SEEK_OFFSET_15, FS_SEEK_SET));
@@ -1108,16 +1003,13 @@ static void test_partial_io_operations(void) {
   unit_assert_ok(xMemFree(readData));
   unit_end();
 
-
   /* Test 8.5: Read at EOF */
   unit_begin("Partial I/O - Read at EOF");
   unit_assert_ok(xFileSeek(file, 0, FS_SEEK_END));
   unit_assert_ok(xFileTell(file, &position));
   unit_assert_equal(PARTIAL_IO_SIZE, position);
 
-
-  /* HeliOS.h xFileRead(): "Reading 0 bytes or reading past EOF is not an
-   * error—it returns ReturnOK with zero bytes allocated." */
+  /* HeliOS.h xFileRead(): "Reading 0 bytes or reading past EOF is not an error—it returns ReturnOK with zero bytes allocated." */
   readData = null;
   unit_assert_ok(xFileRead(file, PARTIAL_READ_FIRST, &readData));
 
@@ -1129,7 +1021,6 @@ static void test_partial_io_operations(void) {
   unit_assert_equal(PARTIAL_IO_SIZE, position);
   unit_assert_ok(xFileClose(file));
   unit_end();
-
 
   /* Unmount filesystem */
   xFSUnmount(vol);
@@ -1144,7 +1035,6 @@ static void test_volume_info_validation(void) {
   Volume_t *vol = null;
   VolumeInfo_t *volInfo = null;
 
-
   unit_print("--- Section 9: Volume Information Validation ---");
 
   /* Mount filesystem first */
@@ -1157,11 +1047,9 @@ static void test_volume_info_validation(void) {
   /* Test 9.1: Get and validate volume information */
   unit_begin("Volume Info - Get and Validate");
 
-
   /* Get volume information */
   unit_assert_ok(xFSGetVolumeInfo(vol, &volInfo));
   unit_assert_not_null(volInfo);
-
 
   /* Validate volume parameters */
   unit_assert_equal(EXPECTED_BYTES_PER_SECTOR, volInfo->bytesPerSector);
@@ -1170,19 +1058,15 @@ static void test_volume_info_validation(void) {
   unit_assert_ok(xMemFree(volInfo));
   unit_end();
 
-
   /* Test 9.2: null pointer handling */
   unit_begin("Volume Info - null Pointer Handling");
-
 
   /* Test null pointer for volume */
   unit_assert_not_ok(xFSGetVolumeInfo(null, &volInfo));
 
-
   /* Test null pointer for info output */
   unit_assert_not_ok(xFSGetVolumeInfo(vol, null));
   unit_end();
-
 
   /* Unmount filesystem */
   xFSUnmount(vol);
@@ -1200,7 +1084,6 @@ static void test_file_mode_validation(void) {
   Byte_t *readData = null;
   Word_t position = 0x0u;
 
-
   unit_print("--- Section 10: File Mode Validation ---");
 
   /* Mount filesystem first */
@@ -1213,17 +1096,14 @@ static void test_file_mode_validation(void) {
   /* Test 10.1: Create without write mode */
   unit_begin("File Mode - Create Without Write Mode");
 
-
   /* Try to create file with only CREATE mode */
   unit_assert_ok(xFileOpen(&file1, vol, (const Byte_t *) "/mode1.txt", FS_MODE_CREATE));
   unit_assert_not_null(file1);
-
 
   /* Write should fail without WRITE or APPEND mode */
   unit_assert_not_ok(xFileWrite(file1, MODE_TEST_SIZE, (const Byte_t *) MODE_TEST_DATA));
   unit_assert_ok(xFileClose(file1));
   unit_end();
-
 
   /* Test 10.2: Write mode */
   unit_begin("File Mode - Write Mode");
@@ -1234,14 +1114,12 @@ static void test_file_mode_validation(void) {
   unit_assert_ok(xFileClose(file1));
   unit_end();
 
-
   /* Test 10.3: Append mode */
   unit_begin("File Mode - Append Mode");
   file1 = null;
   unit_assert_ok(xFileOpen(&file1, vol, (const Byte_t *) "/mode2.txt", FS_MODE_APPEND | FS_MODE_WRITE));
   unit_assert_not_null(file1);
   unit_assert_ok(xFileWrite(file1, MODE_APPEND_SIZE, (const Byte_t *) MODE_APPEND_DATA));
-
 
   /* Verify position at end after append */
   position = 0x0u;
@@ -1250,13 +1128,11 @@ static void test_file_mode_validation(void) {
   unit_assert_ok(xFileClose(file1));
   unit_end();
 
-
   /* Test 10.4: Read mode */
   unit_begin("File Mode - Read Mode");
   file2 = null;
   unit_assert_ok(xFileOpen(&file2, vol, (const Byte_t *) "/mode2.txt", FS_MODE_READ));
   unit_assert_not_null(file2);
-
 
   /* Read should work and return what Test 10.2 wrote */
   unit_assert_ok(xFileRead(file2, MODE_READ_SIZE, &readData));
@@ -1269,7 +1145,6 @@ static void test_file_mode_validation(void) {
 
   unit_assert_ok(xFileClose(file2));
   unit_end();
-
 
   /* Unmount filesystem */
   xFSUnmount(vol);
@@ -1284,7 +1159,6 @@ static void test_closed_file_operations(void) {
   Volume_t *vol = null;
   File_t *file = null;
 
-
   unit_print("--- Section 11: Closed File Operations ---");
 
   /* Mount filesystem first */
@@ -1297,7 +1171,6 @@ static void test_closed_file_operations(void) {
   /* Test 11.1: Create and close */
   unit_begin("Closed File Operations - Create and Close");
 
-
   /* Create a file and immediately close it */
   unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/closed.txt", FS_MODE_CREATE | FS_MODE_WRITE));
   unit_assert_not_null(file);
@@ -1305,19 +1178,15 @@ static void test_closed_file_operations(void) {
   unit_assert_ok(xFileClose(file));
   unit_end();
 
-
   /* Test 11.2: Operations on closed file */
   unit_begin("Closed File Operations - Operations on Closed File");
 
-
-  /* The handle was freed by xFileClose(), and nothing has been allocated
-   * since, so every syscall must reject it rather than use freed memory */
+  /* The handle was freed by xFileClose(), and nothing has been allocated since, so every syscall must reject it rather than use freed memory */
   {
     Byte_t *data = null;
     Word_t pos = 0x0u;
     Word_t size = 0x0u;
     Base_t eof = false;
-
 
     unit_assert_not_ok(xFileWrite(file, CLOSED_FILE_SIZE, (const Byte_t *) CLOSED_FILE_DATA));
     unit_assert_not_ok(xFileRead(file, CLOSED_FILE_SIZE, &data));
@@ -1332,18 +1201,15 @@ static void test_closed_file_operations(void) {
   unit_end();
   unit_begin("Closed File Operations - Double Close");
 
-
   /* Create another file */
   file = null;
   unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/dclose.txt", FS_MODE_CREATE | FS_MODE_WRITE));
   unit_assert_not_null(file);
   unit_assert_ok(xFileClose(file));
 
-
   /* Closing it again must fail: the handle no longer exists */
   unit_assert_not_ok(xFileClose(file));
   unit_end();
-
 
   /* Unmount filesystem */
   xFSUnmount(vol);
@@ -1363,7 +1229,6 @@ static void test_multiple_file_operations(void) {
   Byte_t *readData2 = null;
   Byte_t *readData3 = null;
 
-
   unit_print("--- Section 12: Multiple File Operations ---");
 
   /* Mount filesystem first */
@@ -1376,7 +1241,6 @@ static void test_multiple_file_operations(void) {
   /* Test 12.1: Create three files */
   unit_begin("Multiple Files - Create Three Files");
 
-
   /* Create three files simultaneously */
   unit_assert_ok(xFileOpen(&file1, vol, (const Byte_t *) "/multi1.txt", FS_MODE_CREATE | FS_MODE_READ | FS_MODE_WRITE));
   unit_assert_not_null(file1);
@@ -1386,7 +1250,6 @@ static void test_multiple_file_operations(void) {
   unit_assert_not_null(file3);
   unit_end();
 
-
   /* Test 12.2: Write to all files */
   unit_begin("Multiple Files - Write to All Files");
   unit_assert_ok(xFileWrite(file1, MULTI_FILE1_SIZE, (const Byte_t *) MULTI_FILE1_DATA));
@@ -1394,7 +1257,6 @@ static void test_multiple_file_operations(void) {
   unit_assert_ok(xFileWrite(file3, MULTI_FILE3_SIZE, (const Byte_t *) MULTI_FILE3_DATA));
   {
     Word_t pos = 0x0u;
-
 
     unit_assert_ok(xFileTell(file1, &pos));
     unit_assert_equal(MULTI_FILE1_SIZE, pos);
@@ -1405,7 +1267,6 @@ static void test_multiple_file_operations(void) {
   }
   unit_end();
 
-
   /* Test 12.3: Seek all files */
   unit_begin("Multiple Files - Seek All Files");
   unit_assert_ok(xFileSeek(file1, 0, FS_SEEK_SET));
@@ -1413,7 +1274,6 @@ static void test_multiple_file_operations(void) {
   unit_assert_ok(xFileSeek(file3, 0, FS_SEEK_SET));
   {
     Word_t pos = 0xFFu;
-
 
     unit_assert_ok(xFileTell(file1, &pos));
     unit_assert_equal(0, pos);
@@ -1425,7 +1285,6 @@ static void test_multiple_file_operations(void) {
     unit_assert_equal(0, pos);
   }
   unit_end();
-
 
   /* Test 12.4: Read and verify all files */
   unit_begin("Multiple Files - Read and Verify All Files");
@@ -1443,17 +1302,14 @@ static void test_multiple_file_operations(void) {
   unit_assert_ok(xMemFree(readData3));
   unit_end();
 
-
   /* Test 12.5: Close all files */
   unit_begin("Multiple Files - Close All Files");
-
 
   /* Close all files */
   unit_assert_ok(xFileClose(file1));
   unit_assert_ok(xFileClose(file2));
   unit_assert_ok(xFileClose(file3));
   unit_end();
-
 
   /* Unmount filesystem */
   xFSUnmount(vol);
@@ -1470,7 +1326,6 @@ static void test_file_sync_operations(void) {
   Byte_t *readData = null;
   Word_t fileSize = 0x0u;
 
-
   unit_print("--- Section 13: File Sync Operations ---");
 
   /* Mount filesystem first */
@@ -1483,22 +1338,17 @@ static void test_file_sync_operations(void) {
   /* Test 13.1: File sync after write */
   unit_begin("File sync after write updates directory entry");
 
-
   /* Create and write to a file */
   unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/synctest.txt", FS_MODE_CREATE | FS_MODE_WRITE));
   unit_assert_not_null(file);
   unit_assert_ok(xFileWrite(file, 15, (const Byte_t *) "Sync test data!"));
 
-
   /* Sync the file */
   unit_assert_ok(xFileSync(file));
 
-
-  /* The directory entry must hold the size now, before the file is closed
-   * (HeliOS.h xFileSync(): "Directory entry is updated") */
+  /* The directory entry must hold the size now, before the file is closed (HeliOS.h xFileSync(): "Directory entry is updated") */
   {
     DirEntry_t *synced = null;
-
 
     unit_assert_ok(xFileGetInfo(vol, (const Byte_t *) "/synctest.txt", &synced));
     unit_assert_not_null(synced);
@@ -1509,7 +1359,6 @@ static void test_file_sync_operations(void) {
     }
   }
 
-
   /* Close and reopen to verify data was persisted */
   unit_assert_ok(xFileClose(file));
   file = null;
@@ -1517,7 +1366,6 @@ static void test_file_sync_operations(void) {
   unit_assert_not_null(file);
   unit_assert_ok(xFileGetSize(file, &fileSize));
   unit_assert_equal(15, fileSize);
-
 
   /* Read and verify content */
   unit_assert_ok(xFileRead(file, 15, &readData));
@@ -1527,13 +1375,11 @@ static void test_file_sync_operations(void) {
   unit_assert_ok(xFileClose(file));
   unit_end();
 
-
   /* Test 13.2: Multiple syncs */
   unit_begin("Multiple file syncs maintain consistency");
   file = null;
   unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/msync.txt", FS_MODE_CREATE | FS_MODE_WRITE));
   unit_assert_not_null(file);
-
 
   /* Write, sync, write more, sync again */
   unit_assert_ok(xFileWrite(file, 5, (const Byte_t *) "Part1"));
@@ -1557,7 +1403,6 @@ static void test_file_sync_operations(void) {
   unit_assert_ok(xFileClose(file));
   unit_end();
 
-
   /* Unmount filesystem */
   xFSUnmount(vol);
 }
@@ -1578,7 +1423,6 @@ static void test_file_write_seek_cluster(void) {
   Word_t freeBefore = 0x0u;
   VolumeInfo_t *volInfo = null;
 
-
   unit_print("--- Section 14: File Write Seek Cluster ---");
 
   /* Mount filesystem first */
@@ -1591,11 +1435,9 @@ static void test_file_write_seek_cluster(void) {
   /* Test 14.1: Write after seeking to different clusters */
   unit_begin("Write after seeking to different clusters");
 
-
   /* Create a file and write initial data */
   unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/seekcl.txt", FS_MODE_CREATE | FS_MODE_READ | FS_MODE_WRITE));
   unit_assert_not_null(file);
-
 
   /* Allocate buffer for multi-cluster data */
   unit_assert_ok(xMemAlloc((volatile Addr_t **) &writeData, clusterSize * 2));
@@ -1611,16 +1453,13 @@ static void test_file_write_seek_cluster(void) {
   unit_assert_ok(xFileTell(file, &position));
   unit_assert_equal(clusterSize * 2, position);
 
-
   /* Seek back to first cluster and overwrite */
   unit_assert_ok(xFileSeek(file, 100, FS_SEEK_SET));
   unit_assert_ok(xFileWrite(file, 10, (const Byte_t *) "OVERWRITE!"));
 
-
   /* Seek to second cluster and overwrite */
   unit_assert_ok(xFileSeek(file, clusterSize + 100, FS_SEEK_SET));
   unit_assert_ok(xFileWrite(file, 10, (const Byte_t *) "CLUSTER2!!"));
-
 
   /* Read back and verify overwrites */
   unit_assert_ok(xFileSeek(file, 100, FS_SEEK_SET));
@@ -1637,7 +1476,6 @@ static void test_file_write_seek_cluster(void) {
   unit_assert_ok(xFileClose(file));
   unit_end();
 
-
   /* Test 14.2: Write extending file with proper cluster navigation */
   unit_begin("Write extending file with cluster chain navigation");
   file = null;
@@ -1653,25 +1491,20 @@ static void test_file_write_seek_cluster(void) {
   unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/extend.txt", FS_MODE_CREATE | FS_MODE_WRITE));
   unit_assert_not_null(file);
 
-
   /* Write small data first */
   unit_assert_ok(xFileWrite(file, 100, (const Byte_t *)
     "Initial data for extending file test - this will be extended with more clusters as we write more data to test cluster chain"));
 
-
   /* Seek past current size and write (should extend) */
   unit_assert_ok(xFileSeek(file, clusterSize + 500, FS_SEEK_SET));
   unit_assert_ok(xFileWrite(file, 20, (const Byte_t *) "Extended data here!!"));
-
 
   /* Verify file was extended */
   unit_assert_ok(xFileTell(file, &position));
   unit_assert_equal(clusterSize + 520, position);
   unit_assert_ok(xFileClose(file));
 
-
-  /* The file is clusterSize + 520 bytes long, so it needs two clusters and
-   * its data reads back from where it was written */
+  /* The file is clusterSize + 520 bytes long, so it needs two clusters and its data reads back from where it was written */
   file = null;
   unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/extend.txt", FS_MODE_READ));
   position = 0x0u;
@@ -1708,7 +1541,6 @@ static void test_file_write_seek_cluster(void) {
 
   unit_end();
 
-
   /* Unmount filesystem */
   xFSUnmount(vol);
 }
@@ -1729,7 +1561,6 @@ static void test_volume_info_with_files(void) {
   Word_t dataSize = 8192; /* 2 clusters worth */
   Word_t i = 0x0u;
 
-
   unit_print("--- Section 15: Volume Info With Files ---");
 
   /* Mount filesystem first */
@@ -1742,13 +1573,11 @@ static void test_volume_info_with_files(void) {
   /* Test 15.1: Volume info shows cluster usage */
   unit_begin("Volume info reflects cluster allocation");
 
-
   /* Get initial volume info */
   unit_assert_ok(xFSGetVolumeInfo(vol, &volInfo1));
   unit_assert_not_null(volInfo1);
   initialFreeClusters = volInfo1->freeClusters;
   unit_assert_ok(xMemFree(volInfo1));
-
 
   /* Create a file that uses multiple clusters */
   unit_assert_ok(xMemAlloc((volatile Addr_t **) &largeData, dataSize));
@@ -1764,16 +1593,13 @@ static void test_volume_info_with_files(void) {
   unit_assert_ok(xFileWrite(file, dataSize, largeData));
   unit_assert_ok(xFileClose(file));
 
-
   /* Get volume info after file creation */
   unit_assert_ok(xFSGetVolumeInfo(vol, &volInfo2));
   unit_assert_not_null(volInfo2);
   afterFreeClusters = volInfo2->freeClusters;
 
-
   /* Should have fewer free clusters after creating file */
   unit_assert_true(afterFreeClusters < initialFreeClusters);
-
 
   /* An 8KB file with 4KB clusters uses exactly 2 clusters */
   unit_assert_equal(2, initialFreeClusters - afterFreeClusters);
@@ -1781,28 +1607,23 @@ static void test_volume_info_with_files(void) {
   unit_assert_ok(xMemFree(largeData));
   unit_end();
 
-
   /* Test 15.2: Volume info calculations are consistent */
   unit_begin("Volume info calculations are internally consistent");
-
 
   /* Get fresh volume info */
   volInfo1 = null;
   unit_assert_ok(xFSGetVolumeInfo(vol, &volInfo1));
   unit_assert_not_null(volInfo1);
 
-
   /* Verify calculations */
   unit_assert_equal(volInfo1->bytesPerSector * volInfo1->sectorsPerCluster, volInfo1->bytesPerCluster);
   unit_assert_equal(volInfo1->totalClusters * volInfo1->bytesPerCluster, volInfo1->totalBytes);
   unit_assert_equal(volInfo1->freeClusters * volInfo1->bytesPerCluster, volInfo1->freeBytes);
 
-
   /* Free clusters should not exceed total clusters */
   unit_assert_true(volInfo1->freeClusters <= volInfo1->totalClusters);
   unit_assert_ok(xMemFree(volInfo1));
   unit_end();
-
 
   /* Unmount filesystem */
   xFSUnmount(vol);

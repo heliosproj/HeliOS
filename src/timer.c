@@ -13,8 +13,11 @@
  */
 /*UNCRUSTIFY-ON*/
 #include "timer.h"
+
+
 Return_t xTimerCreate(Timer_t **timer_, const Ticks_t period_) {
   FUNCTION_ENTER;
+
   if(__PointerIsNotNull__(timer_) && (0x0u < period_)) {
     if(OK(__KernelAllocateMemory__((volatile Addr_t **) timer_, sizeof(Timer_t)))) {
       if(__PointerIsNotNull__(*timer_)) {
@@ -32,12 +35,17 @@ Return_t xTimerCreate(Timer_t **timer_, const Ticks_t period_) {
   } else {
     __AssertOnElse__();
   }
+
   FUNCTION_EXIT;
 }
+
+
 Return_t xTimerDelete(const Timer_t *timer_) {
   FUNCTION_ENTER;
+
   if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER)) {
     ((Timer_t *) timer_)->valid = OBJECT_INVALID;
+
     if(OK(__KernelFreeMemory__(timer_))) {
       __ReturnOk__();
     } else {
@@ -46,30 +54,42 @@ Return_t xTimerDelete(const Timer_t *timer_) {
   } else {
     __AssertOnElse__();
   }
+
   FUNCTION_EXIT;
 }
+
+
 Return_t xTimerChangePeriod(Timer_t *timer_, const Ticks_t period_) {
   FUNCTION_ENTER;
+
   if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER) && (0x0u < period_)) {
     timer_->timerPeriod = period_;
     __ReturnOk__();
   } else {
     __AssertOnElse__();
   }
+
   FUNCTION_EXIT;
 }
+
+
 Return_t xTimerGetPeriod(const Timer_t *timer_, Ticks_t *period_) {
   FUNCTION_ENTER;
+
   if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER) && __PointerIsNotNull__(period_)) {
     *period_ = timer_->timerPeriod;
     __ReturnOk__();
   } else {
     __AssertOnElse__();
   }
+
   FUNCTION_EXIT;
 }
+
+
 Return_t xTimerIsTimerActive(const Timer_t *timer_, Base_t *res_) {
   FUNCTION_ENTER;
+
   if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER) && __PointerIsNotNull__(res_)) {
     if(TimerStateRunning == timer_->state) {
       *res_ = true;
@@ -81,10 +101,14 @@ Return_t xTimerIsTimerActive(const Timer_t *timer_, Base_t *res_) {
   } else {
     __AssertOnElse__();
   }
+
   FUNCTION_EXIT;
 }
+
+
 Return_t xTimerHasTimerExpired(const Timer_t *timer_, Base_t *res_) {
   FUNCTION_ENTER;
+
   if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER) && __PointerIsNotNull__(res_)) {
     if(TimerStateRunning == timer_->state) {
       if((0x0u < timer_->timerPeriod) && ((__PortGetSysTicks__() - timer_->timerStartTime) >= timer_->timerPeriod)) {
@@ -101,41 +125,56 @@ Return_t xTimerHasTimerExpired(const Timer_t *timer_, Base_t *res_) {
   } else {
     __AssertOnElse__();
   }
+
   FUNCTION_EXIT;
 }
+
+
 Return_t xTimerReset(Timer_t *timer_) {
   FUNCTION_ENTER;
+
   if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER)) {
     timer_->timerStartTime = __PortGetSysTicks__();
     __ReturnOk__();
   } else {
     __AssertOnElse__();
   }
+
   FUNCTION_EXIT;
 }
+
+
 Return_t xTimerStart(Timer_t *timer_) {
   FUNCTION_ENTER;
+
   if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER)) {
     if(TimerStateSuspended == timer_->state) {
       timer_->state = TimerStateRunning;
       timer_->timerStartTime = __PortGetSysTicks__();
     }
+
     __ReturnOk__();
   } else {
     __AssertOnElse__();
   }
+
   FUNCTION_EXIT;
 }
+
+
 Return_t xTimerStop(Timer_t *timer_) {
   FUNCTION_ENTER;
+
   if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER)) {
     if(TimerStateRunning == timer_->state) {
       timer_->state = TimerStateSuspended;
       timer_->timerStartTime = __PortGetSysTicks__();
     }
+
     __ReturnOk__();
   } else {
     __AssertOnElse__();
   }
+
   FUNCTION_EXIT;
 }

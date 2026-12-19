@@ -68,27 +68,21 @@ void device_harness(void) {
 static void test_device_registration_and_init(void) {
   Base_t isAvailable;
 
-
   unit_print("--- Section 1: Device Registration and Initialization ---");
-
 
   /* Test 1.1: Device registration */
   unit_begin("Loopback device registration succeeds");
   unit_assert_ok(xDeviceRegisterDevice(LOOPBACK_self_register));
   unit_end();
 
-
-  /* Test 1.2: Device availability after init (the device must actually be
-   * initialized here, and the result must be written by the call) */
+  /* Test 1.2: Device availability after init (the device must actually be initialized here, and the result must be written by the call) */
   unit_begin("Device is not available before initialization");
   isAvailable = 0x55u;
   unit_assert_ok(xDeviceIsAvailable(LOOPBACK_DEVICE_ID, &isAvailable));
   unit_assert_false(isAvailable);
   unit_end();
 
-
-  /* Test 1.3: Drivers report available once I/O is possible, which for the
-   * loopback is as soon as it is initialized */
+  /* Test 1.3: Drivers report available once I/O is possible, which for the loopback is as soon as it is initialized */
   unit_begin("Device is available after initialization");
   unit_assert_ok(xDeviceInitDevice(LOOPBACK_DEVICE_ID));
   isAvailable = false;
@@ -109,9 +103,7 @@ static void test_configuration_commands(void) {
   LoopbackStats_t *stats;
   LoopbackModeConfig_t *modeCfg;
 
-
   unit_print("--- Section 2: Configuration Commands ---");
-
 
   /* Test 2.1: Clear buffer command */
   unit_begin("Clear buffer with zero pattern");
@@ -123,7 +115,6 @@ static void test_configuration_commands(void) {
   xMemFree((Addr_t *) clearCfg);
   unit_end();
 
-
   /* Test 2.2: Clear buffer with 0xFF pattern */
   unit_begin("Clear buffer with 0xFF pattern");
   unit_assert_ok(xMemAlloc((volatile Addr_t **) &clearCfg, sizeof(LoopbackClearConfig_t)));
@@ -133,7 +124,6 @@ static void test_configuration_commands(void) {
   unit_assert_ok(xDeviceConfigDevice(LOOPBACK_DEVICE_ID, &configSize, (Addr_t *) clearCfg));
   xMemFree((Addr_t *) clearCfg);
   unit_end();
-
 
   /* Test 2.3: Get statistics command */
   unit_begin("Get device statistics");
@@ -146,7 +136,6 @@ static void test_configuration_commands(void) {
   xMemFree((Addr_t *) stats);
   unit_end();
 
-
   /* Test 2.4: Set position command */
   unit_begin("Set read/write position to middle of buffer");
   unit_assert_ok(xMemAlloc((volatile Addr_t **) &posCfg, sizeof(LoopbackPositionConfig_t)));
@@ -156,7 +145,6 @@ static void test_configuration_commands(void) {
   unit_assert_ok(xDeviceConfigDevice(LOOPBACK_DEVICE_ID, &configSize, (Addr_t *) posCfg));
   xMemFree((Addr_t *) posCfg);
   unit_end();
-
 
   /* Test 2.5: Reset position to start */
   unit_begin("Reset position to start of buffer");
@@ -168,7 +156,6 @@ static void test_configuration_commands(void) {
   xMemFree((Addr_t *) posCfg);
   unit_end();
 
-
   /* Test 2.6: Set FIFO mode */
   unit_begin("Set device to FIFO mode");
   unit_assert_ok(xMemAlloc((volatile Addr_t **) &modeCfg, sizeof(LoopbackModeConfig_t)));
@@ -179,7 +166,6 @@ static void test_configuration_commands(void) {
   xMemFree((Addr_t *) modeCfg);
   unit_end();
 
-
   /* Test 2.7: Set ECHO mode */
   unit_begin("Set device to ECHO mode");
   unit_assert_ok(xMemAlloc((volatile Addr_t **) &modeCfg, sizeof(LoopbackModeConfig_t)));
@@ -189,7 +175,6 @@ static void test_configuration_commands(void) {
   unit_assert_ok(xDeviceConfigDevice(LOOPBACK_DEVICE_ID, &configSize, (Addr_t *) modeCfg));
   xMemFree((Addr_t *) modeCfg);
   unit_end();
-
 
   /* Test 2.8: Reset to FIFO mode for subsequent tests */
   unit_begin("Reset device to FIFO mode");
@@ -214,9 +199,7 @@ static void test_basic_write_and_read(void) {
   Addr_t *readData;
   Base_t isAvailable;
 
-
   unit_print("--- Section 3: Basic Write and Read Operations ---");
-
 
   /* Test 3.1: Write small data */
   unit_begin("Write small data block");
@@ -229,13 +212,11 @@ static void test_basic_write_and_read(void) {
   unit_assert_ok(xMemFree(writeData));
   unit_end();
 
-
   /* Test 3.2: Device availability after write */
   unit_begin("Device stays available after write");
   unit_assert_ok(xDeviceIsAvailable(LOOPBACK_DEVICE_ID, &isAvailable));
   unit_assert_true(isAvailable);
   unit_end();
-
 
   /* Test 3.3: Read small data */
   unit_begin("Read small data block");
@@ -247,15 +228,12 @@ static void test_basic_write_and_read(void) {
   unit_assert_ok(xMemFree(readData));
   unit_end();
 
-
-  /* Test 3.4: Available means I/O is possible, not that data is waiting, so
-   * draining the buffer does not clear it */
+  /* Test 3.4: Available means I/O is possible, not that data is waiting, so draining the buffer does not clear it */
   unit_begin("Device stays available after its buffer is drained");
   isAvailable = false;
   unit_assert_ok(xDeviceIsAvailable(LOOPBACK_DEVICE_ID, &isAvailable));
   unit_assert_true(isAvailable);
   unit_end();
-
 
   /* Test 3.5: Write and read medium data */
   unit_begin("Write and read medium data block");
@@ -284,9 +262,7 @@ static void test_simple_io_operations(void) {
   Byte_t writeByte;
   Byte_t readByte;
 
-
   unit_print("--- Section 4: Simple I/O Operations ---");
-
 
   /* Test 4.1: Simple write single byte */
   unit_begin("Simple write sends single byte");
@@ -294,14 +270,12 @@ static void test_simple_io_operations(void) {
   unit_assert_ok(xDeviceSimpleWrite(LOOPBACK_DEVICE_ID, writeByte));
   unit_end();
 
-
   /* Test 4.2: Simple read single byte */
   unit_begin("Simple read retrieves single byte");
   readByte = 0x0u;
   unit_assert_ok(xDeviceSimpleRead(LOOPBACK_DEVICE_ID, &readByte));
   unit_assert_equal(readByte, SIMPLE_TEST_BYTE_1);
   unit_end();
-
 
   /* Test 4.3: Write and read sequence */
   unit_begin("Simple write and read byte sequence");
@@ -327,9 +301,7 @@ static void test_buffer_boundaries(void) {
   LoopbackClearConfig_t *clearCfg;
   Size_t configSize;
 
-
   unit_print("--- Section 5: Buffer Boundaries ---");
-
 
   /* Test 5.1: Fill buffer to capacity */
   unit_begin("Write full buffer capacity");
@@ -348,7 +320,6 @@ static void test_buffer_boundaries(void) {
   unit_assert_ok(xMemFree(writeData));
   unit_end();
 
-
   /* Test 5.2: Attempt write when buffer full */
   unit_begin("Write fails when buffer is full");
   bytesToWrite = TEST_DATA_SMALL;
@@ -358,7 +329,6 @@ static void test_buffer_boundaries(void) {
   unit_assert_not_ok(xDeviceWrite(LOOPBACK_DEVICE_ID, &bytesToWrite, writeData));
   unit_assert_ok(xMemFree(writeData));
   unit_end();
-
 
   /* Test 5.3: Read full buffer */
   unit_begin("Read full buffer capacity");
@@ -370,14 +340,12 @@ static void test_buffer_boundaries(void) {
   unit_assert_ok(xMemFree(readData));
   unit_end();
 
-
   /* Test 5.4: Attempt read when buffer empty */
   unit_begin("Read fails when buffer is empty");
   bytesRead = TEST_DATA_SMALL;
   readData = null;
   unit_assert_not_ok(xDeviceRead(LOOPBACK_DEVICE_ID, &bytesRead, &readData));
   unit_end();
-
 
   /* Test 5.5: Partial read from buffer */
   unit_begin("Partial read from buffer");
@@ -393,7 +361,6 @@ static void test_buffer_boundaries(void) {
   unit_assert_equal(bytesRead, TEST_DATA_SMALL);
   unit_assert_ok(xMemFree(readData));
   unit_end();
-
 
   /* Test 5.6: Read remaining data */
   unit_begin("Read remaining data from buffer");
@@ -419,9 +386,7 @@ static void test_statistics_tracking(void) {
   Addr_t *writeData;
   Addr_t *readData;
 
-
   unit_print("--- Section 6: Statistics Tracking ---");
-
 
   /* Test 6.1: Initial statistics after clear */
   unit_begin("Statistics show zero after clear");
@@ -442,7 +407,6 @@ static void test_statistics_tracking(void) {
   xMemFree((Addr_t *) stats);
   unit_end();
 
-
   /* Test 6.2: Statistics after write */
   unit_begin("Statistics track write operations");
   bytesToWrite = TEST_DATA_SMALL;
@@ -461,7 +425,6 @@ static void test_statistics_tracking(void) {
   xMemFree((Addr_t *) stats);
   unit_end();
 
-
   /* Test 6.3: Statistics after read */
   unit_begin("Statistics track read operations");
   bytesRead = TEST_DATA_SMALL;
@@ -477,7 +440,6 @@ static void test_statistics_tracking(void) {
   unit_assert_equal(stats->bytesAvailable, 0x0u);
   xMemFree((Addr_t *) stats);
   unit_end();
-
 
   /* Test 6.4: Statistics after multiple operations */
   unit_begin("Statistics track multiple operations");
@@ -517,9 +479,7 @@ static void test_circular_buffer_wraparound(void) {
   Addr_t *readData;
   HalfWord_t i;
 
-
   unit_print("--- Section 7: Circular Buffer Wraparound ---");
-
 
   /* Test 7.1: Write and read beyond buffer boundary */
   unit_begin("Circular buffer wraps around correctly");
@@ -546,7 +506,6 @@ static void test_circular_buffer_wraparound(void) {
   unit_assert_ok(xMemFree(readData));
   unit_assert_ok(xMemFree(writeData));
   unit_end();
-
 
   /* Test 7.2: Sequential writes and reads */
   unit_begin("Sequential operations maintain order");
@@ -584,9 +543,7 @@ static void test_error_conditions(void) {
   LoopbackClearConfig_t *clearCfg;
   Size_t configSize;
 
-
   unit_print("--- Section 8: Error Conditions ---");
-
 
   /* Test 8.1: Write with null data pointer */
   unit_begin("Write rejects null data pointer");
@@ -594,19 +551,16 @@ static void test_error_conditions(void) {
   unit_assert_not_ok(xDeviceWrite(LOOPBACK_DEVICE_ID, &bytesToWrite, null));
   unit_end();
 
-
   /* Test 8.2: Read with null data pointer */
   unit_begin("Read rejects null data pointer");
   bytesRead = TEST_DATA_SMALL;
   unit_assert_not_ok(xDeviceRead(LOOPBACK_DEVICE_ID, &bytesRead, null));
   unit_end();
 
-
   /* Test 8.3: Simple read with null pointer */
   unit_begin("Simple read rejects null pointer");
   unit_assert_not_ok(xDeviceSimpleRead(LOOPBACK_DEVICE_ID, null));
   unit_end();
-
 
   /* Test 8.3.1: xDeviceConfigDevice with null config */
   unit_begin("xDeviceConfigDevice rejects null config");
@@ -614,18 +568,15 @@ static void test_error_conditions(void) {
   unit_assert_not_ok(xDeviceConfigDevice(LOOPBACK_DEVICE_ID, &configSize, null));
   unit_end();
 
-
   /* Test 8.3.2: xDeviceIsAvailable with null result */
   unit_begin("xDeviceIsAvailable rejects null result pointer");
   unit_assert_not_ok(xDeviceIsAvailable(LOOPBACK_DEVICE_ID, null));
   unit_end();
 
-
   /* Test 8.3.3: xDeviceRegisterDevice with null function */
   unit_begin("xDeviceRegisterDevice rejects null function");
   unit_assert_not_ok(xDeviceRegisterDevice(null));
   unit_end();
-
 
   /* Test 8.4: Read from empty buffer */
   unit_begin("Read from empty buffer fails");
@@ -640,13 +591,11 @@ static void test_error_conditions(void) {
   unit_assert_not_ok(xDeviceRead(LOOPBACK_DEVICE_ID, &bytesRead, &readData));
   unit_end();
 
-
   /* Test 8.5: Simple read from empty buffer */
   unit_begin("Simple read from empty buffer fails");
   readByte = 0x0u;
   unit_assert_not_ok(xDeviceSimpleRead(LOOPBACK_DEVICE_ID, &readByte));
   unit_end();
-
 
   /* Test 8.6: Write beyond buffer capacity */
   unit_begin("Write truncates at buffer capacity");
@@ -681,9 +630,7 @@ static void test_block_io_interface(void) {
   Addr_t *writeData;
   Addr_t *readData;
 
-
   unit_print("--- Section 9: Block I/O Interface ---");
-
 
   /* Test 9.1: Get block I/O info */
   unit_begin("Get block I/O capabilities");
@@ -697,7 +644,6 @@ static void test_block_io_interface(void) {
   unit_assert_false(info->requiresErase);
   xMemFree((Addr_t *) info);
   unit_end();
-
 
   /* Test 9.2: Block I/O write request */
   unit_begin("Set block I/O write request");
@@ -718,7 +664,6 @@ static void test_block_io_interface(void) {
   xMemFree((Addr_t *) request);
   unit_end();
 
-
   /* Test 9.3: Write block data */
   unit_begin("Write block data");
   bytesToWrite = BLOCK_SIZE_STANDARD;
@@ -728,7 +673,6 @@ static void test_block_io_interface(void) {
   unit_assert_ok(xDeviceWrite(LOOPBACK_DEVICE_ID, &bytesToWrite, writeData));
   unit_assert_ok(xMemFree(writeData));
   unit_end();
-
 
   /* Test 9.4: Block I/O read request */
   unit_begin("Set block I/O read request");
@@ -742,7 +686,6 @@ static void test_block_io_interface(void) {
   unit_assert_ok(xDeviceConfigDevice(LOOPBACK_DEVICE_ID, &configSize, (Addr_t *) request));
   xMemFree((Addr_t *) request);
   unit_end();
-
 
   /* Test 9.5: Read block data */
   unit_begin("Read block data");
@@ -769,9 +712,7 @@ static void test_large_data_transfers(void) {
   Addr_t *readData;
   HalfWord_t i;
 
-
   unit_print("--- Section 10: Large Data Transfers ---");
-
 
   /* Test 10.1: Maximum size write */
   unit_begin("Write maximum buffer size");
@@ -794,7 +735,6 @@ static void test_large_data_transfers(void) {
   unit_assert_ok(xMemFree(writeData));
   unit_end();
 
-
   /* Test 10.2: Maximum size read */
   unit_begin("Read maximum buffer size");
   bytesRead = TEST_DATA_LARGE;
@@ -811,7 +751,6 @@ static void test_large_data_transfers(void) {
 
   unit_assert_ok(xMemFree(readData));
   unit_end();
-
 
   /* Test 10.3: Multiple large transfers */
   unit_begin("Multiple sequential large transfers");

@@ -45,4 +45,4 @@
   #ifdef __cplusplus
     }
   #endif
-#endif
+#endif /* ifndef TIMER_H_ */

@@ -74,5 +74,5 @@
     #ifdef __cplusplus
       }
     #endif
-  #endif
-#endif
+  #endif /* if defined(CONFIG_ENABLE_IO_SUBSYSTEM) */
+#endif /* ifndef DEVICE_H_ */

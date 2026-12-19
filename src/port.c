@@ -15,36 +15,61 @@
 #include "port.h"
 #if defined(CMSIS_ARCH_CORTEXM)
   static volatile Ticks_t sysTicks = 0x0u;
+
+
   void SysTick_Handler(void) {
     sysTicks++;
+
     return;
   }
-#endif
+
+
+#endif /* if defined(CMSIS_ARCH_CORTEXM) */
 #if defined(POSIX_ARCH_OTHER)
   static Base_t interruptsEnabled = true;
+
+
   Base_t __PortInterruptsEnabled__(void) {
     return(interruptsEnabled);
   }
+
+
   void __PortSetInterrupts__(const Base_t enabled_) {
     interruptsEnabled = enabled_;
+
     return;
   }
-#endif
+
+
+#endif /* if defined(POSIX_ARCH_OTHER) */
+
+
 Ticks_t __PortGetSysTicks__(void) {
 #if defined(PORT_ARCH_ARDUINO)
+
     return(millis());
+
 #elif defined(ARDUINO_ARCH_ESP32) || defined(ESP32)
+
     return((Ticks_t) (esp_timer_get_time() / 0x3E8));
+
 #elif defined(CMSIS_ARCH_CORTEXM)
+
     return(sysTicks);
+
 #elif defined(POSIX_ARCH_OTHER)
     struct timeval t = {
       0x0u
     };
+
     gettimeofday(&t, null);
+
     return((t.tv_sec) * MS_PER_SECOND + (t.tv_usec) / MS_PER_SECOND);
-#endif
+
+#endif /* if defined(PORT_ARCH_ARDUINO) */
 }
+
+
 Return_t __PortInit__(void) {
   FUNCTION_ENTER;
 #if defined(PORT_ARCH_ARDUINO)

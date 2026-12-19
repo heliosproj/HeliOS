@@ -50,4 +50,4 @@
   #ifdef __cplusplus
     }
   #endif
-#endif
+#endif /* ifndef QUEUE_H_ */

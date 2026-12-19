@@ -29,8 +29,8 @@
     #undef UNIT_NAME_LENGTH
   #endif /* if defined(UNIT_NAME_LENGTH) */
   #define UNIT_NAME_LENGTH 0x40 /* 64 */
-  /* Test framework limits (tests and assertions are stored in arrays that
-   * grow as needed, so there is no limit on their number) */
+
+  /* Test framework limits (tests and assertions are stored in arrays that grow as needed, so there is no limit on their number) */
   #define MAX_EXPRESSION_LENGTH 128
   #define MAX_FILE_PATH_LENGTH 256
 
@@ -94,14 +94,17 @@
   void unit_begin(const char *name_);
   void unit_end(void);
   void unit_exit(void);
+
   /* Legacy test function */
   void unit_try(int expr_);
+
   /* Output function */
   void unit_print(const char *msg_);
+
   /* Assertion implementation functions (called by macros) */
   void unit_assert_equal_impl(const char *file_, int line_, unsigned long actual_, unsigned long expected_, const char *actual_expr_, const char *expected_expr_
     );
-    void unit_assert_not_equal_impl(const char *file_, int line_, unsigned long actual_, unsigned long expected_, const char *actual_expr_, const char *
+  void unit_assert_not_equal_impl(const char *file_, int line_, unsigned long actual_, unsigned long expected_, const char *actual_expr_, const char *
     expected_expr_);
   void unit_assert_null_impl(const char *file_, int line_, const void *ptr_, const char *ptr_expr_);
   void unit_assert_not_null_impl(const char *file_, int line_, const void *ptr_, const char *ptr_expr_);

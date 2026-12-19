@@ -28,10 +28,12 @@
 #define TEST_BUFFER_SIZE_MEDIUM 64
 #define TEST_BUFFER_SIZE_LARGE 256
 #define TEST_PATH_BUFFER_SIZE 512
+
 /* Test constants - String comparison */
 #define STRCMP_EQUAL 0
-#define STRCMP_LESS_THAN 255  /* -1 as unsigned byte (0xFF) */
+#define STRCMP_LESS_THAN 255 /* -1 as unsigned byte (0xFF) */
 #define STRCMP_GREATER_THAN 1
+
 /* External function declarations */
 extern Size_t __strnlen__(const Byte_t *str_, const Size_t size_);
 extern Return_t __strcpy__(Byte_t *dest_, const Byte_t *src_, const Size_t size_);
@@ -47,6 +49,7 @@ extern Base_t __path_is_absolute__(const Byte_t *path_, const Size_t size_);
 extern Return_t __path_dirname__(Byte_t *dest_, const Byte_t *path_, const Size_t destSize, const Size_t pathSize);
 extern Return_t __path_basename__(Byte_t *dest_, const Byte_t *path_, const Size_t destSize, const Size_t pathSize);
 extern void __ConsoleStateClear__(void);
+
 /* Helper function prototypes */
 static void test_strlen_basic(void);
 static void test_strlen_edge_cases(void);
@@ -229,6 +232,7 @@ static void test_strlen_edge_cases(void) {
 
   /* Test 1.2.2: Long string */
   unit_begin("__strnlen__ - Long string (255 chars)");
+
   for(i = 0; i < 255; i++) {
     longString[i] = 'x';
   }
@@ -399,6 +403,7 @@ static void test_strncpy_basic(void) {
   result = __strncpy__(dest, (const Byte_t *) "hello", 10);
   unit_assert_ok(result);
   unit_assert_equal(__strncmp__(dest, (const Byte_t *) "hello", TEST_BUFFER_SIZE_SMALL), 0);
+
   /* Verify padding with nulls */
   for(i = 5; i < 10; i++) {
     unit_assert_equal(dest[i], '\0');
@@ -411,6 +416,7 @@ static void test_strncpy_basic(void) {
   __memset__(dest, 'X', TEST_BUFFER_SIZE_MEDIUM);
   result = __strncpy__(dest, (const Byte_t *) "hello", 5);
   unit_assert_ok(result);
+
   /* Should copy "hello" with null padding */
   unit_assert_equal(__strncmp__(dest, (const Byte_t *) "hello", 5), 0);
   unit_end();
@@ -600,6 +606,7 @@ static void test_strcmp_edge_cases(void) {
 
   /* Test 4.2.6: Very long strings */
   unit_begin("__strncmp__ - Very long equal strings");
+
   for(i = 0; i < 127; i++) {
     long1[i] = 'x';
     long2[i] = 'x';
@@ -1350,8 +1357,7 @@ static void test_path_normalize_null_pointer(void) {
 
 
 /* A simple model of the normalisation rules: split on '/', drop empty and "."
- * components, let ".." remove the previous component (or nothing at the top),
- * keep a leading '/', and give "/" when nothing is left. */
+ * components, let ".." remove the previous component (or nothing at the top), keep a leading '/', and give "/" when nothing is left. */
 static void ref_normalize(const char *in_, char *out_) {
   char segs[CONFIG_FS_MAX_PATH_LENGTH][CONFIG_FS_MAX_PATH_LENGTH + 1];
   size_t count = 0;
@@ -1359,7 +1365,6 @@ static void ref_normalize(const char *in_, char *out_) {
   size_t len = strlen(in_);
   size_t start = 0;
   size_t n = 0;
-
 
   i = ('/' == in_[0]) ? 1 : 0;
 
@@ -1417,11 +1422,9 @@ static void test_path_normalize_reference(void) {
   size_t i = 0;
   int round = 0;
 
-
   unit_print("--- Section 10.4: __path_normalize__ Against a Reference ---");
 
-  /* Random paths made of 'a', 'b', '.' and '/', of every length up to the
-   * longest path accepted, compared with the model above */
+  /* Random paths made of 'a', 'b', '.' and '/', of every length up to the longest path accepted, compared with the model above */
   unit_begin("__path_normalize__ - matches a reference on random paths");
 
   for(round = 0; round < 4000; round++) {
@@ -1589,8 +1592,7 @@ static void test_path_dirname_basic(void) {
   unit_assert_equal(__strncmp__(dest, (const Byte_t *) "/home/user", TEST_BUFFER_SIZE_LARGE), 0);
   unit_end();
 
-  /* Test 12.1.2: Root level file. The directory holding "/file.txt" is the
-   * root, "/" (what "cd .." from a first-level directory relies on). */
+  /* Test 12.1.2: Root level file. The directory holding "/file.txt" is the root, "/" (what "cd .." from a first-level directory relies on). */
   unit_begin("__path_dirname__ - Root level file");
   result = __path_dirname__(dest, (const Byte_t *) "/file.txt", TEST_PATH_BUFFER_SIZE, 10);
   unit_assert_ok(result);
@@ -1608,8 +1610,8 @@ static void test_path_dirname_basic(void) {
   unit_begin("__path_dirname__ - Directory path");
   result = __path_dirname__(dest, (const Byte_t *) "/home/user/", TEST_PATH_BUFFER_SIZE, 12);
   unit_assert_ok(result);
-  /* Either reading is defensible: the POSIX answer "/home", or the path with
-   * its trailing slash dropped, "/home/user". Anything else is wrong. */
+
+  /* Either reading is defensible: the POSIX answer "/home", or the path with its trailing slash dropped, "/home/user". Anything else is wrong. */
   unit_assert_true((0 == __strncmp__(dest, (const Byte_t *) "/home", TEST_BUFFER_SIZE_LARGE)) || (0 == __strncmp__(dest,
     (const Byte_t *) "/home/user", TEST_BUFFER_SIZE_LARGE)));
   unit_end();
@@ -1741,6 +1743,7 @@ static void test_path_basename_edge_cases(void) {
   unit_begin("__path_basename__ - Path with trailing slash");
   result = __path_basename__(dest, (const Byte_t *) "/home/user/", TEST_PATH_BUFFER_SIZE, 12);
   unit_assert_ok(result);
+
   /* Behavior may vary - could be empty or "user" - but nothing else */
   unit_assert_true((0 == __strncmp__(dest, (const Byte_t *) "", TEST_BUFFER_SIZE_LARGE)) || (0 == __strncmp__(dest,
     (const Byte_t *) "user", TEST_BUFFER_SIZE_LARGE)));
@@ -1818,29 +1821,20 @@ static void test_path_basename_null_pointers(void) {
 /* ============================================================================
  * SECTION 14: NON-NULL-TERMINATED STRING TESTS
  * ============================================================================
- * Every string and path helper takes an explicit size for each string it
- * reads. The contract these tests hold the helpers to is the one those size
- * parameters exist for: a string may fill its whole buffer without a null
- * terminator, and a helper must never read a byte at or beyond the size it was
- * given.
+ * Every string and path helper takes an explicit size for each string it reads. The contract these tests hold the helpers to is the one those size parameters
+ * exist for: a string may fill its whole buffer without a null terminator, and a helper must never read a byte at or beyond the size it was given.
  *
  * TEST METHODOLOGY:
- * Each test places an 8-byte string with no terminator in a larger buffer and
- * puts a different, non-null byte ('Z' or '/') straight after it, followed by
- * the terminator. A helper that honours its size parameter never sees that
- * byte; a helper that reads past the size picks it up and its result changes,
- * so the over-read shows up as a wrong answer rather than going unnoticed.
+ * Each test places an 8-byte string with no terminator in a larger buffer and puts a different, non-null byte ('Z' or '/') straight after it, followed by the
+ * terminator. A helper that honours its size parameter never sees that byte; a helper that reads past the size picks it up and its result changes, so the
+ * over-read shows up as a wrong answer rather than going unnoticed.
  *
- * Helpers that have no size for a given string (the source of __strcat__())
- * are tested with a terminated string and with a destination size that
- * truncates, to check they never write past the size they were given.
+ * Helpers that have no size for a given string (the source of __strcat__()) are tested with a terminated string and with a destination size that truncates, to
+ * check they never write past the size they were given.
  * ============================================================================
  */
-
-
 static void test_non_null_terminated_strings(void) {
-  /* An 8-byte string with no terminator, followed by a byte a bounded reader
-   * must never see. */
+  /* An 8-byte string with no terminator, followed by a byte a bounded reader must never see. */
   static const Byte_t text8Z[] = {
     'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'Z', '\0'
   };
@@ -1863,7 +1857,6 @@ static void test_non_null_terminated_strings(void) {
   Byte_t *ptr;
   Size_t i;
 
-
   unit_print("=== SECTION 14: NON-NULL-TERMINATED STRING TESTS ===");
   unit_print("--- A helper must never read at or beyond the size it is given ---");
 
@@ -1878,8 +1871,7 @@ static void test_non_null_terminated_strings(void) {
   unit_end();
 
   /* ========================================================================
-   * TEST 14.2: __strncmp__() ignores bytes beyond the size
-   * The strings differ only in the byte after the first eight.
+   * TEST 14.2: __strncmp__() ignores bytes beyond the size The strings differ only in the byte after the first eight.
    * ======================================================================== */
   unit_begin("__strncmp__() should handle non-null-terminated strings");
   cmp = __strncmp__(text8Z, text8Y, 8);
@@ -1895,13 +1887,14 @@ static void test_non_null_terminated_strings(void) {
   unit_end();
 
   /* ========================================================================
-   * TEST 14.4: __strcpy__() copies a terminated source and never writes past
-   * the destination size, terminating what it copied.
+   * TEST 14.4: __strcpy__() copies a terminated source and never writes past the destination size, terminating what it copied.
    * ======================================================================== */
   unit_begin("__strcpy__() should handle non-null-terminated source");
+
   for(i = 0; i < 32; i++) {
     dest_buffer[i] = 0xCCu;
   }
+
   result = __strcpy__(dest_buffer, text8Z, 32);
   unit_assert_ok(result);
   unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) "ABCDEFGHZ", 32), STRCMP_EQUAL);
@@ -1909,6 +1902,7 @@ static void test_non_null_terminated_strings(void) {
   for(i = 0; i < 32; i++) {
     dest_buffer[i] = 0xCCu;
   }
+
   result = __strcpy__(dest_buffer, text8Z, 5);
   unit_assert_ok(result);
   unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) "ABCD", 32), STRCMP_EQUAL);
@@ -1916,13 +1910,14 @@ static void test_non_null_terminated_strings(void) {
   unit_end();
 
   /* ========================================================================
-   * TEST 14.5: __strncpy__() copies exactly size bytes from an unterminated
-   * source and touches nothing after them.
+   * TEST 14.5: __strncpy__() copies exactly size bytes from an unterminated source and touches nothing after them.
    * ======================================================================== */
   unit_begin("__strncpy__() should handle non-null-terminated source (SAFE)");
+
   for(i = 0; i < 32; i++) {
     dest_buffer[i] = 0xCCu;
   }
+
   result = __strncpy__(dest_buffer, text8Z, 8);
   unit_assert_ok(result);
   unit_assert_equal(__strncmp__(dest_buffer, text8Z, 8), STRCMP_EQUAL);
@@ -1930,13 +1925,14 @@ static void test_non_null_terminated_strings(void) {
   unit_end();
 
   /* ========================================================================
-   * TEST 14.6: __strcat__() refuses a destination that already fills its
-   * size (no room for even the terminator) and leaves it untouched.
+   * TEST 14.6: __strcat__() refuses a destination that already fills its size (no room for even the terminator) and leaves it untouched.
    * ======================================================================== */
   unit_begin("__strcat__() should handle non-null-terminated destination");
+
   for(i = 0; i < 8; i++) {
     dest_buffer[i] = (Byte_t) ('X' + i);
   }
+
   dest_buffer[8] = 'Q';
   dest_buffer[9] = '\0';
   result = __strcat__(dest_buffer, (const Byte_t *) "Y", 8);
@@ -1950,13 +1946,14 @@ static void test_non_null_terminated_strings(void) {
   unit_end();
 
   /* ========================================================================
-   * TEST 14.7: __strcat__() appends a terminated source and truncates at the
-   * destination size without writing past it.
+   * TEST 14.7: __strcat__() appends a terminated source and truncates at the destination size without writing past it.
    * ======================================================================== */
   unit_begin("__strcat__() should handle non-null-terminated source");
+
   for(i = 0; i < 32; i++) {
     dest_buffer[i] = 0xCCu;
   }
+
   dest_buffer[0] = 'X';
   dest_buffer[1] = '\0';
   result = __strcat__(dest_buffer, text8Z, 32);
@@ -1966,6 +1963,7 @@ static void test_non_null_terminated_strings(void) {
   for(i = 0; i < 32; i++) {
     dest_buffer[i] = 0xCCu;
   }
+
   dest_buffer[0] = 'X';
   dest_buffer[1] = '\0';
   result = __strcat__(dest_buffer, text8Z, 5);
@@ -1975,8 +1973,7 @@ static void test_non_null_terminated_strings(void) {
   unit_end();
 
   /* ========================================================================
-   * TEST 14.8: __strnchr__() does not find a character that lies just past
-   * the size it was given.
+   * TEST 14.8: __strnchr__() does not find a character that lies just past the size it was given.
    * ======================================================================== */
   unit_begin("__strnchr__() should handle non-null-terminated string");
   ptr = __strnchr__(text8Z, 'Z', 8);
@@ -1986,8 +1983,7 @@ static void test_non_null_terminated_strings(void) {
   unit_end();
 
   /* ========================================================================
-   * TEST 14.9: __strnrchr__() does not find a character that lies just past
-   * the size it was given.
+   * TEST 14.9: __strnrchr__() does not find a character that lies just past the size it was given.
    * ======================================================================== */
   unit_begin("__strnrchr__() should handle non-null-terminated string");
   ptr = __strnrchr__(text8Z, 'Z', 8);
@@ -2002,23 +1998,25 @@ static void test_non_null_terminated_strings(void) {
    * "ABCDEFG/file".
    * ======================================================================== */
   unit_begin("__path_join__() should handle non-null-terminated base");
+
   for(i = 0; i < 32; i++) {
     dest_buffer[i] = 0xCCu;
   }
+
   result = __path_join__(dest_buffer, base8Z, (const Byte_t *) "file", 32, 8, 5);
   unit_assert_ok(result);
   unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) "ABCDEFG/file", 32), STRCMP_EQUAL);
   unit_end();
 
   /* ========================================================================
-   * TEST 14.11: __path_join__() with an unterminated 8-byte path component
-   * followed by 'Z', both relative and absolute. Only pathSize bytes belong to
-   * the path.
+   * TEST 14.11: __path_join__() with an unterminated 8-byte path component followed by 'Z', both relative and absolute. Only pathSize bytes belong to the path.
    * ======================================================================== */
   unit_begin("__path_join__() should handle non-null-terminated path");
+
   for(i = 0; i < 32; i++) {
     dest_buffer[i] = 0xCCu;
   }
+
   result = __path_join__(dest_buffer, (const Byte_t *) "/home", text8Z, 32, 6, 8);
   unit_assert_ok(result);
   unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) "/home/ABCDEFGH", 32), STRCMP_EQUAL);
@@ -2026,19 +2024,19 @@ static void test_non_null_terminated_strings(void) {
   for(i = 0; i < 32; i++) {
     dest_buffer[i] = 0xCCu;
   }
+
   result = __path_join__(dest_buffer, (const Byte_t *) "/home", absolute8Z, 32, 6, 8);
   unit_assert_ok(result);
   unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) "/BCDEFGH", 32), STRCMP_EQUAL);
   unit_end();
 
   /* ========================================================================
-   * TEST 14.12: __path_normalize__() given an 8-byte buffer that the path
-   * fills completely. The byte after the buffer is not part of the path and
-   * must be neither read into the result nor overwritten; the path itself is
-   * already normal, so it must not change either (an error is acceptable,
-   * turning it into something else is not).
+   * TEST 14.12: __path_normalize__() given an 8-byte buffer that the path fills completely. The byte after the buffer is not part of the path and must be
+   * neither read into the result nor overwritten; the path itself is already normal, so it must not change either (an error is acceptable, turning it into
+   * something else is not).
    * ======================================================================== */
   unit_begin("__path_normalize__() should handle non-null-terminated path");
+
   for(i = 0; i < 32; i++) {
     dest_buffer[i] = 0xCCu;
   }
@@ -2046,6 +2044,7 @@ static void test_non_null_terminated_strings(void) {
   for(i = 0; i < 8; i++) {
     dest_buffer[i] = text8Z[i];
   }
+
   dest_buffer[8] = 'Z';
   dest_buffer[9] = '\0';
   (void) __path_normalize__(dest_buffer, 8);
@@ -2063,14 +2062,15 @@ static void test_non_null_terminated_strings(void) {
   unit_end();
 
   /* ========================================================================
-   * TEST 14.14: __path_dirname__() of the unterminated "ABCDEFGH" followed by
-   * a slash. The slash lies outside the path, so the path has no directory
-   * part and the result is ".".
+   * TEST 14.14: __path_dirname__() of the unterminated "ABCDEFGH" followed by a slash. The slash lies outside the path, so the path has no directory part and
+   * the result is ".".
    * ======================================================================== */
   unit_begin("__path_dirname__() should handle non-null-terminated path");
+
   for(i = 0; i < 32; i++) {
     dest_buffer[i] = 0xCCu;
   }
+
   result = __path_dirname__(dest_buffer, text8Slash, 32, 8);
   unit_assert_ok(result);
   unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) ".", 32), STRCMP_EQUAL);
@@ -2081,9 +2081,11 @@ static void test_non_null_terminated_strings(void) {
    * 'Z'. The whole path is the base name: "ABCDEFGH".
    * ======================================================================== */
   unit_begin("__path_basename__() should handle non-null-terminated path");
+
   for(i = 0; i < 32; i++) {
     dest_buffer[i] = 0xCCu;
   }
+
   result = __path_basename__(dest_buffer, text8Z, 32, 8);
   unit_assert_ok(result);
   unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) "ABCDEFGH", 32), STRCMP_EQUAL);

@@ -33,7 +33,6 @@ void layout_harness(void) {
   int i = 0;
   char name[0x60];
 
-
   /* An application reads these structs through HeliOS.h while the kernel writes them through types.h. Any difference in a field's offset or size, or in a
    * struct's size, means the application reads the wrong bytes. */
   for(i = 0; null != structNames[i]; i++) {

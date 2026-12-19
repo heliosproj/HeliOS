@@ -52,4 +52,4 @@
   #ifdef __cplusplus
     }
   #endif
-#endif
+#endif /* ifndef STREAM_H_ */

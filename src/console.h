@@ -122,6 +122,7 @@
     } ConsoleState_t;
     typedef struct ConsoleCommand_s {
       const Byte_t *name;
+
       Return_t (*handler)(const Byte_t *);
       const Byte_t *description;
     } ConsoleCommand_t;
@@ -171,5 +172,5 @@
     #ifdef __cplusplus
       }
     #endif
-  #endif
-#endif
+  #endif /* if defined(CONFIG_ENABLE_IO_SUBSYSTEM) */
+#endif /* ifndef CONSOLE_H_ */

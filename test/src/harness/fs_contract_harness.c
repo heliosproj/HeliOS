@@ -126,7 +126,6 @@ typedef struct CtEntry_s {
   Word_t size;
 } CtEntry_t;
 
-
 /* Driver registration functions and the suite's state reset (test.c) */
 extern Return_t RAMDISK0_self_register(void);
 extern Return_t BLOCKDEV_self_register(void);
@@ -173,12 +172,10 @@ static void ct_put32(Byte_t *p_, Word_t v_) {
 }
 
 
-/* Pseudo-random bytes that do not repeat every 256 or every cluster, so a
- * byte that lands at the wrong offset is always noticed */
+/* Pseudo-random bytes that do not repeat every 256 or every cluster, so a byte that lands at the wrong offset is always noticed */
 static void ct_fill(Byte_t *buf_, Word_t len_, Word_t seed_) {
   Word_t x = (seed_ * 2654435761u) + 1u;
   Word_t i = 0u;
-
 
   for(i = 0u; i < len_; i++) {
     x = (x * 1103515245u) + 12345u;
@@ -192,7 +189,6 @@ static Base_t ct_config(Word_t blockSize_, Word_t blocks_) {
   BlockDeviceConfig_t *cfg = null;
   Size_t size = sizeof(BlockDeviceConfig_t);
   Base_t ok = false;
-
 
   if(OK(xMemAlloc((volatile Addr_t **) &cfg, sizeof(BlockDeviceConfig_t)))) {
     cfg->command = BLOCK_CMD_CONFIG;
@@ -214,7 +210,7 @@ static Base_t ct_config(Word_t blockSize_, Word_t blocks_) {
 
 static Base_t ct_devices(void) {
   return(OK(xDeviceRegisterDevice(RAMDISK0_self_register)) && OK(xDeviceInitDevice(CT_RAMDISK_UID)) && OK(xDeviceRegisterDevice(BLOCKDEV_self_register)) &&
-    OK(xDeviceInitDevice(CT_BLOCKDEV_UID)) && ct_config(CONFIG_DEFAULT_SECTOR_SIZE, CT_DEVICE_BLOCKS));
+         OK(xDeviceInitDevice(CT_BLOCKDEV_UID)) && ct_config(CONFIG_DEFAULT_SECTOR_SIZE, CT_DEVICE_BLOCKS));
 }
 
 
@@ -239,7 +235,6 @@ static Base_t ct_address(Word_t sector_) {
   BlockDeviceCommand_t cmd;
   Size_t size = sizeof(BlockDeviceCommand_t);
 
-
   memset(&cmd, 0, sizeof(cmd));
   cmd.command = BLOCK_CMD_SET_ADDRESS;
   cmd.blockNumber = sector_;
@@ -254,7 +249,6 @@ static Base_t ct_raw_read(Word_t sector_, Byte_t *out_) {
   Size_t size = CT_SECTOR_BYTES;
   Byte_t *data = null;
   Base_t ok = false;
-
 
   if(ct_address(sector_) && OK(xDeviceRead(CT_BLOCKDEV_UID, &size, (Addr_t **) &data)) && (null != data)) {
     if(CT_SECTOR_BYTES == size) {
@@ -271,7 +265,6 @@ static Base_t ct_raw_read(Word_t sector_, Byte_t *out_) {
 
 static Base_t ct_raw_write(Word_t sector_, const Byte_t *in_) {
   Size_t size = CT_SECTOR_BYTES;
-
 
   return(ct_address(sector_) && OK(xDeviceWrite(CT_BLOCKDEV_UID, &size, (Addr_t *) in_)));
 }
@@ -292,7 +285,6 @@ static Base_t ct_patch(Word_t sector_, Word_t offset_, const Byte_t *bytes_, Wor
 static Base_t ct_patch16(Word_t sector_, Word_t offset_, Word_t value_) {
   Byte_t b[2];
 
-
   ct_put16(b, value_);
 
   return(ct_patch(sector_, offset_, b, 2u));
@@ -301,7 +293,6 @@ static Base_t ct_patch16(Word_t sector_, Word_t offset_, Word_t value_) {
 
 static Base_t ct_patch32(Word_t sector_, Word_t offset_, Word_t value_) {
   Byte_t b[4];
-
 
   ct_put32(b, value_);
 
@@ -314,7 +305,6 @@ static Word_t ct_disk_hash(void) {
   Word_t h = 2166136261u;
   Word_t s = 0u;
   Word_t i = 0u;
-
 
   for(s = 0u; s < CT_DEVICE_BLOCKS; s++) {
     if(!ct_raw_read(s, ct_sector2)) {
@@ -335,7 +325,6 @@ static Word_t ct_heap_free(void) {
   MemoryRegionStats_t *stats = null;
   Word_t v = 0u;
 
-
   if(OK(xMemGetHeapStats(&stats)) && (null != stats)) {
     v = stats->availableSpaceInBytes;
     (void) xMemFree((Addr_t *) stats);
@@ -349,7 +338,6 @@ static Word_t ct_kernel_free(void) {
   MemoryRegionStats_t *stats = null;
   Word_t v = 0u;
 
-
   if(OK(xMemGetKernelStats(&stats)) && (null != stats)) {
     v = stats->availableSpaceInBytes;
     (void) xMemFree((Addr_t *) stats);
@@ -359,8 +347,7 @@ static Word_t ct_kernel_free(void) {
 }
 
 
-/* Disk contents plus heap and kernel free space: a rejected call must leave
- * all three exactly as they were */
+/* Disk contents plus heap and kernel free space: a rejected call must leave all three exactly as they were */
 static void ct_snap(CtSnap_t *s_) {
   s_->hash = ct_disk_hash();
   s_->heap = ct_heap_free();
@@ -375,14 +362,13 @@ static void ct_snap(CtSnap_t *s_) {
           unit_assert_equal(after_.hash, (before_).hash); \
           unit_assert_equal(after_.heap, (before_).heap); \
           unit_assert_equal(after_.kernel, (before_).kernel); \
-        } while(0)
+        } while (0)
 
 
 /* Create a new file holding len_ bytes (one write call) */
 static Base_t ct_put(Volume_t *vol_, const char *path_, const Byte_t *data_, Word_t len_) {
   File_t *f = null;
   Base_t ok = false;
-
 
   if(OK(xFileOpen(&f, vol_, CT_PATH(path_), FS_MODE_CREATE | FS_MODE_WRITE)) && (null != f)) {
     ok = true;
@@ -400,8 +386,7 @@ static Base_t ct_put(Volume_t *vol_, const char *path_, const Byte_t *data_, Wor
 }
 
 
-/* Open read-only and compare size and every byte. Large files are read in
- * CT_CHUNK pieces, whose ends never fall on a cluster boundary. */
+/* Open read-only and compare size and every byte. Large files are read in CT_CHUNK pieces, whose ends never fall on a cluster boundary. */
 static Base_t ct_check(Volume_t *vol_, const char *path_, const Byte_t *expect_, Word_t len_) {
   File_t *f = null;
   Byte_t *d = null;
@@ -410,7 +395,6 @@ static Base_t ct_check(Volume_t *vol_, const char *path_, const Byte_t *expect_,
   Word_t n = 0u;
   Word_t pos = 0u;
   Base_t ok = false;
-
 
   if(OK(xFileOpen(&f, vol_, CT_PATH(path_), FS_MODE_READ)) && (null != f)) {
     if(OK(xFileGetSize(f, &size)) && (size == len_)) {
@@ -451,7 +435,6 @@ static Word_t ct_info_size(Volume_t *vol_, const char *path_) {
   DirEntry_t *e = null;
   Word_t v = CT_NONE;
 
-
   if(OK(xFileGetInfo(vol_, CT_PATH(path_), &e)) && (null != e)) {
     v = e->size;
     (void) xMemFree((Addr_t *) e);
@@ -466,7 +449,6 @@ static int ct_info_isdir(Volume_t *vol_, const char *path_) {
   DirEntry_t *e = null;
   int v = -1;
 
-
   if(OK(xFileGetInfo(vol_, CT_PATH(path_), &e)) && (null != e)) {
     v = e->isDirectory ? 1 : 0;
     (void) xMemFree((Addr_t *) e);
@@ -478,7 +460,6 @@ static int ct_info_isdir(Volume_t *vol_, const char *path_) {
 
 static Base_t ct_exists(Volume_t *vol_, const char *path_) {
   Base_t exists = false;
-
 
   if(ERROR(xFileExists(vol_, CT_PATH(path_), &exists))) {
     return(false);
@@ -492,7 +473,6 @@ static Word_t ct_free(Volume_t *vol_) {
   VolumeInfo_t *info = null;
   Word_t v = CT_NONE;
 
-
   if(OK(xFSGetVolumeInfo(vol_, &info)) && (null != info)) {
     v = info->freeClusters;
     (void) xMemFree((Addr_t *) info);
@@ -505,7 +485,6 @@ static Word_t ct_free(Volume_t *vol_) {
 static Base_t ct_ieq(const char *a_, const char *b_) {
   char x = 0;
   char y = 0;
-
 
   while(('\0' != *a_) && ('\0' != *b_)) {
     x = *a_;
@@ -531,14 +510,12 @@ static Base_t ct_ieq(const char *a_, const char *b_) {
 }
 
 
-/* List a directory into ct_ls_entries, reading at most CT_LIST_CAP entries
- * so a directory that never ends cannot hang the suite */
+/* List a directory into ct_ls_entries, reading at most CT_LIST_CAP entries so a directory that never ends cannot hang the suite */
 static int ct_ls(Volume_t *vol_, const char *path_) {
   Dir_t *dir = null;
   DirEntry_t *e = null;
   Word_t i = 0u;
   int result = CT_LS_FAILED;
-
 
   ct_ls_count = 0u;
 
@@ -571,12 +548,10 @@ static int ct_ls(Volume_t *vol_, const char *path_) {
 }
 
 
-/* How many listed entries carry this name (case-insensitive: 8.3 names are
- * stored in upper case) */
+/* How many listed entries carry this name (case-insensitive: 8.3 names are stored in upper case) */
 static Word_t ct_ls_has(const char *name_) {
   Word_t i = 0u;
   Word_t n = 0u;
-
 
   for(i = 0u; i < ct_ls_count; i++) {
     if(ct_ieq(ct_ls_entries[i].name, name_)) {
@@ -599,10 +574,9 @@ static Word_t ct_ls_blank(void) {
   Word_t i = 0u;
   Word_t n = 0u;
 
-
   for(i = 0u; i < ct_ls_count; i++) {
-    if(('\0' == ct_ls_entries[i].name[0]) || (' ' == ct_ls_entries[i].name[0]) || ('.' == ct_ls_entries[i].name[0] && '\0' != ct_ls_entries[i].name[1] &&
-      '.' != ct_ls_entries[i].name[1])) {
+    if(('\0' == ct_ls_entries[i].name[0]) || (' ' == ct_ls_entries[i].name[0]) || (('.' == ct_ls_entries[i].name[0]) && ('\0' != ct_ls_entries[i].name[1]) &&
+      ('.' != ct_ls_entries[i].name[1]))) {
       n++;
     }
   }
@@ -618,7 +592,6 @@ static Word_t ct_ls_blank(void) {
 static Base_t ct_load_fat(void) {
   Word_t s = 0u;
   Word_t i = 0u;
-
 
   for(s = 0u; s < CT_FAT_SECTORS; s++) {
     if(!ct_raw_read(CT_FAT_START + s, ct_sector)) {
@@ -639,7 +612,6 @@ static Word_t ct_fat_free(void) {
   Word_t c = 0u;
   Word_t n = 0u;
 
-
   if(!ct_load_fat()) {
     return(CT_NONE);
   }
@@ -659,7 +631,6 @@ static Word_t ct_fat_beyond(void) {
   Word_t c = 0u;
   Word_t n = 0u;
 
-
   if(!ct_load_fat()) {
     return(CT_NONE);
   }
@@ -677,7 +648,6 @@ static Word_t ct_fat_beyond(void) {
 static int ct_chain(Word_t first_, Word_t *count_) {
   Word_t c = first_;
   Word_t n = 0u;
-
 
   for(;;) {
     if((c < 2u) || (c > CT_LAST_CLUSTER)) {
@@ -713,7 +683,6 @@ static Base_t ct_name_ok(const Byte_t *n_) {
   Word_t i = 0u;
   Byte_t c = 0u;
 
-
   if(' ' == n_[0]) {
     return(false);
   }
@@ -734,10 +703,8 @@ static Base_t ct_name_ok(const Byte_t *n_) {
 }
 
 
-/* Walks the FAT and every directory from the root. Returns CT_FSCK_OK or the
- * first problem found: chains that are too long or too short for the file
- * size, cross-linked or lost clusters, clusters outside the volume, FAT copies
- * that differ, bad "." and ".." entries, invalid or duplicate names. */
+/* Walks the FAT and every directory from the root. Returns CT_FSCK_OK or the first problem found: chains that are too long or too short for the file size,
+ * cross-linked or lost clusters, clusters outside the volume, FAT copies that differ, bad "." and ".." entries, invalid or duplicate names. */
 static int ct_fsck(void) {
   Word_t sp = 0u;
   Word_t f = 0u;
@@ -752,7 +719,6 @@ static int ct_fsck(void) {
   Word_t media = 0u;
   Base_t done = false;
   int rc = CT_FSCK_OK;
-
 
   if(!ct_raw_read(0u, ct_sector)) {
     return(CT_FSCK_IO);
@@ -811,7 +777,6 @@ static int ct_fsck(void) {
           Word_t ecl = (ct_le16(&e[20]) << 16) | ct_le16(&e[26]);
           Word_t esz = ct_le32(&e[28]);
 
-
           if(0x00u == e[0]) {
             done = true;
           } else if((0xE5u == e[0]) || (0x0Fu == (attr & 0x0Fu)) || (0u != (attr & 0x08u))) {
@@ -821,8 +786,7 @@ static int ct_fsck(void) {
               return(CT_FSCK_DOT);
             }
           } else if(0 == memcmp(e, "..         ", 11)) {
-            /* FAT32 wants 0 for a parent that is the root; the root cluster
-             * number is tolerated here and checked by its own test */
+            /* FAT32 wants 0 for a parent that is the root; the root cluster number is tolerated here and checked by its own test */
             if((CT_ROOT == dir) || ((CT_ROOT == parent) && (0u != ecl) && (CT_ROOT != ecl)) || ((CT_ROOT != parent) && (ecl != parent))) {
               return(CT_FSCK_DOTDOT);
             }
@@ -899,14 +863,12 @@ static int ct_fsck(void) {
 }
 
 
-/* "/dl000001/dl000002/..." followed by a short file name, exactly len_ bytes
- * long. dirs_ receives the number of directory components. */
+/* "/dl000001/dl000002/..." followed by a short file name, exactly len_ bytes long. dirs_ receives the number of directory components. */
 static void ct_long_path(Word_t len_, Word_t *dirs_) {
   Word_t k = (len_ - 2u) / 9u;
   Word_t fl = len_ - 1u - (9u * k);
   Word_t i = 0u;
   char *p = ct_path;
-
 
   for(i = 1u; i <= k; i++) {
     sprintf(p, "/dl%06lu", (unsigned long) i);
@@ -928,9 +890,8 @@ static void ct_long_path(Word_t len_, Word_t *dirs_) {
 /* ============================================================================
  * RAW DIRECTORY BUILDER
  *
- * Builds directories and entries straight on the disk, so the path tests do
- * not depend on xDirMake() and the listing tests can hold entries the kernel
- * never writes (long-name and volume-label entries).
+ * Builds directories and entries straight on the disk, so the path tests do not depend on xDirMake() and the listing tests can hold entries the kernel never
+ * writes (long-name and volume-label entries).
  * ============================================================================
  */
 static Word_t ct_cluster_sector(Word_t cluster_) {
@@ -942,7 +903,6 @@ static Base_t ct_raw_set_fat(Word_t cluster_, Word_t value_) {
   Word_t f = 0u;
   Word_t sector = CT_FAT_START + ((cluster_ * 4u) / CT_SECTOR_BYTES);
   Word_t offset = (cluster_ * 4u) % CT_SECTOR_BYTES;
-
 
   for(f = 0u; f < CONFIG_FS_FORMAT_NUM_FATS; f++) {
     if(!ct_raw_read(sector + (f * CT_FAT_SECTORS), ct_sector2)) {
@@ -975,7 +935,6 @@ static Base_t ct_raw_add_entry(Word_t dir_, const Byte_t *entry_) {
   Word_t s = 0u;
   Word_t i = 0u;
 
-
   for(s = 0u; s < CT_SPC; s++) {
     if(!ct_raw_read(ct_cluster_sector(dir_) + s, ct_sector2)) {
       return(false);
@@ -994,13 +953,11 @@ static Base_t ct_raw_add_entry(Word_t dir_, const Byte_t *entry_) {
 }
 
 
-/* A FAT32 directory made by hand: one cluster, "." and "..", an entry in
- * the parent. Returns its cluster, 0 on failure. */
+/* A FAT32 directory made by hand: one cluster, "." and "..", an entry in the parent. Returns its cluster, 0 on failure. */
 static Word_t ct_raw_mkdir(Word_t parent_, const char *name83_) {
   Byte_t e[CT_DIR_ENTRY];
   Word_t c = 0u;
   Word_t s = 0u;
-
 
   if(!ct_load_fat()) {
     return(0u);
@@ -1041,7 +998,6 @@ static Word_t ct_raw_deep(Word_t depth_) {
   Word_t i = 0u;
   Word_t parent = CT_ROOT;
 
-
   for(i = 1u; (i <= depth_) && (0u != parent); i++) {
     sprintf(n, "DL%06lu   ", (unsigned long) i);
     parent = ct_raw_mkdir(parent, n);
@@ -1057,7 +1013,6 @@ static Base_t ct_raw_find(Word_t dir_, const char *name83_, Word_t *cluster_, Wo
   Word_t s = 0u;
   Word_t i = 0u;
   Word_t hops = 0u;
-
 
   if(!ct_load_fat()) {
     return(false);
@@ -1105,7 +1060,6 @@ static Return_t ct_try_create(Volume_t *vol_, const char *path_) {
   File_t *f = null;
   Return_t r = xFileOpen(&f, vol_, CT_PATH(path_), FS_MODE_CREATE | FS_MODE_WRITE);
 
-
   if(OK(r) && (null != f)) {
     (void) xFileWrite(f, 1u, CT_PATH("x"));
     (void) xFileClose(f);
@@ -1121,7 +1075,6 @@ static Base_t ct_put_chunks(Volume_t *vol_, const char *path_, const Byte_t *dat
   Word_t done = 0u;
   Word_t n = 0u;
   Base_t ok = false;
-
 
   if(OK(xFileOpen(&f, vol_, CT_PATH(path_), FS_MODE_CREATE | FS_MODE_WRITE)) && (null != f)) {
     ok = true;
@@ -1141,15 +1094,13 @@ static Base_t ct_put_chunks(Volume_t *vol_, const char *path_, const Byte_t *dat
 }
 
 
-/* Read len_ bytes in chunk_-sized reads through one handle into ct_b and
- * compare with expect_ */
+/* Read len_ bytes in chunk_-sized reads through one handle into ct_b and compare with expect_ */
 static Base_t ct_get_chunks(Volume_t *vol_, const char *path_, const Byte_t *expect_, Word_t len_, Word_t chunk_) {
   File_t *f = null;
   Byte_t *d = null;
   Word_t done = 0u;
   Word_t n = 0u;
   Base_t ok = false;
-
 
   if(OK(xFileOpen(&f, vol_, CT_PATH(path_), FS_MODE_READ)) && (null != f)) {
     ok = true;
@@ -1179,7 +1130,6 @@ static Base_t ct_read_eq(File_t *f_, Word_t n_, const Byte_t *expect_) {
   Byte_t *d = null;
   Base_t ok = false;
 
-
   if(OK(xFileRead(f_, n_, &d)) && (null != d)) {
     ok = (0 == memcmp(d, expect_, n_));
   }
@@ -1195,7 +1145,6 @@ static Base_t ct_read_eq(File_t *f_, Word_t n_, const Byte_t *expect_) {
 static Word_t ct_tell(File_t *f_) {
   Word_t pos = CT_NONE;
 
-
   if(ERROR(xFileTell(f_, &pos))) {
     return(CT_NONE);
   }
@@ -1207,7 +1156,6 @@ static Word_t ct_tell(File_t *f_) {
 static Word_t ct_size(File_t *f_) {
   Word_t size = CT_NONE;
 
-
   if(ERROR(xFileGetSize(f_, &size))) {
     return(CT_NONE);
   }
@@ -1218,7 +1166,6 @@ static Word_t ct_size(File_t *f_) {
 
 static int ct_eof(File_t *f_) {
   Base_t eof = false;
-
 
   if(ERROR(xFileEOF(f_, &eof))) {
     return(-1);
@@ -1241,9 +1188,7 @@ static void ct_section_format(void) {
   Word_t h0 = 0u;
   Base_t ok = false;
 
-
   unit_print("--- FS contract: xFSFormat ---");
-
 
   /* HeliOS.h xFSFormat @param volumeLabel_: "Must not be null." */
   unit_begin("xFSFormat - rejects a null label and writes nothing");
@@ -1254,7 +1199,6 @@ static void ct_section_format(void) {
   ct_assert_unchanged(before);
   unit_end();
 
-
   /* FAT32 spec: bytes 510-511 of the boot sector are 0x55 0xAA */
   unit_begin("xFSFormat - boot sector ends with the 0x55AA signature");
   unit_assert_true(ct_fresh_unmounted());
@@ -1262,7 +1206,6 @@ static void ct_section_format(void) {
   unit_assert_equal(ct_sector[CT_BS_SIG], 0x55u);
   unit_assert_equal(ct_sector[CT_BS_SIG + 1u], 0xAAu);
   unit_end();
-
 
   unit_begin("xFSFormat - BPB holds the CONFIG_FS_FORMAT geometry");
   unit_assert_true(ct_fresh_unmounted());
@@ -1276,7 +1219,6 @@ static void ct_section_format(void) {
   unit_assert_equal(ct_le32(&ct_sector[CT_BS_TOT_SEC32]), CONFIG_FAT_DEFAULT_TOTAL_SECTORS);
   unit_end();
 
-
   /* FAT32 spec: BPB_RootEntCnt, BPB_TotSec16, BPB_FATSz16 and BPB_FSVer are 0 */
   unit_begin("xFSFormat - FAT12/16-only BPB fields are zero");
   unit_assert_true(ct_fresh_unmounted());
@@ -1287,14 +1229,12 @@ static void ct_section_format(void) {
   unit_assert_equal(ct_le16(&ct_sector[CT_BS_FS_VER]), 0u);
   unit_end();
 
-
   /* FAT32 spec: BS_jmpBoot is EB ?? 90 or E9 ?? ?? */
   unit_begin("xFSFormat - jump instruction is EB xx 90 or E9 xx xx");
   unit_assert_true(ct_fresh_unmounted());
   unit_assert_true(ct_raw_read(0u, ct_sector));
   unit_assert_true(((0xEBu == ct_sector[CT_BS_JMP]) && (0x90u == ct_sector[CT_BS_JMP + 2u])) || (0xE9u == ct_sector[CT_BS_JMP]));
   unit_end();
-
 
   /* HeliOS.h xFSFormat: "The label is stored in the boot sector." */
   unit_begin("xFSFormat - stores the label, FAT32 type and boot sig");
@@ -1305,7 +1245,6 @@ static void ct_section_format(void) {
   unit_assert_equal(ct_sector[CT_BS_BOOT_SIG], 0x29u);
   unit_end();
 
-
   /* FAT32 spec: FAT[0] holds BPB_Media in its low byte, FAT[1] is EOC */
   unit_begin("xFSFormat - FAT[0] carries the media byte, FAT[1] is EOC");
   unit_assert_true(ct_fresh_unmounted());
@@ -1315,7 +1254,6 @@ static void ct_section_format(void) {
   unit_assert_equal(ct_fat[0], 0x0FFFFF00u | c);
   unit_assert_true(ct_fat[1] >= CT_EOC_MIN);
   unit_end();
-
 
   unit_begin("xFSFormat - root directory is one zeroed EOC cluster");
   unit_assert_true(ct_fresh_unmounted());
@@ -1338,13 +1276,11 @@ static void ct_section_format(void) {
   unit_assert_true(ok);
   unit_end();
 
-
   unit_begin("xFSFormat - every data cluster but the root is free");
   unit_assert_true(ct_fresh_unmounted());
   unit_assert_equal(ct_fat_free(), CT_FREE_AFTER_FORMAT);
   unit_assert_equal(ct_fat_beyond(), 0u);
   unit_end();
-
 
   unit_begin("xFSFormat - all FAT copies are identical");
   unit_assert_true(ct_fresh_unmounted());
@@ -1362,7 +1298,6 @@ static void ct_section_format(void) {
   unit_assert_true(ok);
   unit_end();
 
-
   unit_begin("xFSFormat - volume fits on the device and in the FAT");
   unit_assert_true(ct_fresh_unmounted());
   unit_assert_true(ct_raw_read(0u, ct_sector));
@@ -1370,9 +1305,7 @@ static void ct_section_format(void) {
   unit_assert_true(CT_FAT_ENTRIES >= (CT_DATA_CLUSTERS + 2u));
   unit_end();
 
-
-  /* FAT32 spec: BPB_FSInfo names a sector holding FSI_LeadSig 0x41615252,
-   * FSI_StrucSig 0x61417272 at 484 and FSI_TrailSig 0xAA550000 at 508 */
+  /* FAT32 spec: BPB_FSInfo names a sector holding FSI_LeadSig 0x41615252, FSI_StrucSig 0x61417272 at 484 and FSI_TrailSig 0xAA550000 at 508 */
   unit_begin("xFSFormat - writes the FSInfo sector named by BPB_FSInfo");
   unit_assert_true(ct_fresh_unmounted());
   unit_assert_true(ct_raw_read(0u, ct_sector));
@@ -1383,9 +1316,7 @@ static void ct_section_format(void) {
   unit_assert_equal(ct_le32(&ct_sector[508]), 0xAA550000u);
   unit_end();
 
-
-  /* FAT32 spec: BPB_BkBootSec names a sector holding a copy of the boot
-   * sector */
+  /* FAT32 spec: BPB_BkBootSec names a sector holding a copy of the boot sector */
   unit_begin("xFSFormat - writes the backup boot sector at BPB_BkBootSec");
   unit_assert_true(ct_fresh_unmounted());
   unit_assert_true(ct_raw_read(0u, ct_sector2));
@@ -1394,9 +1325,7 @@ static void ct_section_format(void) {
   unit_assert_equal(memcmp(ct_sector, ct_sector2, CT_SECTOR_BYTES), 0);
   unit_end();
 
-
-  /* HeliOS.h xFSFormat: "All existing data on the block device will be
-   * permanently lost." */
+  /* HeliOS.h xFSFormat: "All existing data on the block device will be permanently lost." */
   unit_begin("xFSFormat - reformatting erases every file and directory");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 5000u, 1u);
@@ -1412,7 +1341,6 @@ static void ct_section_format(void) {
   unit_assert_equal(ct_fat_free(), CT_FREE_AFTER_FORMAT);
   unit_end();
 
-
   /* HeliOS.h xFSFormat @return: ReturnError when the "device not available" */
   unit_begin("xFSFormat - fails without a block device, leaks nothing");
   reset();
@@ -1423,15 +1351,12 @@ static void ct_section_format(void) {
   unit_assert_equal(ct_heap_free(), h0);
   unit_end();
 
-
   unit_begin("xFSFormat - a formatted volume passes fsck");
   unit_assert_true(ct_fresh_unmounted());
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
-  /* HeliOS.h xFSFormat: a volume on the device is mounted, so the call is
-   * refused and the volume, its files and its handle are left as they were */
+  /* HeliOS.h xFSFormat: a volume on the device is mounted, so the call is refused and the volume, its files and its handle are left as they were */
   unit_begin("xFSFormat - refuses a mounted volume, whose files survive");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 5000u, 31u);
@@ -1446,10 +1371,8 @@ static void ct_section_format(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
-  /* HeliOS.h xFSFormat: the device must have at least
-   * CONFIG_FAT_DEFAULT_TOTAL_SECTORS blocks. The RAM disk is configured one
-   * block short, and is configured back to its full size to compare it. */
+  /* HeliOS.h xFSFormat: the device must have at least CONFIG_FAT_DEFAULT_TOTAL_SECTORS blocks. The RAM disk is configured one block short, and is configured
+   * back to its full size to compare it. */
   unit_begin("xFSFormat - refuses a device smaller than the volume, writes nothing");
   reset();
   unit_assert_true(ct_devices());
@@ -1463,7 +1386,6 @@ static void ct_section_format(void) {
   unit_assert_true(ct_config(CT_SECTOR_BYTES, CT_DEVICE_BLOCKS));
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
-
 
   /* HeliOS.h xFSFormat: the device's block size must equal the sector size */
   unit_begin("xFSFormat - refuses a device whose blocks are not sectors, writes nothing");
@@ -1492,7 +1414,6 @@ static void ct_mount_rejects_patch(const char *name_, Word_t offset_, Word_t wid
   Base_t patched = false;
   Byte_t b = 0u;
 
-
   unit_begin(name_);
   unit_assert_true(ct_fresh_unmounted());
 
@@ -1520,9 +1441,7 @@ static void ct_section_mount(void) {
   CtSnap_t before;
   Word_t k0 = 0u;
 
-
   unit_print("--- FS contract: xFSMount ---");
-
 
   unit_begin("xFSMount - rejects a null handle pointer");
   unit_assert_true(ct_fresh_unmounted());
@@ -1532,7 +1451,6 @@ static void ct_section_mount(void) {
   unit_assert_ok(xFSMount(&vol));
   unit_assert_not_null(vol);
   unit_end();
-
 
   unit_begin("xFSMount - mounts a formatted volume");
   unit_assert_true(ct_fresh_unmounted());
@@ -1544,9 +1462,7 @@ static void ct_section_mount(void) {
   unit_assert_equal(ct_ls(vol, "/"), CT_LS_ENDED);
   unit_end();
 
-
-  /* HeliOS.h xFSMount: "Attempting to mount an already-mounted device will
-   * fail." */
+  /* HeliOS.h xFSMount: "Attempting to mount an already-mounted device will fail." */
   unit_begin("xFSMount - second mount fails and allocates nothing");
   unit_assert_true(ct_fresh(&vol));
   k0 = ct_kernel_free();
@@ -1557,7 +1473,6 @@ static void ct_section_mount(void) {
   unit_assert_equal(ct_ls(vol, "/"), CT_LS_ENDED);
   unit_end();
 
-
   unit_begin("xFSMount - mounts again after xFSUnmount");
   unit_assert_true(ct_fresh(&vol));
   unit_assert_ok(xFSUnmount(vol));
@@ -1566,9 +1481,7 @@ static void ct_section_mount(void) {
   unit_assert_not_null(vol);
   unit_end();
 
-
-  /* HeliOS.h xFSMount: "Attempting to mount an unformatted or corrupted
-   * device will fail." */
+  /* HeliOS.h xFSMount: "Attempting to mount an unformatted or corrupted device will fail." */
   unit_begin("xFSMount - rejects an unformatted device");
   reset();
   unit_assert_true(ct_devices());
@@ -1578,7 +1491,6 @@ static void ct_section_mount(void) {
   unit_assert_null(vol);
   unit_assert_equal(ct_kernel_free(), k0);
   unit_end();
-
 
   unit_begin("xFSMount - a rejected mount leaves the device mountable");
   reset();
@@ -1590,7 +1502,6 @@ static void ct_section_mount(void) {
   unit_assert_not_null(vol);
   unit_end();
 
-
   unit_begin("xFSMount - fails when no block device is registered");
   reset();
   k0 = ct_kernel_free();
@@ -1600,9 +1511,7 @@ static void ct_section_mount(void) {
   unit_assert_equal(ct_kernel_free(), k0);
   unit_end();
 
-
-  /* HeliOS.h xFSMount step 3: "Validates FAT32 boot sector signature and
-   * parameters"; each value below is invalid in the FAT32 spec */
+  /* HeliOS.h xFSMount step 3: "Validates FAT32 boot sector signature and parameters"; each value below is invalid in the FAT32 spec */
   ct_mount_rejects_patch("xFSMount - rejects a boot sector without 0x55AA", CT_BS_SIG, 2u, 0x0000u);
   ct_mount_rejects_patch("xFSMount - rejects a boot sector with zero FATs", CT_BS_NUM_FATS, 1u, 0u);
   ct_mount_rejects_patch("xFSMount - rejects a FAT size of zero sectors", CT_BS_FAT_SZ32, 4u, 0u);
@@ -1640,7 +1549,6 @@ static void ct_stale_volume(int which_, const char *name_) {
   Word_t k0 = 0u;
   Return_t r = ReturnOK;
 
-
   unit_begin(name_);
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 7u);
@@ -1651,45 +1559,44 @@ static void ct_stale_volume(int which_, const char *name_) {
   k0 = ct_kernel_free();
 
   switch(which_) {
-    case CT_STALE_OPEN:
-      r = xFileOpen(&f, vol, CT_PATH("/keep.txt"), FS_MODE_READ);
-      break;
+  case CT_STALE_OPEN:
+    r = xFileOpen(&f, vol, CT_PATH("/keep.txt"), FS_MODE_READ);
+    break;
 
-    case CT_STALE_DIROPEN:
-      r = xDirOpen(&d, vol, CT_PATH("/"));
-      break;
+  case CT_STALE_DIROPEN:
+    r = xDirOpen(&d, vol, CT_PATH("/"));
+    break;
 
-    case CT_STALE_EXISTS:
-      r = xFileExists(vol, CT_PATH("/keep.txt"), &exists);
-      break;
+  case CT_STALE_EXISTS:
+    r = xFileExists(vol, CT_PATH("/keep.txt"), &exists);
+    break;
 
-    case CT_STALE_INFO:
-      r = xFileGetInfo(vol, CT_PATH("/keep.txt"), &e);
-      break;
+  case CT_STALE_INFO:
+    r = xFileGetInfo(vol, CT_PATH("/keep.txt"), &e);
+    break;
 
-    case CT_STALE_UNLINK:
-      r = xFileUnlink(vol, CT_PATH("/keep.txt"));
-      break;
+  case CT_STALE_UNLINK:
+    r = xFileUnlink(vol, CT_PATH("/keep.txt"));
+    break;
 
-    case CT_STALE_RENAME:
-      r = xFileRename(vol, CT_PATH("/keep.txt"), CT_PATH("/moved.txt"));
-      break;
+  case CT_STALE_RENAME:
+    r = xFileRename(vol, CT_PATH("/keep.txt"), CT_PATH("/moved.txt"));
+    break;
 
-    case CT_STALE_MKDIR:
-      r = xDirMake(vol, CT_PATH("/newdir"));
-      break;
+  case CT_STALE_MKDIR:
+    r = xDirMake(vol, CT_PATH("/newdir"));
+    break;
 
-    case CT_STALE_RMDIR:
-      r = xDirRemove(vol, CT_PATH("/kdir"));
-      break;
+  case CT_STALE_RMDIR:
+    r = xDirRemove(vol, CT_PATH("/kdir"));
+    break;
 
-    default:
-      r = xFSGetVolumeInfo(vol, &info);
-      break;
+  default:
+    r = xFSGetVolumeInfo(vol, &info);
+    break;
   }
 
-  /* HeliOS.h xFSUnmount: "Attempting to use an unmounted volume will result
-   * in ReturnError." */
+  /* HeliOS.h xFSUnmount: "Attempting to use an unmounted volume will result in ReturnError." */
   unit_assert_not_ok(r);
   unit_assert_null(f);
   unit_assert_null(d);
@@ -1712,9 +1619,7 @@ static void ct_section_unmount(void) {
   Word_t k0 = 0u;
   Word_t h0 = 0u;
 
-
   unit_print("--- FS contract: xFSUnmount ---");
-
 
   unit_begin("xFSUnmount - rejects null without side effects");
   unit_assert_true(ct_fresh(&vol));
@@ -1724,9 +1629,7 @@ static void ct_section_unmount(void) {
   unit_assert_equal(ct_ls(vol, "/"), CT_LS_ENDED);
   unit_end();
 
-
-  /* HeliOS.h xFSUnmount: "Unmounting frees kernel memory allocated during
-   * xFSMount()." */
+  /* HeliOS.h xFSUnmount: "Unmounting frees kernel memory allocated during xFSMount()." */
   unit_begin("xFSUnmount - returns the kernel memory xFSMount took");
   unit_assert_true(ct_fresh_unmounted());
   k0 = ct_kernel_free();
@@ -1734,7 +1637,6 @@ static void ct_section_unmount(void) {
   unit_assert_ok(xFSUnmount(vol));
   unit_assert_equal(ct_kernel_free(), k0);
   unit_end();
-
 
   /* An unmount with a file still open commits the file and ends the handle */
   unit_begin("xFSUnmount - commits and ends a file left open");
@@ -1751,7 +1653,6 @@ static void ct_section_unmount(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("xFSUnmount - rejects a second unmount of the handle");
   unit_assert_true(ct_fresh(&vol));
   unit_assert_ok(xFSUnmount(vol));
@@ -1760,9 +1661,7 @@ static void ct_section_unmount(void) {
   unit_assert_equal(ct_kernel_free(), k0);
   unit_end();
 
-
-  /* HeliOS.h xFSUnmount: directory handles left open are ended with the
-   * volume, and their memory goes back with the rest of the mount's */
+  /* HeliOS.h xFSUnmount: directory handles left open are ended with the volume, and their memory goes back with the rest of the mount's */
   unit_begin("xFSUnmount - ends the directory handles left open");
   unit_assert_true(ct_fresh_unmounted());
   k0 = ct_kernel_free();
@@ -1786,9 +1685,7 @@ static void ct_section_unmount(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
-  /* A directory handle from before an unmount stays ended after the device
-   * is mounted again */
+  /* A directory handle from before an unmount stays ended after the device is mounted again */
   unit_begin("xDirRead - rejects a handle from before an unmount and a mount");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 5u);
@@ -1810,7 +1707,6 @@ static void ct_section_unmount(void) {
   unit_assert_true(ct_check(vol, "/a.txt", ct_a, 100u));
   unit_end();
 
-
   ct_stale_volume(CT_STALE_OPEN, "xFileOpen - rejects an unmounted volume");
   ct_stale_volume(CT_STALE_DIROPEN, "xDirOpen - rejects an unmounted volume");
   ct_stale_volume(CT_STALE_EXISTS, "xFileExists - rejects an unmounted volume");
@@ -1830,7 +1726,6 @@ static void ct_section_unmount(void) {
 static void ct_volinfo_delta(const char *name_, Word_t size_) {
   Volume_t *vol = null;
   Word_t f0 = 0u;
-
 
   unit_begin(name_);
   unit_assert_true(ct_fresh(&vol));
@@ -1852,9 +1747,7 @@ static void ct_section_volinfo(void) {
   Word_t h0 = 0u;
   Byte_t spc = 0u;
 
-
   unit_print("--- FS contract: xFSGetVolumeInfo ---");
-
 
   unit_begin("xFSGetVolumeInfo - rejects null arguments, no side effects");
   unit_assert_true(ct_fresh(&vol));
@@ -1864,7 +1757,6 @@ static void ct_section_volinfo(void) {
   unit_assert_not_ok(xFSGetVolumeInfo(vol, null));
   ct_assert_unchanged(before);
   unit_end();
-
 
   unit_begin("xFSGetVolumeInfo - geometry matches the formatted BPB");
   unit_assert_true(ct_fresh(&vol));
@@ -1883,9 +1775,7 @@ static void ct_section_volinfo(void) {
 
   unit_end();
 
-
-  /* FAT32 spec: the volume has (TotSec32 - first data sector) / SecPerClus
-   * clusters; HeliOS.h: "Total and free space in clusters and bytes" */
+  /* FAT32 spec: the volume has (TotSec32 - first data sector) / SecPerClus clusters; HeliOS.h: "Total and free space in clusters and bytes" */
   unit_begin("xFSGetVolumeInfo - totalClusters is the FAT32 cluster count");
   unit_assert_true(ct_fresh(&vol));
   info = null;
@@ -1898,7 +1788,6 @@ static void ct_section_volinfo(void) {
   }
 
   unit_end();
-
 
   unit_begin("xFSGetVolumeInfo - totalBytes fits on the block device");
   unit_assert_true(ct_fresh(&vol));
@@ -1913,13 +1802,11 @@ static void ct_section_volinfo(void) {
 
   unit_end();
 
-
   unit_begin("xFSGetVolumeInfo - fresh volume: all but root cluster free");
   unit_assert_true(ct_fresh(&vol));
   unit_assert_equal(ct_free(vol), CT_FREE_AFTER_FORMAT);
   unit_assert_equal(ct_fat_free(), CT_FREE_AFTER_FORMAT);
   unit_end();
-
 
   unit_begin("xFSGetVolumeInfo - free count agrees with the on-disk FAT");
   unit_assert_true(ct_fresh(&vol));
@@ -1929,12 +1816,10 @@ static void ct_section_volinfo(void) {
   unit_assert_equal(ct_free(vol), ct_fat_free());
   unit_end();
 
-
   ct_volinfo_delta("xFSGetVolumeInfo - a 1-byte file uses one cluster", 1u);
   ct_volinfo_delta("xFSGetVolumeInfo - a one-cluster file uses one cluster", CT_CLUSTER_BYTES);
   ct_volinfo_delta("xFSGetVolumeInfo - cluster size + 1 bytes uses two", CT_CLUSTER_BYTES + 1u);
   ct_volinfo_delta("xFSGetVolumeInfo - a ten-cluster file uses ten", 10u * CT_CLUSTER_BYTES);
-
 
   unit_begin("xFSGetVolumeInfo - query changes neither disk nor memory");
   unit_assert_true(ct_fresh(&vol));
@@ -1944,14 +1829,12 @@ static void ct_section_volinfo(void) {
   ct_assert_unchanged(before);
   unit_end();
 
-
   unit_begin("xFSGetVolumeInfo - an empty created file uses no cluster");
   unit_assert_true(ct_fresh(&vol));
   f0 = ct_free(vol);
   unit_assert_true(ct_put(vol, "/empty.txt", ct_a, 0u));
   unit_assert_equal(ct_free(vol), f0);
   unit_end();
-
 
   unit_begin("xFSGetVolumeInfo - xDirMake uses exactly one cluster");
   unit_assert_true(ct_fresh(&vol));
@@ -1961,7 +1844,6 @@ static void ct_section_volinfo(void) {
   unit_assert_ok(xDirRemove(vol, CT_PATH("/dir")));
   unit_assert_equal(ct_free(vol), f0);
   unit_end();
-
 
   unit_begin("xFSGetVolumeInfo - same free space after remount");
   unit_assert_true(ct_fresh(&vol));
@@ -1976,11 +1858,8 @@ static void ct_section_volinfo(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
-  /* HeliOS.h VolumeInfo_t: totalBytes and freeBytes stop at 0xFFFFFFFF on a
-   * volume of 4 GiB or more, and the cluster counts stay exact. The boot
-   * sector is patched to describe a 5 GiB volume of 32 KiB clusters; the FAT
-   * sectors xFSGetVolumeInfo() reads all lie on the RAM disk. */
+  /* HeliOS.h VolumeInfo_t: totalBytes and freeBytes stop at 0xFFFFFFFF on a volume of 4 GiB or more, and the cluster counts stay exact. The boot sector is
+   * patched to describe a 5 GiB volume of 32 KiB clusters; the FAT sectors xFSGetVolumeInfo() reads all lie on the RAM disk. */
   unit_begin("xFSGetVolumeInfo - byte counts of a 5 GiB volume saturate");
   unit_assert_true(ct_fresh_unmounted());
   spc = 64u;
@@ -2049,7 +1928,6 @@ static void ct_null_case(int which_, const char *name_) {
   Word_t accepted = 0u;
   CtSnap_t before;
 
-
   unit_begin(name_);
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 21u);
@@ -2060,104 +1938,104 @@ static void ct_null_case(int which_, const char *name_) {
   ct_snap(&before);
 
   switch(which_) {
-    case CT_NULL_OPEN:
-      accepted += OK(xFileOpen(null, vol, CT_PATH("/n.txt"), FS_MODE_READ)) ? 1u : 0u;
-      accepted += OK(xFileOpen(&f2, null, CT_PATH("/n.txt"), FS_MODE_READ)) ? 1u : 0u;
-      accepted += OK(xFileOpen(&f2, vol, null, FS_MODE_READ | FS_MODE_CREATE)) ? 1u : 0u;
-      break;
+  case CT_NULL_OPEN:
+    accepted += OK(xFileOpen(null, vol, CT_PATH("/n.txt"), FS_MODE_READ)) ? 1u : 0u;
+    accepted += OK(xFileOpen(&f2, null, CT_PATH("/n.txt"), FS_MODE_READ)) ? 1u : 0u;
+    accepted += OK(xFileOpen(&f2, vol, null, FS_MODE_READ | FS_MODE_CREATE)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_CLOSE:
-      accepted += OK(xFileClose(null)) ? 1u : 0u;
-      break;
+  case CT_NULL_CLOSE:
+    accepted += OK(xFileClose(null)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_READ:
-      accepted += OK(xFileRead(null, 10u, &data)) ? 1u : 0u;
-      accepted += OK(xFileRead(f, 10u, null)) ? 1u : 0u;
-      break;
+  case CT_NULL_READ:
+    accepted += OK(xFileRead(null, 10u, &data)) ? 1u : 0u;
+    accepted += OK(xFileRead(f, 10u, null)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_WRITE:
-      accepted += OK(xFileWrite(null, 10u, ct_a)) ? 1u : 0u;
-      accepted += OK(xFileWrite(f, 10u, null)) ? 1u : 0u;
-      break;
+  case CT_NULL_WRITE:
+    accepted += OK(xFileWrite(null, 10u, ct_a)) ? 1u : 0u;
+    accepted += OK(xFileWrite(f, 10u, null)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_SEEK:
-      accepted += OK(xFileSeek(null, 10u, FS_SEEK_SET)) ? 1u : 0u;
-      break;
+  case CT_NULL_SEEK:
+    accepted += OK(xFileSeek(null, 10u, FS_SEEK_SET)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_TELL:
-      accepted += OK(xFileTell(null, &w)) ? 1u : 0u;
-      accepted += OK(xFileTell(f, null)) ? 1u : 0u;
-      break;
+  case CT_NULL_TELL:
+    accepted += OK(xFileTell(null, &w)) ? 1u : 0u;
+    accepted += OK(xFileTell(f, null)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_SIZE:
-      accepted += OK(xFileGetSize(null, &w)) ? 1u : 0u;
-      accepted += OK(xFileGetSize(f, null)) ? 1u : 0u;
-      break;
+  case CT_NULL_SIZE:
+    accepted += OK(xFileGetSize(null, &w)) ? 1u : 0u;
+    accepted += OK(xFileGetSize(f, null)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_SYNC:
-      accepted += OK(xFileSync(null)) ? 1u : 0u;
-      break;
+  case CT_NULL_SYNC:
+    accepted += OK(xFileSync(null)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_TRUNCATE:
-      accepted += OK(xFileTruncate(null, 0u)) ? 1u : 0u;
-      break;
+  case CT_NULL_TRUNCATE:
+    accepted += OK(xFileTruncate(null, 0u)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_EOF:
-      accepted += OK(xFileEOF(null, &flag)) ? 1u : 0u;
-      accepted += OK(xFileEOF(f, null)) ? 1u : 0u;
-      break;
+  case CT_NULL_EOF:
+    accepted += OK(xFileEOF(null, &flag)) ? 1u : 0u;
+    accepted += OK(xFileEOF(f, null)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_EXISTS:
-      accepted += OK(xFileExists(null, CT_PATH("/n.txt"), &flag)) ? 1u : 0u;
-      accepted += OK(xFileExists(vol, null, &flag)) ? 1u : 0u;
-      accepted += OK(xFileExists(vol, CT_PATH("/n.txt"), null)) ? 1u : 0u;
-      break;
+  case CT_NULL_EXISTS:
+    accepted += OK(xFileExists(null, CT_PATH("/n.txt"), &flag)) ? 1u : 0u;
+    accepted += OK(xFileExists(vol, null, &flag)) ? 1u : 0u;
+    accepted += OK(xFileExists(vol, CT_PATH("/n.txt"), null)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_INFO:
-      accepted += OK(xFileGetInfo(null, CT_PATH("/n.txt"), &e)) ? 1u : 0u;
-      accepted += OK(xFileGetInfo(vol, null, &e)) ? 1u : 0u;
-      accepted += OK(xFileGetInfo(vol, CT_PATH("/n.txt"), null)) ? 1u : 0u;
-      break;
+  case CT_NULL_INFO:
+    accepted += OK(xFileGetInfo(null, CT_PATH("/n.txt"), &e)) ? 1u : 0u;
+    accepted += OK(xFileGetInfo(vol, null, &e)) ? 1u : 0u;
+    accepted += OK(xFileGetInfo(vol, CT_PATH("/n.txt"), null)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_UNLINK:
-      accepted += OK(xFileUnlink(null, CT_PATH("/n.txt"))) ? 1u : 0u;
-      accepted += OK(xFileUnlink(vol, null)) ? 1u : 0u;
-      break;
+  case CT_NULL_UNLINK:
+    accepted += OK(xFileUnlink(null, CT_PATH("/n.txt"))) ? 1u : 0u;
+    accepted += OK(xFileUnlink(vol, null)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_RENAME:
-      accepted += OK(xFileRename(null, CT_PATH("/n.txt"), CT_PATH("/m.txt"))) ? 1u : 0u;
-      accepted += OK(xFileRename(vol, null, CT_PATH("/m.txt"))) ? 1u : 0u;
-      accepted += OK(xFileRename(vol, CT_PATH("/n.txt"), null)) ? 1u : 0u;
-      break;
+  case CT_NULL_RENAME:
+    accepted += OK(xFileRename(null, CT_PATH("/n.txt"), CT_PATH("/m.txt"))) ? 1u : 0u;
+    accepted += OK(xFileRename(vol, null, CT_PATH("/m.txt"))) ? 1u : 0u;
+    accepted += OK(xFileRename(vol, CT_PATH("/n.txt"), null)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_DIROPEN:
-      accepted += OK(xDirOpen(null, vol, CT_PATH("/"))) ? 1u : 0u;
-      accepted += OK(xDirOpen(&d2, null, CT_PATH("/"))) ? 1u : 0u;
-      accepted += OK(xDirOpen(&d2, vol, null)) ? 1u : 0u;
-      break;
+  case CT_NULL_DIROPEN:
+    accepted += OK(xDirOpen(null, vol, CT_PATH("/"))) ? 1u : 0u;
+    accepted += OK(xDirOpen(&d2, null, CT_PATH("/"))) ? 1u : 0u;
+    accepted += OK(xDirOpen(&d2, vol, null)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_DIRCLOSE:
-      accepted += OK(xDirClose(null)) ? 1u : 0u;
-      break;
+  case CT_NULL_DIRCLOSE:
+    accepted += OK(xDirClose(null)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_DIRREAD:
-      accepted += OK(xDirRead(null, &e)) ? 1u : 0u;
-      accepted += OK(xDirRead(d, null)) ? 1u : 0u;
-      break;
+  case CT_NULL_DIRREAD:
+    accepted += OK(xDirRead(null, &e)) ? 1u : 0u;
+    accepted += OK(xDirRead(d, null)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_REWIND:
-      accepted += OK(xDirRewind(null)) ? 1u : 0u;
-      break;
+  case CT_NULL_REWIND:
+    accepted += OK(xDirRewind(null)) ? 1u : 0u;
+    break;
 
-    case CT_NULL_MKDIR:
-      accepted += OK(xDirMake(null, CT_PATH("/x"))) ? 1u : 0u;
-      accepted += OK(xDirMake(vol, null)) ? 1u : 0u;
-      break;
+  case CT_NULL_MKDIR:
+    accepted += OK(xDirMake(null, CT_PATH("/x"))) ? 1u : 0u;
+    accepted += OK(xDirMake(vol, null)) ? 1u : 0u;
+    break;
 
-    default:
-      accepted += OK(xDirRemove(null, CT_PATH("/nd"))) ? 1u : 0u;
-      accepted += OK(xDirRemove(vol, null)) ? 1u : 0u;
-      break;
+  default:
+    accepted += OK(xDirRemove(null, CT_PATH("/nd"))) ? 1u : 0u;
+    accepted += OK(xDirRemove(vol, null)) ? 1u : 0u;
+    break;
   }
 
   unit_assert_equal(accepted, 0u);
@@ -2200,8 +2078,7 @@ static void ct_section_nulls(void) {
 
 
 /* ============================================================================
- * Stale handles: HeliOS.h xFileClose(): "Attempting to use a closed file
- * will result in ReturnError."; xDirClose(): the handle "becomes invalid"
+ * Stale handles: HeliOS.h xFileClose(): "Attempting to use a closed file will result in ReturnError."; xDirClose(): the handle "becomes invalid"
  * ============================================================================
  */
 #define CT_STALE_FREAD 0
@@ -2230,7 +2107,6 @@ static void ct_stale_handle(int which_, const char *name_) {
   Word_t k0 = 0u;
   Return_t r = ReturnOK;
 
-
   unit_begin(name_);
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 22u);
@@ -2248,53 +2124,53 @@ static void ct_stale_handle(int which_, const char *name_) {
   k0 = ct_kernel_free();
 
   switch(which_) {
-    case CT_STALE_FREAD:
-      r = xFileRead(f, 10u, &data);
-      break;
+  case CT_STALE_FREAD:
+    r = xFileRead(f, 10u, &data);
+    break;
 
-    case CT_STALE_FWRITE:
-      r = xFileWrite(f, 10u, ct_a);
-      break;
+  case CT_STALE_FWRITE:
+    r = xFileWrite(f, 10u, ct_a);
+    break;
 
-    case CT_STALE_FSEEK:
-      r = xFileSeek(f, 10u, FS_SEEK_SET);
-      break;
+  case CT_STALE_FSEEK:
+    r = xFileSeek(f, 10u, FS_SEEK_SET);
+    break;
 
-    case CT_STALE_FTELL:
-      r = xFileTell(f, &w);
-      break;
+  case CT_STALE_FTELL:
+    r = xFileTell(f, &w);
+    break;
 
-    case CT_STALE_FSIZE:
-      r = xFileGetSize(f, &w);
-      break;
+  case CT_STALE_FSIZE:
+    r = xFileGetSize(f, &w);
+    break;
 
-    case CT_STALE_FSYNC:
-      r = xFileSync(f);
-      break;
+  case CT_STALE_FSYNC:
+    r = xFileSync(f);
+    break;
 
-    case CT_STALE_FTRUNC:
-      r = xFileTruncate(f, 0u);
-      break;
+  case CT_STALE_FTRUNC:
+    r = xFileTruncate(f, 0u);
+    break;
 
-    case CT_STALE_FEOF:
-      r = xFileEOF(f, &b);
-      break;
+  case CT_STALE_FEOF:
+    r = xFileEOF(f, &b);
+    break;
 
-    case CT_STALE_FCLOSE:
-      r = xFileClose(f);
-      break;
+  case CT_STALE_FCLOSE:
+    r = xFileClose(f);
+    break;
 
-    case CT_STALE_DREAD:
-      r = xDirRead(d, &e);
-      break;
+  case CT_STALE_DREAD:
+    r = xDirRead(d, &e);
+    break;
 
-    case CT_STALE_DREWIND:
-      r = xDirRewind(d);
-      break;
+  case CT_STALE_DREWIND:
+    r = xDirRewind(d);
+    break;
 
-    default:
-      r = xDirClose(d);
-      break;
+  default:
+    r = xDirClose(d);
+    break;
   }
 
   unit_assert_not_ok(r);
@@ -2314,8 +2190,7 @@ static void ct_stale_handle(int which_, const char *name_) {
 }
 
 
-/* HeliOS.h Volume_t, File_t, Dir_t: a handle of one type passed where
- * another is expected is refused, and both handles keep working */
+/* HeliOS.h Volume_t, File_t, Dir_t: a handle of one type passed where another is expected is refused, and both handles keep working */
 #define CT_WRONG_DREWIND_VOL 0
 #define CT_WRONG_DCLOSE_VOL 1
 #define CT_WRONG_UNMOUNT_FILE 2
@@ -2329,7 +2204,6 @@ static void ct_wrong_handle(int which_, const char *name_) {
   Word_t k0 = 0u;
   Return_t r = ReturnOK;
 
-
   unit_begin(name_);
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 41u);
@@ -2341,17 +2215,17 @@ static void ct_wrong_handle(int which_, const char *name_) {
   k0 = ct_kernel_free();
 
   switch(which_) {
-    case CT_WRONG_DREWIND_VOL:
-      r = xDirRewind((Dir_t *) vol);
-      break;
+  case CT_WRONG_DREWIND_VOL:
+    r = xDirRewind((Dir_t *) vol);
+    break;
 
-    case CT_WRONG_DCLOSE_VOL:
-      r = xDirClose((Dir_t *) vol);
-      break;
+  case CT_WRONG_DCLOSE_VOL:
+    r = xDirClose((Dir_t *) vol);
+    break;
 
-    default:
-      r = xFSUnmount((Volume_t *) f);
-      break;
+  default:
+    r = xFSUnmount((Volume_t *) f);
+    break;
   }
 
   unit_assert_not_ok(r);
@@ -2400,9 +2274,7 @@ static void ct_section_open_modes(void) {
   Word_t k0 = 0u;
   Word_t h0 = 0u;
 
-
   unit_print("--- FS contract: xFileOpen modes ---");
-
 
   unit_begin("xFileOpen - READ on a missing file fails and leaks nothing");
   unit_assert_true(ct_fresh(&vol));
@@ -2414,9 +2286,7 @@ static void ct_section_open_modes(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
-  /* HeliOS.h xFileOpen @note: "File position starts at 0 for READ and WRITE
-   * modes" */
+  /* HeliOS.h xFileOpen @note: "File position starts at 0 for READ and WRITE modes" */
   unit_begin("xFileOpen - READ starts at position 0 with the stored size");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 5000u, 31u);
@@ -2429,7 +2299,6 @@ static void ct_section_open_modes(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
   /* FS_MODE_CREATE: "Create file if it doesn't exist" */
   unit_begin("xFileOpen - CREATE then close makes an empty file");
   unit_assert_true(ct_fresh(&vol));
@@ -2439,7 +2308,6 @@ static void ct_section_open_modes(void) {
   unit_assert_equal(ct_info_size(vol, "/empty.txt"), 0u);
   unit_assert_equal(ct_fat_free(), f0);
   unit_end();
-
 
   unit_begin("xFileOpen - CREATE in an existing subdirectory");
   unit_assert_true(ct_fresh(&vol));
@@ -2453,9 +2321,7 @@ static void ct_section_open_modes(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
-  /* FS_MODE_WRITE: "Open for writing. Truncates existing file to zero
-   * length." @warning: "truncates the file to zero length immediately" */
+  /* FS_MODE_WRITE: "Open for writing. Truncates existing file to zero length." @warning: "truncates the file to zero length immediately" */
   unit_begin("xFileOpen - WRITE truncates the file to zero immediately");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 5000u, 33u);
@@ -2468,7 +2334,6 @@ static void ct_section_open_modes(void) {
   unit_assert_equal(ct_info_size(vol, "/t.bin"), 0u);
   unit_end();
 
-
   unit_begin("xFileOpen - WRITE truncation returns the file's clusters");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 3u * CT_CLUSTER_BYTES, 34u);
@@ -2480,9 +2345,7 @@ static void ct_section_open_modes(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
-  /* xFileWrite @warning: "The first write starts at position 0, replacing
-   * all previous content." */
+  /* xFileWrite @warning: "The first write starts at position 0, replacing all previous content." */
   unit_begin("xFileOpen - WRITE then a short write leaves only new data");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 5000u, 35u);
@@ -2493,9 +2356,7 @@ static void ct_section_open_modes(void) {
   unit_assert_true(ct_check(vol, "/t.bin", ct_b, 10u));
   unit_end();
 
-
-  /* "Use FS_MODE_READ | FS_MODE_WRITE if you need to modify existing content
-   * without truncation." */
+  /* "Use FS_MODE_READ | FS_MODE_WRITE if you need to modify existing content without truncation." */
   unit_begin("xFileOpen - READ|WRITE keeps the existing content");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 5000u, 37u);
@@ -2507,7 +2368,6 @@ static void ct_section_open_modes(void) {
   unit_assert_ok(xFileClose(f));
   unit_assert_true(ct_check(vol, "/rw.bin", ct_a, 5000u));
   unit_end();
-
 
   /* FS_MODE_APPEND: "Open for appending. Positions at end of file." */
   unit_begin("xFileOpen - APPEND starts at the end and adds to it");
@@ -2523,7 +2383,6 @@ static void ct_section_open_modes(void) {
   unit_assert_true(ct_check(vol, "/ap.txt", ct_a, 150u));
   unit_end();
 
-
   unit_begin("xFileOpen - APPEND to a file of exactly one cluster");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, CT_CLUSTER_BYTES + 10u, 39u);
@@ -2536,7 +2395,6 @@ static void ct_section_open_modes(void) {
   unit_assert_true(ct_check(vol, "/ap.bin", ct_a, CT_CLUSTER_BYTES + 10u));
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   /* "Append: FS_MODE_APPEND | FS_MODE_CREATE" (log file example) */
   unit_begin("xFileOpen - CREATE|APPEND creates, then appends");
@@ -2554,7 +2412,6 @@ static void ct_section_open_modes(void) {
   unit_assert_equal(ct_ls_has("SYS.LOG"), 1u);
   unit_end();
 
-
   unit_begin("xFileOpen - CREATE on an existing name opens it, no copy");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 40u);
@@ -2568,9 +2425,7 @@ static void ct_section_open_modes(void) {
   unit_assert_equal(ct_ls_has("DUP.TXT"), 1u);
   unit_end();
 
-
-  /* Opening the same file twice: any number of read-only handles, or one
-   * handle with FS_MODE_WRITE or FS_MODE_APPEND and no other handle */
+  /* Opening the same file twice: any number of read-only handles, or one handle with FS_MODE_WRITE or FS_MODE_APPEND and no other handle */
   unit_begin("xFileOpen - two read handles: own positions, disk unchanged");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 300u, 41u);
@@ -2594,7 +2449,6 @@ static void ct_section_open_modes(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
   unit_begin("xFileOpen - a writer is refused while a reader is open");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 300u, 44u);
@@ -2614,7 +2468,6 @@ static void ct_section_open_modes(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
   unit_begin("xFileOpen - a reader is refused while a writer is open");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 300u, 45u);
@@ -2632,7 +2485,6 @@ static void ct_section_open_modes(void) {
   unit_assert_true(ct_check(vol, "/two.txt", ct_a, 300u));
   unit_end();
 
-
   unit_begin("xFileOpen - a second writer is refused, the first keeps working");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 300u, 46u);
@@ -2646,7 +2498,6 @@ static void ct_section_open_modes(void) {
   unit_assert_true(ct_check(vol, "/two.txt", ct_a, 300u));
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   unit_begin("xFileOpen - a writer opens once the other handle is closed");
   unit_assert_true(ct_fresh(&vol));
@@ -2676,7 +2527,6 @@ static void ct_alias_case(const char *name_, const char *first_, const char *sec
   File_t *f = null;
   Base_t ok1 = false;
   Return_t r = ReturnError;
-
 
   unit_begin(name_);
   unit_assert_true(ct_fresh(&vol));
@@ -2716,9 +2566,7 @@ static void ct_section_open_paths(void) {
   char accepted[32];
   Return_t r = ReturnOK;
 
-
   unit_print("--- FS contract: xFileOpen paths ---");
-
 
   /* @param path_: "Path is relative to volume root." */
   unit_begin("xFileOpen - a path without a leading slash is root-relative");
@@ -2727,7 +2575,6 @@ static void ct_section_open_paths(void) {
   unit_assert_true(ct_put(vol, "rel.txt", ct_a, 64u));
   unit_assert_true(ct_check(vol, "/rel.txt", ct_a, 64u));
   unit_end();
-
 
   unit_begin("xFileOpen - full 8.3 name round trips");
   unit_assert_true(ct_fresh(&vol));
@@ -2739,7 +2586,6 @@ static void ct_section_open_paths(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("xFileOpen - name without an extension round trips");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 64u, 53u);
@@ -2748,7 +2594,6 @@ static void ct_section_open_paths(void) {
   unit_assert_equal(ct_ls(vol, "/"), CT_LS_ENDED);
   unit_assert_equal(ct_ls_has("README"), 1u);
   unit_end();
-
 
   unit_begin("xFileOpen - one-character names round trip");
   unit_assert_true(ct_fresh(&vol));
@@ -2760,11 +2605,9 @@ static void ct_section_open_paths(void) {
   unit_assert_true(ct_check(vol, "/b.c", ct_b, 64u));
   unit_end();
 
-
   ct_alias_case("xFileOpen - nine-character names never share a file", "/abcdefgh1.txt", "/abcdefgh2.txt");
   ct_alias_case("xFileOpen - four-character extensions never share a file", "/name.txt1", "/name.txt2");
   ct_alias_case("xFileOpen - 'a.b.c' never shares a file with 'a.c'", "/a.c", "/a.b.c");
-
 
   unit_begin("xFileOpen - '.txt' is refused or stored validly");
   unit_assert_true(ct_fresh(&vol));
@@ -2779,7 +2622,6 @@ static void ct_section_open_paths(void) {
 
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   /* FAT32 spec: these characters are not allowed in a short name;
    * xFileOpen @return: ReturnError for an "invalid path" */
@@ -2807,7 +2649,6 @@ static void ct_section_open_paths(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
   /* @note: "parent directories must already exist" */
   unit_begin("xFileOpen - CREATE with a missing parent fails, makes nothing");
   unit_assert_true(ct_fresh(&vol));
@@ -2816,7 +2657,6 @@ static void ct_section_open_paths(void) {
   unit_assert_false(ct_exists(vol, "/x.txt"));
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
-
 
   unit_begin("xFileOpen - CREATE below a file fails, file intact");
   unit_assert_true(ct_fresh(&vol));
@@ -2828,9 +2668,7 @@ static void ct_section_open_paths(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
-  /* xDirOpen: "The path must refer to a directory, not a file"; the converse
-   * holds for files: a file handle on a directory would rewrite its entries */
+  /* xDirOpen: "The path must refer to a directory, not a file"; the converse holds for files: a file handle on a directory would rewrite its entries */
   unit_begin("xFileOpen - refuses to open a directory for reading");
   unit_assert_true(ct_fresh(&vol));
   unit_assert_ok(xDirMake(vol, CT_PATH("/d")));
@@ -2844,7 +2682,6 @@ static void ct_section_open_paths(void) {
   }
 
   unit_end();
-
 
   unit_begin("xFileOpen - writing through a directory path is refused");
   unit_assert_true(ct_fresh(&vol));
@@ -2865,7 +2702,6 @@ static void ct_section_open_paths(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("xFileOpen - '/' is refused and the root stays intact");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 64u, 58u);
@@ -2875,7 +2711,6 @@ static void ct_section_open_paths(void) {
   unit_assert_true(ct_check(vol, "/first.txt", ct_a, 64u));
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
-
 
   unit_begin("xFileOpen - an empty path is refused, root intact");
   unit_assert_true(ct_fresh(&vol));
@@ -2895,9 +2730,7 @@ static void ct_section_open_paths(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
-  /* POSIX (which xFileOpen says its paths follow): a trailing slash names a
-   * directory, so it never resolves to a file */
+  /* POSIX (which xFileOpen says its paths follow): a trailing slash names a directory, so it never resolves to a file */
   unit_begin("xFileOpen - a file path with a trailing slash is refused");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 64u, 60u);
@@ -2912,7 +2745,6 @@ static void ct_section_open_paths(void) {
   unit_assert_not_ok(r);
   unit_end();
 
-
   unit_begin("xFileOpen - CREATE with a trailing slash makes nothing");
   unit_assert_true(ct_fresh(&vol));
   h0 = ct_disk_hash();
@@ -2920,9 +2752,7 @@ static void ct_section_open_paths(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
-  /* POSIX: "a//b" is "a/b", "a/./b" is "a/b" and "a/x/../b" is "a/b". Each
-   * is either resolved that way or refused without changing anything. */
+  /* POSIX: "a//b" is "a/b", "a/./b" is "a/b" and "a/x/../b" is "a/b". Each is either resolved that way or refused without changing anything. */
   unit_begin("xFileOpen - '//' acts as '/' or is refused");
   unit_assert_true(ct_fresh(&vol));
   unit_assert_ok(xDirMake(vol, CT_PATH("/d")));
@@ -2939,7 +2769,6 @@ static void ct_section_open_paths(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("xFileOpen - a '.' component stays in the directory");
   unit_assert_true(ct_fresh(&vol));
   unit_assert_ok(xDirMake(vol, CT_PATH("/d")));
@@ -2955,7 +2784,6 @@ static void ct_section_open_paths(void) {
 
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   unit_begin("xFileOpen - a '..' component goes to the parent");
   unit_assert_true(ct_fresh(&vol));
@@ -2974,9 +2802,7 @@ static void ct_section_open_paths(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
-  /* CONFIG_FS_MAX_PATH_LENGTH: the longest path the filesystem accepts.
-   * The directories are built on the disk directly (see ct_raw_mkdir()). */
+  /* CONFIG_FS_MAX_PATH_LENGTH: the longest path the filesystem accepts. The directories are built on the disk directly (see ct_raw_mkdir()). */
   unit_begin("xFileOpen - a path of exactly the maximum length works");
   unit_assert_true(ct_fresh(&vol));
   ct_long_path(CONFIG_FS_MAX_PATH_LENGTH, &dirs);
@@ -2988,7 +2814,6 @@ static void ct_section_open_paths(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("xFileOpen - a path one byte too long is refused");
   unit_assert_true(ct_fresh(&vol));
   ct_long_path(CONFIG_FS_MAX_PATH_LENGTH + 1u, &dirs);
@@ -2999,7 +2824,6 @@ static void ct_section_open_paths(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
   unit_begin("xDirMake - a path one byte too long is refused");
   unit_assert_true(ct_fresh(&vol));
   ct_long_path(CONFIG_FS_MAX_PATH_LENGTH + 1u, &dirs);
@@ -3009,9 +2833,7 @@ static void ct_section_open_paths(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
-  /* A path longer than CONFIG_FS_PATH_BUFFER_SIZE once overflowed a stack
-   * buffer in xFileOpen() and xDirMake(); it must be refused cleanly */
+  /* A path longer than CONFIG_FS_PATH_BUFFER_SIZE once overflowed a stack buffer in xFileOpen() and xDirMake(); it must be refused cleanly */
   unit_begin("xFileOpen - a 400-byte path is refused without overflow");
   unit_assert_true(ct_fresh(&vol));
   ct_long_path(400u, &dirs);
@@ -3021,7 +2843,6 @@ static void ct_section_open_paths(void) {
   unit_assert_null(f);
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
-
 
   unit_begin("xDirMake - a 400-byte path is refused without overflow");
   unit_assert_true(ct_fresh(&vol));
@@ -3043,9 +2864,7 @@ static void ct_section_close(void) {
   Word_t k0 = 0u;
   Word_t h0 = 0u;
 
-
   unit_print("--- FS contract: xFileClose ---");
-
 
   unit_begin("xFileClose - returns the handle's kernel memory");
   unit_assert_true(ct_fresh(&vol));
@@ -3059,7 +2878,6 @@ static void ct_section_close(void) {
   unit_assert_equal(ct_kernel_free(), k0);
   unit_end();
 
-
   unit_begin("xFileClose - a read-only handle writes nothing");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 9000u, 72u);
@@ -3072,9 +2890,7 @@ static void ct_section_close(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
-  /* @note: "Closing a file that was opened for writing commits the final
-   * file size to the directory entry." */
+  /* @note: "Closing a file that was opened for writing commits the final file size to the directory entry." */
   unit_begin("xFileClose - commits the final size to the directory entry");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 6000u, 73u);
@@ -3087,7 +2903,6 @@ static void ct_section_close(void) {
   unit_assert_true(ct_check(vol, "/c.bin", ct_a, 6000u));
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   unit_begin("xFileClose - an unmodified READ|WRITE handle writes nothing");
   unit_assert_true(ct_fresh(&vol));
@@ -3111,7 +2926,6 @@ static void ct_size_case(const char *name_, Word_t size_) {
   Volume_t *vol = null;
   Word_t f0 = 0u;
 
-
   unit_begin(name_);
   unit_assert_true(ct_fresh(&vol));
   f0 = ct_fat_free();
@@ -3133,7 +2947,6 @@ static void ct_section_sizes(void) {
   Word_t i = 0u;
   Word_t ok = 0u;
 
-
   unit_print("--- FS contract: file sizes ---");
   ct_size_case("Round trip - 0 bytes", 0u);
   ct_size_case("Round trip - 1 byte", 1u);
@@ -3148,7 +2961,6 @@ static void ct_section_sizes(void) {
   ct_size_case("Round trip - two clusters plus one byte", (2u * CT_CLUSTER_BYTES) + 1u);
   ct_size_case("Round trip - three clusters plus one byte", (3u * CT_CLUSTER_BYTES) + 1u);
   ct_size_case("Round trip - ten clusters", CT_BIG);
-
 
   unit_begin("Round trip - every size survives unmount and remount");
   unit_assert_true(ct_fresh(&vol));
@@ -3189,12 +3001,9 @@ static void ct_section_write(void) {
   Word_t i = 0u;
   Word_t ok = 0u;
 
-
   unit_print("--- FS contract: xFileWrite ---");
 
-
-  /* @note: "After a successful write, the file position advances by size_
-   * bytes." The next write continues there, in the next cluster. */
+  /* @note: "After a successful write, the file position advances by size_ bytes." The next write continues there, in the next cluster. */
   unit_begin("xFileWrite - two cluster-sized writes keep both clusters");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 2u * CT_CLUSTER_BYTES, 81u);
@@ -3206,7 +3015,6 @@ static void ct_section_write(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("xFileWrite - 512-byte writes across a cluster boundary");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 2u * CT_CLUSTER_BYTES, 82u);
@@ -3214,7 +3022,6 @@ static void ct_section_write(void) {
   unit_assert_true(ct_check(vol, "/w.bin", ct_a, 2u * CT_CLUSTER_BYTES));
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   unit_begin("xFileWrite - one-byte writes across a cluster boundary");
   unit_assert_true(ct_fresh(&vol));
@@ -3233,7 +3040,6 @@ static void ct_section_write(void) {
   unit_assert_true(ct_check(vol, "/w.bin", ct_a, CT_CLUSTER_BYTES + 4u));
   unit_end();
 
-
   unit_begin("xFileWrite - odd-sized writes fill ten clusters exactly");
   unit_assert_true(ct_fresh(&vol));
   f0 = ct_fat_free();
@@ -3243,7 +3049,6 @@ static void ct_section_write(void) {
   unit_assert_equal(f0 - ct_fat_free(), CT_CLUSTERS(CT_BIG));
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   unit_begin("xFileWrite - overwrite in the middle across a boundary");
   unit_assert_true(ct_fresh(&vol));
@@ -3262,7 +3067,6 @@ static void ct_section_write(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("xFileWrite - overwrite ending on a boundary, then more");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 3u * CT_CLUSTER_BYTES, 87u);
@@ -3277,7 +3081,6 @@ static void ct_section_write(void) {
   memcpy(ct_a + CT_CLUSTER_BYTES - 96u, ct_b, 196u);
   unit_assert_true(ct_check(vol, "/w.bin", ct_a, 3u * CT_CLUSTER_BYTES));
   unit_end();
-
 
   unit_begin("xFileWrite - leaves a neighbouring file untouched");
   unit_assert_true(ct_fresh(&vol));
@@ -3297,9 +3100,7 @@ static void ct_section_write(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
-  /* xFileSeek @warning: "Seeking beyond the end of the file and then
-   * writing creates a sparse file with undefined data in the gap." */
+  /* xFileSeek @warning: "Seeking beyond the end of the file and then writing creates a sparse file with undefined data in the gap." */
   unit_begin("xFileWrite - write after seeking past the end: valid file");
   unit_assert_true(ct_fresh(&vol));
   f0 = ct_fat_free();
@@ -3323,9 +3124,7 @@ static void ct_section_write(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
-  /* The bytes between the old end and a write past it must not expose the
-   * data another file left in the reused clusters */
+  /* The bytes between the old end and a write past it must not expose the data another file left in the reused clusters */
   unit_begin("xFileWrite - the gap after seeking past the end reads as zeros");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 3u * CT_CLUSTER_BYTES, 95u);
@@ -3344,7 +3143,6 @@ static void ct_section_write(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   /* @warning: "Attempting to write to a read-only file will fail." */
   unit_begin("xFileWrite - refused on a read-only handle");
   unit_assert_true(ct_fresh(&vol));
@@ -3360,7 +3158,6 @@ static void ct_section_write(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
   /* @param file_: "opened with FS_MODE_WRITE or FS_MODE_APPEND permission" */
   unit_begin("xFileWrite - refused on a CREATE-only handle");
   unit_assert_true(ct_fresh(&vol));
@@ -3371,7 +3168,6 @@ static void ct_section_write(void) {
   unit_assert_equal(ct_tell(f), 0u);
   unit_assert_ok(xFileClose(f));
   unit_end();
-
 
   unit_begin("xFileWrite - zero bytes changes neither file nor position");
   unit_assert_true(ct_fresh(&vol));
@@ -3388,7 +3184,6 @@ static void ct_section_write(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
   /* @note: "The data_ buffer is not modified by xFileWrite()." */
   unit_begin("xFileWrite - does not modify the caller's buffer");
   unit_assert_true(ct_fresh(&vol));
@@ -3397,7 +3192,6 @@ static void ct_section_write(void) {
   unit_assert_true(ct_put(vol, "/buf.bin", ct_a, 9000u));
   unit_assert_equal(memcmp(ct_a, ct_b, 9000u), 0);
   unit_end();
-
 
   unit_begin("xFileWrite - position and size advance by exactly size_");
   unit_assert_true(ct_fresh(&vol));
@@ -3430,12 +3224,9 @@ static void ct_section_read(void) {
   Word_t h0 = 0u;
   Return_t r = ReturnOK;
 
-
   unit_print("--- FS contract: xFileRead ---");
 
-
-  /* @note: "Reading 0 bytes or reading past EOF is not an error—it returns
-   * ReturnOK with zero bytes allocated." */
+  /* @note: "Reading 0 bytes or reading past EOF is not an error—it returns ReturnOK with zero bytes allocated." */
   unit_begin("xFileRead - at end of file returns OK and no data");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 101u);
@@ -3455,7 +3246,6 @@ static void ct_section_read(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
   unit_begin("xFileRead - an empty file returns OK and no data");
   unit_assert_true(ct_fresh(&vol));
   f = null;
@@ -3471,7 +3261,6 @@ static void ct_section_read(void) {
   unit_assert_equal(ct_tell(f), 0u);
   unit_assert_ok(xFileClose(f));
   unit_end();
-
 
   unit_begin("xFileRead - zero bytes returns OK and moves nothing");
   unit_assert_true(ct_fresh(&vol));
@@ -3492,9 +3281,7 @@ static void ct_section_read(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
-  /* @note: "the file position advances by the number of bytes read.
-   * Subsequent reads continue from the new position." */
+  /* @note: "the file position advances by the number of bytes read. Subsequent reads continue from the new position." */
   unit_begin("xFileRead - cluster-sized reads return each cluster");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 3u * CT_CLUSTER_BYTES, 103u);
@@ -3502,14 +3289,12 @@ static void ct_section_read(void) {
   unit_assert_true(ct_get_chunks(vol, "/r.bin", ct_a, 3u * CT_CLUSTER_BYTES, CT_CLUSTER_BYTES));
   unit_end();
 
-
   unit_begin("xFileRead - 512-byte reads across a cluster boundary");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 2u * CT_CLUSTER_BYTES, 104u);
   unit_assert_true(ct_put(vol, "/r.bin", ct_a, 2u * CT_CLUSTER_BYTES));
   unit_assert_true(ct_get_chunks(vol, "/r.bin", ct_a, 2u * CT_CLUSTER_BYTES, CT_SECTOR_BYTES));
   unit_end();
-
 
   unit_begin("xFileRead - one-byte reads across a cluster boundary");
   unit_assert_true(ct_fresh(&vol));
@@ -3528,14 +3313,12 @@ static void ct_section_read(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
   unit_begin("xFileRead - odd-sized reads return ten clusters");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, CT_BIG, 106u);
   unit_assert_true(ct_put(vol, "/r.bin", ct_a, CT_BIG));
   unit_assert_true(ct_get_chunks(vol, "/r.bin", ct_a, CT_BIG, 1000u));
   unit_end();
-
 
   /* @param size_: "Actual bytes read may be less if end-of-file is reached" */
   unit_begin("xFileRead - a read past the end returns the rest");
@@ -3559,7 +3342,6 @@ static void ct_section_read(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
   /* @warning: "Attempting to read from a write-only file will fail." */
   unit_begin("xFileRead - refused on a write-only handle");
   unit_assert_true(ct_fresh(&vol));
@@ -3578,7 +3360,6 @@ static void ct_section_read(void) {
   unit_assert_null(d);
   unit_assert_ok(xFileClose(f));
   unit_end();
-
 
   unit_begin("xFileRead - refused on an append-only handle");
   unit_assert_true(ct_fresh(&vol));
@@ -3600,9 +3381,7 @@ static void ct_section_read(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
-  /* @param data_: "Memory is allocated from user heap and must be freed with
-   * xMemFree() after use." */
+  /* @param data_: "Memory is allocated from user heap and must be freed with xMemFree() after use." */
   unit_begin("xFileRead - the buffer is heap memory freed by xMemFree");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 5000u, 110u);
@@ -3641,9 +3420,7 @@ static void ct_section_seek(void) {
   Word_t h0 = 0u;
   Return_t r = ReturnOK;
 
-
   unit_print("--- FS contract: xFileSeek, xFileTell, xFileEOF, xFileGetSize ---");
-
 
   unit_begin("xFileSeek - SET 0 returns to the first byte");
   unit_assert_true(ct_seek_file(&vol, &f, FS_MODE_READ));
@@ -3654,7 +3431,6 @@ static void ct_section_seek(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
   unit_begin("xFileSeek - SET to the middle reads from there");
   unit_assert_true(ct_seek_file(&vol, &f, FS_MODE_READ));
   unit_assert_ok(xFileSeek(f, 5000u, FS_SEEK_SET));
@@ -3662,7 +3438,6 @@ static void ct_section_seek(void) {
   unit_assert_true(ct_read_eq(f, 100u, ct_a + 5000));
   unit_assert_ok(xFileClose(f));
   unit_end();
-
 
   unit_begin("xFileSeek - SET exactly to cluster boundaries");
   unit_assert_true(ct_seek_file(&vol, &f, FS_MODE_READ));
@@ -3675,7 +3450,6 @@ static void ct_section_seek(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
   unit_begin("xFileSeek - SET to the end: EOF true, size unchanged");
   unit_assert_true(ct_seek_file(&vol, &f, FS_MODE_READ));
   unit_assert_ok(xFileSeek(f, CT_SEEK_SIZE, FS_SEEK_SET));
@@ -3684,7 +3458,6 @@ static void ct_section_seek(void) {
   unit_assert_equal(ct_size(f), CT_SEEK_SIZE);
   unit_assert_ok(xFileClose(f));
   unit_end();
-
 
   unit_begin("xFileSeek - CUR moves forward from the position");
   unit_assert_true(ct_seek_file(&vol, &f, FS_MODE_READ));
@@ -3697,7 +3470,6 @@ static void ct_section_seek(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
   /* @note: "For FS_SEEK_CUR, offset_ can be negative to move backwards" */
   unit_begin("xFileSeek - CUR moves backward with a negative offset");
   unit_assert_true(ct_seek_file(&vol, &f, FS_MODE_READ));
@@ -3708,7 +3480,6 @@ static void ct_section_seek(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
   unit_begin("xFileSeek - END with a negative offset");
   unit_assert_true(ct_seek_file(&vol, &f, FS_MODE_READ));
   unit_assert_ok(xFileSeek(f, (Word_t) (0u - 10u), FS_SEEK_END));
@@ -3717,7 +3488,6 @@ static void ct_section_seek(void) {
   unit_assert_equal(ct_eof(f), 1);
   unit_assert_ok(xFileClose(f));
   unit_end();
-
 
   /* @return: ReturnError for an "invalid origin value" */
   unit_begin("xFileSeek - an invalid origin is refused, position kept");
@@ -3729,9 +3499,7 @@ static void ct_section_seek(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
-  /* @return: ReturnError if the "resulting position would be before start
-   * of file" */
+  /* @return: ReturnError if the "resulting position would be before start of file" */
   unit_begin("xFileSeek - CUR before the start is refused");
   unit_assert_true(ct_seek_file(&vol, &f, FS_MODE_READ));
   unit_assert_ok(xFileSeek(f, 100u, FS_SEEK_SET));
@@ -3740,7 +3508,6 @@ static void ct_section_seek(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
   unit_begin("xFileSeek - END before the start is refused");
   unit_assert_true(ct_seek_file(&vol, &f, FS_MODE_READ));
   unit_assert_ok(xFileSeek(f, 100u, FS_SEEK_SET));
@@ -3748,7 +3515,6 @@ static void ct_section_seek(void) {
   unit_assert_equal(ct_tell(f), 100u);
   unit_assert_ok(xFileClose(f));
   unit_end();
-
 
   unit_begin("xFileSeek - before the start on a READ|WRITE handle");
   unit_assert_true(ct_seek_file(&vol, &f, FS_MODE_READ | FS_MODE_WRITE));
@@ -3759,10 +3525,8 @@ static void ct_section_seek(void) {
   unit_assert_true(ct_check(vol, "/s.bin", ct_a, CT_SEEK_SIZE));
   unit_end();
 
-
-  /* @note: "After a seek operation, the next read or write occurs at the new
-   * position. The position indicator is updated immediately." A seek that
-   * returns ReturnOK has moved to the position asked for. */
+  /* @note: "After a seek operation, the next read or write occurs at the new position. The position indicator is updated immediately." A seek that returns
+   * ReturnOK has moved to the position asked for. */
   unit_begin("xFileSeek - past the end on a read handle reports truly");
   unit_assert_true(ct_seek_file(&vol, &f, FS_MODE_READ));
   r = xFileSeek(f, CT_SEEK_SIZE + 100u, FS_SEEK_SET);
@@ -3776,7 +3540,6 @@ static void ct_section_seek(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
   /* @note: "Seeking does not change the file size." */
   unit_begin("xFileSeek - seeking past the end does not change the size");
   unit_assert_true(ct_seek_file(&vol, &f, FS_MODE_READ | FS_MODE_WRITE));
@@ -3787,7 +3550,6 @@ static void ct_section_seek(void) {
   unit_assert_equal(ct_info_size(vol, "/s.bin"), CT_SEEK_SIZE);
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
-
 
   unit_begin("xFileSeek - END of a whole-cluster file, then write");
   unit_assert_true(ct_fresh(&vol));
@@ -3803,7 +3565,6 @@ static void ct_section_seek(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("xFileSeek - END of a partial-cluster file, then write");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 5100u, 122u);
@@ -3816,7 +3577,6 @@ static void ct_section_seek(void) {
   unit_assert_true(ct_check(vol, "/e.bin", ct_a, 5100u));
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   unit_begin("xFileTell - follows every read, write and seek");
   unit_assert_true(ct_fresh(&vol));
@@ -3839,9 +3599,7 @@ static void ct_section_seek(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
-  /* @note: "When a file is first opened with FS_MODE_APPEND, xFileTell()
-   * will return the file size" */
+  /* @note: "When a file is first opened with FS_MODE_APPEND, xFileTell() will return the file size" */
   unit_begin("xFileTell - APPEND open reports the file size");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 777u, 124u);
@@ -3851,7 +3609,6 @@ static void ct_section_seek(void) {
   unit_assert_equal(ct_tell(f), 777u);
   unit_assert_ok(xFileClose(f));
   unit_end();
-
 
   /* @note: "Position equals size when all data has been read." */
   unit_begin("xFileEOF - false until the last byte is read");
@@ -3868,7 +3625,6 @@ static void ct_section_seek(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
   /* @note: seeking back "will clear the EOF condition" */
   unit_begin("xFileEOF - seeking back clears it");
   unit_assert_true(ct_fresh(&vol));
@@ -3883,7 +3639,6 @@ static void ct_section_seek(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
   /* @note: "For files opened with FS_MODE_APPEND, EOF is initially true" */
   unit_begin("xFileEOF - true at once for APPEND");
   unit_assert_true(ct_fresh(&vol));
@@ -3895,7 +3650,6 @@ static void ct_section_seek(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
   unit_begin("xFileEOF - true for a new empty file");
   unit_assert_true(ct_fresh(&vol));
   f = null;
@@ -3904,9 +3658,7 @@ static void ct_section_seek(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
-  /* @note: "For files open for writing, the size may increase as write
-   * operations extend the file." */
+  /* @note: "For files open for writing, the size may increase as write operations extend the file." */
   unit_begin("xFileGetSize - follows each write before close");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 150u, 128u);
@@ -3924,9 +3676,7 @@ static void ct_section_seek(void) {
   unit_assert_equal(ct_info_size(vol, "/gs.txt"), 150u);
   unit_end();
 
-
-  /* @note: "You can get the size at any time without affecting the current
-   * read/write position." */
+  /* @note: "You can get the size at any time without affecting the current read/write position." */
   unit_begin("xFileGetSize - independent of seek, read and position");
   unit_assert_true(ct_seek_file(&vol, &f, FS_MODE_READ));
   unit_assert_ok(xFileSeek(f, 300u, FS_SEEK_SET));
@@ -3951,12 +3701,9 @@ static void ct_section_sync(void) {
   Word_t s = 0u;
   Base_t same = false;
 
-
   unit_print("--- FS contract: xFileSync ---");
 
-
-  /* @brief and @details: data, FAT and "Directory entry is updated", "Data
-   * is persistent even if system crashes after sync" */
+  /* @brief and @details: data, FAT and "Directory entry is updated", "Data is persistent even if system crashes after sync" */
   unit_begin("xFileSync - a new file is on the disk after sync");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 131u);
@@ -3969,7 +3716,6 @@ static void ct_section_sync(void) {
   unit_assert_true(ct_exists(vol, "/sy.txt"));
   unit_assert_ok(xFileClose(f));
   unit_end();
-
 
   unit_begin("xFileSync - an existing file's new size is on the disk");
   unit_assert_true(ct_fresh(&vol));
@@ -3988,7 +3734,6 @@ static void ct_section_sync(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
   /* @note: "xFileSync() does NOT close the file." */
   unit_begin("xFileSync - the file stays usable after sync");
   unit_assert_true(ct_fresh(&vol));
@@ -4004,7 +3749,6 @@ static void ct_section_sync(void) {
   unit_assert_true(ct_check(vol, "/sy.txt", ct_a, 200u));
   unit_end();
 
-
   unit_begin("xFileSync - with nothing pending writes nothing");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 134u);
@@ -4017,10 +3761,7 @@ static void ct_section_sync(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
-  /* @note: "For read-only files, xFileSync() has no effect" (the @return
-   * text contradicts the ReturnOK the note promises, so only "no effect" is
-   * checked) */
+  /* @note: "For read-only files, xFileSync() has no effect" (the @return text contradicts the ReturnOK the note promises, so only "no effect" is checked) */
   unit_begin("xFileSync - on a read-only handle writes nothing");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 135u);
@@ -4032,7 +3773,6 @@ static void ct_section_sync(void) {
   unit_assert_ok(xFileClose(f));
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
-
 
   unit_begin("xFileSync - an appended file is consistent on disk");
   unit_assert_true(ct_fresh(&vol));
@@ -4076,9 +3816,7 @@ static void ct_section_truncate(void) {
   Word_t f0 = 0u;
   Word_t h0 = 0u;
 
-
   unit_print("--- FS contract: xFileTruncate ---");
-
 
   /* @note: "Freed clusters are returned to the free pool" (@details) */
   unit_begin("xFileTruncate - shrinking mid-cluster keeps the prefix");
@@ -4092,7 +3830,6 @@ static void ct_section_truncate(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("xFileTruncate - to the current size changes nothing");
   unit_assert_true(ct_trunc_file(&vol, &f, FS_MODE_READ | FS_MODE_WRITE));
   h0 = ct_disk_hash();
@@ -4102,7 +3839,6 @@ static void ct_section_truncate(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
   unit_begin("xFileTruncate - to an exact cluster multiple");
   unit_assert_true(ct_trunc_file(&vol, &f, FS_MODE_READ | FS_MODE_WRITE));
   unit_assert_ok(xFileTruncate(f, 2u * CT_CLUSTER_BYTES));
@@ -4111,7 +3847,6 @@ static void ct_section_truncate(void) {
   unit_assert_equal(ct_fat_free(), CT_FREE_AFTER_FORMAT - 2u);
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   /* @note: "Truncating to zero is an efficient way to clear a file" */
   unit_begin("xFileTruncate - to zero frees every cluster");
@@ -4124,9 +3859,7 @@ static void ct_section_truncate(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
-  /* @warning: "The file position is not changed by truncation unless it
-   * exceeds the new file size, in which case it is clamped to the new size." */
+  /* @warning: "The file position is not changed by truncation unless it exceeds the new file size, in which case it is clamped to the new size." */
   unit_begin("xFileTruncate - clamps the position to the new size");
   unit_assert_true(ct_trunc_file(&vol, &f, FS_MODE_READ | FS_MODE_WRITE));
   unit_assert_ok(xFileSeek(f, 10000u, FS_SEEK_SET));
@@ -4134,7 +3867,6 @@ static void ct_section_truncate(void) {
   unit_assert_equal(ct_tell(f), 5000u);
   unit_assert_ok(xFileClose(f));
   unit_end();
-
 
   unit_begin("xFileTruncate - position below the new size is kept");
   unit_assert_true(ct_trunc_file(&vol, &f, FS_MODE_READ | FS_MODE_WRITE));
@@ -4144,7 +3876,6 @@ static void ct_section_truncate(void) {
   unit_assert_true(ct_read_eq(f, 100u, ct_a + 1000));
   unit_assert_ok(xFileClose(f));
   unit_end();
-
 
   unit_begin("xFileTruncate - later writes never touch freed clusters");
   unit_assert_true(ct_trunc_file(&vol, &f, FS_MODE_READ | FS_MODE_WRITE));
@@ -4159,7 +3890,6 @@ static void ct_section_truncate(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("xFileTruncate - write at the new end after shrinking");
   unit_assert_true(ct_trunc_file(&vol, &f, FS_MODE_READ | FS_MODE_WRITE));
   ct_fill(ct_b, 8000u, 142u);
@@ -4171,7 +3901,6 @@ static void ct_section_truncate(void) {
   unit_assert_true(ct_check(vol, "/t.bin", ct_a, 13000u));
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   /* @note: "Extending a file with xFileTruncate() allocates disk space" */
   unit_begin("xFileTruncate - extending allocates the clusters");
@@ -4189,7 +3918,6 @@ static void ct_section_truncate(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("xFileTruncate - extending keeps the existing bytes");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 144u);
@@ -4201,7 +3929,6 @@ static void ct_section_truncate(void) {
   unit_assert_true(ct_read_eq(f, 100u, ct_a));
   unit_assert_ok(xFileClose(f));
   unit_end();
-
 
   unit_begin("xFileTruncate - the extension reads as zeros");
   unit_assert_true(ct_fresh(&vol));
@@ -4219,7 +3946,6 @@ static void ct_section_truncate(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   /* @return: ReturnError when the "file not open for writing" */
   unit_begin("xFileTruncate - refused on a read-only handle");
   unit_assert_true(ct_trunc_file(&vol, &f, FS_MODE_READ));
@@ -4230,7 +3956,6 @@ static void ct_section_truncate(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_assert_true(ct_check(vol, "/t.bin", ct_a, CT_TRUNC_SIZE));
   unit_end();
-
 
   unit_begin("xFileTruncate - the shrink survives remount");
   unit_assert_true(ct_trunc_file(&vol, &f, FS_MODE_READ | FS_MODE_WRITE));
@@ -4262,9 +3987,7 @@ static void ct_section_exists_info(void) {
   Word_t r2 = 0u;
   Return_t r = ReturnOK;
 
-
   unit_print("--- FS contract: xFileExists, xFileGetInfo ---");
-
 
   unit_begin("xFileExists - true for an existing file");
   unit_assert_true(ct_fresh(&vol));
@@ -4275,9 +3998,7 @@ static void ct_section_exists_info(void) {
   unit_assert_true(exists);
   unit_end();
 
-
-  /* @return: "ReturnOK if query succeeded (regardless of whether file
-   * exists)" */
+  /* @return: "ReturnOK if query succeeded (regardless of whether file exists)" */
   unit_begin("xFileExists - false and ReturnOK for a missing file");
   unit_assert_true(ct_fresh(&vol));
   h0 = ct_disk_hash();
@@ -4287,9 +4008,7 @@ static void ct_section_exists_info(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
-  /* @param exists_: "zero (false) if not found or path refers to a
-   * directory"; @note: "returns true only for files, not directories" */
+  /* @param exists_: "zero (false) if not found or path refers to a directory"; @note: "returns true only for files, not directories" */
   unit_begin("xFileExists - false for a directory");
   unit_assert_true(ct_fresh(&vol));
   unit_assert_ok(xDirMake(vol, CT_PATH("/dir")));
@@ -4298,14 +4017,12 @@ static void ct_section_exists_info(void) {
   unit_assert_false(exists);
   unit_end();
 
-
   unit_begin("xFileExists - false for the root directory");
   unit_assert_true(ct_fresh(&vol));
   exists = true;
   unit_assert_ok(xFileExists(vol, CT_PATH("/"), &exists));
   unit_assert_false(exists);
   unit_end();
-
 
   unit_begin("xFileExists - an empty path is not a file");
   unit_assert_true(ct_fresh(&vol));
@@ -4319,7 +4036,6 @@ static void ct_section_exists_info(void) {
   }
 
   unit_end();
-
 
   unit_begin("xFileExists - false for a file path with a trailing slash");
   unit_assert_true(ct_fresh(&vol));
@@ -4336,7 +4052,6 @@ static void ct_section_exists_info(void) {
 
   unit_end();
 
-
   unit_begin("xFileExists - false when the parent directory is missing");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 10u, 153u);
@@ -4345,7 +4060,6 @@ static void ct_section_exists_info(void) {
   unit_assert_ok(xFileExists(vol, CT_PATH("/nodir/ex.txt"), &exists));
   unit_assert_false(exists);
   unit_end();
-
 
   unit_begin("xFileExists - false after the file is unlinked");
   unit_assert_true(ct_fresh(&vol));
@@ -4356,7 +4070,6 @@ static void ct_section_exists_info(void) {
   unit_assert_ok(xFileExists(vol, CT_PATH("/ex.txt"), &exists));
   unit_assert_false(exists);
   unit_end();
-
 
   unit_begin("xFileGetInfo - file fields match the file exactly");
   unit_assert_true(ct_fresh(&vol));
@@ -4380,7 +4093,6 @@ static void ct_section_exists_info(void) {
 
   unit_end();
 
-
   /* @note: "The size field is 0 for directories" */
   unit_begin("xFileGetInfo - a directory has isDirectory and size 0");
   unit_assert_true(ct_fresh(&vol));
@@ -4398,7 +4110,6 @@ static void ct_section_exists_info(void) {
 
   unit_end();
 
-
   unit_begin("xFileGetInfo - a missing path fails and allocates nothing");
   unit_assert_true(ct_fresh(&vol));
   h0 = ct_heap_free();
@@ -4410,9 +4121,7 @@ static void ct_section_exists_info(void) {
   unit_assert_equal(ct_kernel_free(), k0);
   unit_end();
 
-
-  /* @note: "The entry_ structure is populated with a copy ... Changes to
-   * this structure do not affect the file on disk." */
+  /* @note: "The entry_ structure is populated with a copy ... Changes to this structure do not affect the file on disk." */
   unit_begin("xFileGetInfo - the entry is an independent copy");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 300u, 156u);
@@ -4442,7 +4151,6 @@ static void ct_section_exists_info(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
   unit_begin("xFileGetInfo - finds files in nested directories");
   unit_assert_true(ct_fresh(&vol));
   r1 = ct_raw_mkdir(CT_ROOT, "R1         ");
@@ -4471,9 +4179,7 @@ static void ct_section_unlink(void) {
   Word_t h0 = 0u;
   Return_t r = ReturnOK;
 
-
   unit_print("--- FS contract: xFileUnlink ---");
-
 
   /* @note: "Deleting a file frees its disk space immediately" */
   unit_begin("xFileUnlink - frees exactly the file's clusters");
@@ -4488,7 +4194,6 @@ static void ct_section_unlink(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   /* @return: ReturnError when the "file not found" */
   unit_begin("xFileUnlink - a missing file fails, disk unchanged");
   unit_assert_true(ct_fresh(&vol));
@@ -4498,7 +4203,6 @@ static void ct_section_unlink(void) {
   unit_assert_not_ok(xFileUnlink(vol, CT_PATH("/none.txt")));
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
-
 
   /* @note: "You cannot delete directories with xFileUnlink()." */
   unit_begin("xFileUnlink - refuses a directory");
@@ -4510,7 +4214,6 @@ static void ct_section_unlink(void) {
   unit_assert_equal(ct_info_isdir(vol, "/dir"), 1);
   unit_end();
 
-
   unit_begin("xFileUnlink - refuses the root and an empty path");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 163u);
@@ -4520,7 +4223,6 @@ static void ct_section_unlink(void) {
   unit_assert_not_ok(xFileUnlink(vol, CT_PATH("")));
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
-
 
   /* @warning: "Deleting an open file will fail." */
   unit_begin("xFileUnlink - refuses a file that is open");
@@ -4538,7 +4240,6 @@ static void ct_section_unlink(void) {
   unit_assert_true(ct_check(vol, "/open.bin", ct_a, 5000u));
   unit_end();
 
-
   unit_begin("xFileUnlink - removes only the named file");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 3000u, 165u);
@@ -4555,7 +4256,6 @@ static void ct_section_unlink(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("xFileUnlink - in a subdirectory");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 167u);
@@ -4568,7 +4268,6 @@ static void ct_section_unlink(void) {
   unit_assert_ok(xDirRemove(vol, CT_PATH("/sub")));
   unit_assert_equal(ct_fat_free(), CT_FREE_AFTER_FORMAT);
   unit_end();
-
 
   unit_begin("xFileUnlink - the name can be used again for a new file");
   unit_assert_true(ct_fresh(&vol));
@@ -4598,12 +4297,9 @@ static void ct_section_rename(void) {
   Word_t c0 = 0u;
   Word_t c1 = 0u;
 
-
   unit_print("--- FS contract: xFileRename ---");
 
-
-  /* @note: "Rename is very efficient since it only updates directory
-   * entries"; "File attributes and content are preserved during rename." */
+  /* @note: "Rename is very efficient since it only updates directory entries"; "File attributes and content are preserved during rename." */
   unit_begin("xFileRename - in the root keeps data, cluster and space");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 9000u, 171u);
@@ -4621,7 +4317,6 @@ static void ct_section_rename(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("xFileRename - inside a subdirectory");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 172u);
@@ -4634,10 +4329,8 @@ static void ct_section_rename(void) {
   unit_assert_equal(ct_ls_real(), 1u);
   unit_end();
 
-
-  /* oldPath_ and newPath_ are full paths; @warning: "The destination
-   * directory must exist. Create directories with xDirMake() before moving
-   * files into them." */
+  /* oldPath_ and newPath_ are full paths; @warning: "The destination directory must exist. Create directories with xDirMake() before moving files into them."
+   */
   unit_begin("xFileRename - moves a file into a subdirectory");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 173u);
@@ -4648,7 +4341,6 @@ static void ct_section_rename(void) {
   unit_assert_false(ct_exists(vol, "/a.txt"));
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   unit_begin("xFileRename - moves a file out of a subdirectory");
   unit_assert_true(ct_fresh(&vol));
@@ -4661,9 +4353,7 @@ static void ct_section_rename(void) {
   unit_assert_false(ct_exists(vol, "/d/b.txt"));
   unit_end();
 
-
-  /* @warning: "If a file already exists at newPath_, the rename operation
-   * will fail." */
+  /* @warning: "If a file already exists at newPath_, the rename operation will fail." */
   unit_begin("xFileRename - onto an existing file fails, both intact");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 175u);
@@ -4679,7 +4369,6 @@ static void ct_section_rename(void) {
   unit_assert_equal(ct_ls_has("B.TXT"), 1u);
   unit_end();
 
-
   unit_begin("xFileRename - onto an existing directory fails");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 177u);
@@ -4691,7 +4380,6 @@ static void ct_section_rename(void) {
   unit_assert_equal(ct_info_isdir(vol, "/d"), 1);
   unit_end();
 
-
   unit_begin("xFileRename - into a missing directory fails");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 178u);
@@ -4701,7 +4389,6 @@ static void ct_section_rename(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_assert_true(ct_check(vol, "/a.txt", ct_a, 100u));
   unit_end();
-
 
   /* @warning: "Renaming an open file will fail." */
   unit_begin("xFileRename - refuses a file that is open");
@@ -4716,7 +4403,6 @@ static void ct_section_rename(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
   unit_begin("xFileRename - a missing source fails, disk unchanged");
   unit_assert_true(ct_fresh(&vol));
   h0 = ct_disk_hash();
@@ -4724,7 +4410,6 @@ static void ct_section_rename(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_assert_false(ct_exists(vol, "/b.txt"));
   unit_end();
-
 
   unit_begin("xFileRename - refuses a new name with illegal characters");
   unit_assert_true(ct_fresh(&vol));
@@ -4734,7 +4419,6 @@ static void ct_section_rename(void) {
   unit_assert_not_ok(xFileRename(vol, CT_PATH("/a.txt"), CT_PATH("/a*b.txt")));
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
-
 
   unit_begin("xFileRename - to its own name keeps the file");
   unit_assert_true(ct_fresh(&vol));
@@ -4746,7 +4430,6 @@ static void ct_section_rename(void) {
   unit_assert_equal(ct_ls_has("A.TXT"), 1u);
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   unit_begin("xFileRename - the new name survives remount");
   unit_assert_true(ct_fresh(&vol));
@@ -4779,9 +4462,7 @@ static void ct_section_mkdir(void) {
   char p[32];
   Return_t r = ReturnOK;
 
-
   unit_print("--- FS contract: xDirMake ---");
-
 
   unit_begin("xDirMake - creates a directory in the root");
   unit_assert_true(ct_fresh(&vol));
@@ -4794,9 +4475,7 @@ static void ct_section_mkdir(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
-  /* FAT32 spec: "." holds the directory's own cluster and ".." holds the
-   * parent's, with 0 standing for the root directory */
+  /* FAT32 spec: "." holds the directory's own cluster and ".." holds the parent's, with 0 standing for the root directory */
   unit_begin("xDirMake - '.' is itself and '..' of a root child is 0");
   unit_assert_true(ct_fresh(&vol));
   unit_assert_ok(xDirMake(vol, CT_PATH("/dir")));
@@ -4806,7 +4485,6 @@ static void ct_section_mkdir(void) {
   unit_assert_equal(dot, cl);
   unit_assert_equal(dotdot, 0u);
   unit_end();
-
 
   unit_begin("xDirMake - '..' of a nested directory is its parent");
   unit_assert_true(ct_fresh(&vol));
@@ -4820,9 +4498,7 @@ static void ct_section_mkdir(void) {
   unit_assert_equal(dotdot, r1);
   unit_end();
 
-
-  /* @warning: "Parent directory must exist. Create parent directories
-   * first if needed." */
+  /* @warning: "Parent directory must exist. Create parent directories first if needed." */
   unit_begin("xDirMake - creates a directory two levels deep");
   unit_assert_true(ct_fresh(&vol));
   unit_assert_ok(xDirMake(vol, CT_PATH("/a")));
@@ -4834,7 +4510,6 @@ static void ct_section_mkdir(void) {
   unit_assert_equal(ct_ls_has("B"), 0u);
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   unit_begin("xDirMake - creates a directory three levels deep");
   unit_assert_true(ct_fresh(&vol));
@@ -4848,7 +4523,6 @@ static void ct_section_mkdir(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   /* @return: ReturnError when the name "already exists" */
   unit_begin("xDirMake - fails when the directory already exists");
   unit_assert_true(ct_fresh(&vol));
@@ -4860,7 +4534,6 @@ static void ct_section_mkdir(void) {
   unit_assert_equal(ct_ls_has("DIR"), 1u);
   unit_end();
 
-
   unit_begin("xDirMake - fails when a file has the name");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 192u);
@@ -4871,14 +4544,12 @@ static void ct_section_mkdir(void) {
   unit_assert_true(ct_check(vol, "/name", ct_a, 100u));
   unit_end();
 
-
   unit_begin("xDirMake - fails when the parent is missing");
   unit_assert_true(ct_fresh(&vol));
   h0 = ct_disk_hash();
   unit_assert_not_ok(xDirMake(vol, CT_PATH("/nodir/x")));
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
-
 
   unit_begin("xDirMake - fails when the parent is a file");
   unit_assert_true(ct_fresh(&vol));
@@ -4889,7 +4560,6 @@ static void ct_section_mkdir(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
   unit_begin("xDirMake - refuses the root and the empty path");
   unit_assert_true(ct_fresh(&vol));
   h0 = ct_disk_hash();
@@ -4899,7 +4569,6 @@ static void ct_section_mkdir(void) {
   unit_assert_equal(ct_ls(vol, "/"), CT_LS_ENDED);
   unit_assert_equal(ct_ls_count, 0u);
   unit_end();
-
 
   unit_begin("xDirMake - a trailing slash never makes a nameless entry");
   unit_assert_true(ct_fresh(&vol));
@@ -4917,7 +4586,6 @@ static void ct_section_mkdir(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("xDirMake - refuses every character FAT forbids in names");
   unit_assert_true(ct_fresh(&vol));
   h0 = ct_disk_hash();
@@ -4932,7 +4600,6 @@ static void ct_section_mkdir(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
   unit_begin("xDirMake - a file can be created inside the new directory");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 6000u, 194u);
@@ -4943,7 +4610,6 @@ static void ct_section_mkdir(void) {
   unit_assert_equal(ct_ls_real(), 1u);
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   unit_begin("xDirMake - directories survive remount");
   unit_assert_true(ct_fresh(&vol));
@@ -4967,12 +4633,10 @@ static void ct_section_mkdir(void) {
 #define CT_BIG_DIR_FILES 130u
 
 
-/* /big with CT_BIG_DIR_FILES one-byte files: more entries than one cluster
- * holds (CT_CLUSTER_BYTES / 32) */
+/* /big with CT_BIG_DIR_FILES one-byte files: more entries than one cluster holds (CT_CLUSTER_BYTES / 32) */
 static Base_t ct_big_dir(Volume_t **vol_) {
   Word_t i = 0u;
   Byte_t b = 0x5Au;
-
 
   if(!ct_fresh(vol_) || ERROR(xDirMake(*vol_, CT_PATH("/big")))) {
     return(false);
@@ -4995,7 +4659,6 @@ static Word_t ct_ls_each_once(Word_t first_, Word_t count_, Word_t skip_) {
   Word_t ok = 0u;
   char n[32];
 
-
   for(i = first_; i < (first_ + count_); i++) {
     sprintf(n, "F%03lu.TXT", (unsigned long) i);
 
@@ -5011,7 +4674,6 @@ static Word_t ct_ls_each_once(Word_t first_, Word_t count_, Word_t skip_) {
 static Byte_t ct_lfn_checksum(const char *name83_) {
   Byte_t sum = 0u;
   Word_t i = 0u;
-
 
   for(i = 0u; i < 11u; i++) {
     sum = (Byte_t) ((((sum & 1u) << 7) | (sum >> 1)) + (Byte_t) name83_[i]);
@@ -5034,9 +4696,7 @@ static void ct_section_dirs(void) {
   Word_t i = 0u;
   Return_t r = ReturnOK;
 
-
   unit_print("--- FS contract: xDirOpen, xDirRead, xDirRewind, xDirClose ---");
-
 
   /* @warning: "Opening a file path as a directory will fail." */
   unit_begin("xDirOpen - refuses a file path");
@@ -5050,7 +4710,6 @@ static void ct_section_dirs(void) {
   unit_assert_equal(ct_kernel_free(), k0);
   unit_end();
 
-
   unit_begin("xDirOpen - refuses a missing path");
   unit_assert_true(ct_fresh(&vol));
   k0 = ct_kernel_free();
@@ -5059,7 +4718,6 @@ static void ct_section_dirs(void) {
   unit_assert_null(d);
   unit_assert_equal(ct_kernel_free(), k0);
   unit_end();
-
 
   unit_begin("xDirOpen - opens nested directories");
   unit_assert_true(ct_fresh(&vol));
@@ -5076,7 +4734,6 @@ static void ct_section_dirs(void) {
   unit_assert_equal(ct_ls_has("R2"), 1u);
   unit_end();
 
-
   unit_begin("xDirOpen - a trailing slash still opens the directory");
   unit_assert_true(ct_fresh(&vol));
   unit_assert_ok(xDirMake(vol, CT_PATH("/sub")));
@@ -5085,7 +4742,6 @@ static void ct_section_dirs(void) {
   unit_assert_equal(ct_ls(vol, "/sub/"), CT_LS_ENDED);
   unit_assert_equal(ct_ls_has("X.TXT"), 1u);
   unit_end();
-
 
   unit_begin("xDirOpen - an empty path lists the root or is refused");
   unit_assert_true(ct_fresh(&vol));
@@ -5105,10 +4761,7 @@ static void ct_section_dirs(void) {
 
   unit_end();
 
-
-  /* @details: "Entries are returned sequentially including both files and
-   * subdirectories"; "Reading continues until all entries have been
-   * retrieved." */
+  /* @details: "Entries are returned sequentially including both files and subdirectories"; "Reading continues until all entries have been retrieved." */
   unit_begin("xDirRead - the root lists each entry exactly once");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 5000u, 205u);
@@ -5125,7 +4778,6 @@ static void ct_section_dirs(void) {
   unit_assert_equal(ct_ls_has("D1"), 1u);
   unit_assert_equal(ct_ls_has("D2"), 1u);
   unit_end();
-
 
   unit_begin("xDirRead - sizes and types of entries are exact");
   unit_assert_true(ct_fresh(&vol));
@@ -5148,7 +4800,6 @@ static void ct_section_dirs(void) {
 
   unit_end();
 
-
   unit_begin("xDirRead - a subdirectory lists each entry exactly once");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 10u, 207u);
@@ -5165,7 +4816,6 @@ static void ct_section_dirs(void) {
   unit_assert_true(ct_ls_has("..") <= 1u);
   unit_end();
 
-
   unit_begin("xDirRead - more entries than one cluster holds");
   unit_assert_true(ct_big_dir(&vol));
   unit_assert_equal(ct_ls(vol, "/big"), CT_LS_ENDED);
@@ -5174,9 +4824,7 @@ static void ct_section_dirs(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
-  /* @details: "Use xDirRewind() to return to the beginning and re-read
-   * entries if needed." Slots: ".", "..", f000..f125 fill the first cluster;
+  /* @details: "Use xDirRewind() to return to the beginning and re-read entries if needed." Slots: ".", "..", f000..f125 fill the first cluster;
    * f125 is the last entry in it. */
   unit_begin("xDirRewind - restarts at the first cluster's first entry");
   unit_assert_true(ct_big_dir(&vol));
@@ -5208,7 +4856,6 @@ static void ct_section_dirs(void) {
 
   unit_assert_ok(xDirClose(d));
   unit_end();
-
 
   unit_begin("xDirRewind - restarts a one-cluster listing");
   unit_assert_true(ct_fresh(&vol));
@@ -5244,9 +4891,7 @@ static void ct_section_dirs(void) {
   unit_assert_ok(xDirClose(d));
   unit_end();
 
-
-  /* A FAT32 directory may hold long-file-name entries written by other
-   * systems; they are not files and must not end the listing */
+  /* A FAT32 directory may hold long-file-name entries written by other systems; they are not files and must not end the listing */
   unit_begin("xDirRead - long-name entries do not end the listing");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 10u, 209u);
@@ -5271,7 +4916,6 @@ static void ct_section_dirs(void) {
   unit_assert_equal(ct_ls_has("B.TXT"), 1u);
   unit_end();
 
-
   unit_begin("xDirRead - does not return the volume label entry");
   unit_assert_true(ct_fresh(&vol));
   ct_make_entry(raw, CT_LABEL, 0x08u, 0u, 0u);
@@ -5283,9 +4927,7 @@ static void ct_section_dirs(void) {
   unit_assert_equal(ct_ls_has("A.TXT"), 1u);
   unit_end();
 
-
-  /* @note: "When xDirRead() returns ReturnError, it indicates the end of
-   * the directory" */
+  /* @note: "When xDirRead() returns ReturnError, it indicates the end of the directory" */
   unit_begin("xDirRead - stays at the end once it is reached");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 10u, 211u);
@@ -5308,7 +4950,6 @@ static void ct_section_dirs(void) {
   unit_assert_ok(xDirClose(d));
   unit_assert_equal(ct_heap_free(), h0);
   unit_end();
-
 
   unit_begin("xDirRead - two handles on one directory are independent");
   unit_assert_true(ct_fresh(&vol));
@@ -5338,7 +4979,6 @@ static void ct_section_dirs(void) {
   unit_assert_ok(xDirClose(d2));
   unit_end();
 
-
   unit_begin("xDirClose - returns the handle's kernel memory");
   unit_assert_true(ct_fresh(&vol));
   k0 = ct_kernel_free();
@@ -5361,9 +5001,7 @@ static void ct_section_rmdir(void) {
   Word_t q = 0u;
   Word_t h0 = 0u;
 
-
   unit_print("--- FS contract: xDirRemove ---");
-
 
   unit_begin("xDirRemove - removes an empty directory, frees it");
   unit_assert_true(ct_fresh(&vol));
@@ -5375,7 +5013,6 @@ static void ct_section_rmdir(void) {
   unit_assert_equal(ct_fat_free(), CT_FREE_AFTER_FORMAT);
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   /* @warning: "Directory must be empty." */
   unit_begin("xDirRemove - refuses a directory holding a file");
@@ -5389,7 +5026,6 @@ static void ct_section_rmdir(void) {
   unit_assert_true(ct_check(vol, "/d/f.txt", ct_a, 100u));
   unit_end();
 
-
   unit_begin("xDirRemove - refuses a directory holding a directory");
   unit_assert_true(ct_fresh(&vol));
   p = ct_raw_mkdir(CT_ROOT, "P          ");
@@ -5399,7 +5035,6 @@ static void ct_section_rmdir(void) {
   unit_assert_not_ok(xDirRemove(vol, CT_PATH("/p")));
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
-
 
   unit_begin("xDirRemove - removes an empty nested directory");
   unit_assert_true(ct_fresh(&vol));
@@ -5415,7 +5050,6 @@ static void ct_section_rmdir(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("xDirRemove - refuses a file");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 222u);
@@ -5425,14 +5059,12 @@ static void ct_section_rmdir(void) {
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
 
-
   unit_begin("xDirRemove - refuses a missing path");
   unit_assert_true(ct_fresh(&vol));
   h0 = ct_disk_hash();
   unit_assert_not_ok(xDirRemove(vol, CT_PATH("/none")));
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
-
 
   /* @return: ReturnError if the directory "is root directory"; @warning:
    * "Cannot remove the root directory." */
@@ -5446,7 +5078,6 @@ static void ct_section_rmdir(void) {
   unit_assert_true(ct_check(vol, "/first.txt", ct_a, 100u));
   unit_end();
 
-
   unit_begin("xDirRemove - refuses the empty path, root entries kept");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 100u, 224u);
@@ -5457,7 +5088,6 @@ static void ct_section_rmdir(void) {
   unit_assert_true(ct_check(vol, "/first.txt", ct_a, 100u));
   unit_end();
 
-
   unit_begin("xDirRemove - refuses '.' inside a directory");
   unit_assert_true(ct_fresh(&vol));
   unit_assert_ok(xDirMake(vol, CT_PATH("/d")));
@@ -5466,7 +5096,6 @@ static void ct_section_rmdir(void) {
   unit_assert_equal(ct_info_isdir(vol, "/d"), 1);
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   unit_begin("xDirRemove - works once the directory is emptied");
   unit_assert_true(ct_fresh(&vol));
@@ -5480,7 +5109,6 @@ static void ct_section_rmdir(void) {
   unit_assert_equal(ct_fat_free(), CT_FREE_AFTER_FORMAT);
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   unit_begin("xDirRemove - the name can be made again afterwards");
   unit_assert_true(ct_fresh(&vol));
@@ -5503,9 +5131,7 @@ static void ct_section_persistence(void) {
   Volume_t *vol = null;
   Word_t h0 = 0u;
 
-
   unit_print("--- FS contract: persistence ---");
-
 
   unit_begin("Persistence - a mixed workload survives remount");
   unit_assert_true(ct_fresh(&vol));
@@ -5531,7 +5157,6 @@ static void ct_section_persistence(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("Persistence - unmount writes nothing more to the disk");
   unit_assert_true(ct_fresh(&vol));
   ct_fill(ct_a, 3000u, 233u);
@@ -5540,7 +5165,6 @@ static void ct_section_persistence(void) {
   unit_assert_ok(xFSUnmount(vol));
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
-
 
   unit_begin("Persistence - mount and listing write nothing");
   unit_assert_true(ct_fresh(&vol));
@@ -5559,21 +5183,18 @@ static void ct_section_persistence(void) {
 
 
 /* ============================================================================
- * A full volume: xFileWrite @warning: "If insufficient disk space is
- * available, write will fail with ReturnError."
+ * A full volume: xFileWrite @warning: "If insufficient disk space is available, write will fail with ReturnError."
  * ============================================================================
  */
 #define CT_FILL_CHUNK 3000u /* never ends on a cluster boundary before the volume is full */
 #define CT_FILL_FITS ((CT_FREE_AFTER_FORMAT * CT_CLUSTER_BYTES) / CT_FILL_CHUNK)
 
 
-/* Fill a fresh volume with /full.bin. Returns how many chunk writes
- * succeeded before the first failure (CT_NONE if none failed). */
+/* Fill a fresh volume with /full.bin. Returns how many chunk writes succeeded before the first failure (CT_NONE if none failed). */
 static Word_t ct_fill_volume(Volume_t **vol_) {
   File_t *f = null;
   Word_t n = 0u;
   Word_t limit = (CONFIG_RAMDISK_SIZE_BYTES / CT_FILL_CHUNK) + 2u;
-
 
   if(!ct_fresh(vol_) || ERROR(xFileOpen(&f, *vol_, CT_PATH("/full.bin"), FS_MODE_CREATE | FS_MODE_WRITE))) {
     return(CT_NONE);
@@ -5601,15 +5222,12 @@ static void ct_section_full(void) {
   Word_t ok = 0u;
   Word_t h0 = 0u;
 
-
   unit_print("--- FS contract: full volume ---");
-
 
   unit_begin("Full volume - the write that does not fit fails");
   n = ct_fill_volume(&vol);
   unit_assert_equal(n, CT_FILL_FITS);
   unit_end();
-
 
   unit_begin("Full volume - data written before the failure reads back");
   n = ct_fill_volume(&vol);
@@ -5628,7 +5246,6 @@ static void ct_section_full(void) {
   unit_assert_ok(xFileClose(f));
   unit_end();
 
-
   unit_begin("Full volume - xFSGetVolumeInfo reports no free space");
   n = ct_fill_volume(&vol);
   unit_assert_true(CT_NONE != n);
@@ -5636,20 +5253,17 @@ static void ct_section_full(void) {
   unit_assert_equal(ct_free(vol), 0u);
   unit_end();
 
-
   unit_begin("Full volume - nothing is allocated past the volume");
   n = ct_fill_volume(&vol);
   unit_assert_true(CT_NONE != n);
   unit_assert_equal(ct_fat_beyond(), 0u);
   unit_end();
 
-
   unit_begin("Full volume - the volume is consistent after the failure");
   n = ct_fill_volume(&vol);
   unit_assert_true(CT_NONE != n);
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
-
 
   unit_begin("Full volume - another file fails cleanly");
   n = ct_fill_volume(&vol);
@@ -5660,7 +5274,6 @@ static void ct_section_full(void) {
   unit_assert_equal(ct_fsck(), CT_FSCK_OK);
   unit_end();
 
-
   unit_begin("Full volume - xDirMake fails and changes nothing");
   n = ct_fill_volume(&vol);
   unit_assert_true(CT_NONE != n);
@@ -5668,7 +5281,6 @@ static void ct_section_full(void) {
   unit_assert_not_ok(xDirMake(vol, CT_PATH("/newdir")));
   unit_assert_equal(ct_disk_hash(), h0);
   unit_end();
-
 
   unit_begin("Full volume - unlink gives every cluster back");
   n = ct_fill_volume(&vol);
@@ -5711,9 +5323,7 @@ static void ct_section_handles(void) {
   Base_t b = false;
   DirEntry_t *e = null;
 
-
   unit_print("--- FS contract: handles and memory ---");
-
 
   unit_begin("Handles - sixteen open files each read their own data");
   unit_assert_true(ct_fresh(&vol));
@@ -5752,7 +5362,6 @@ static void ct_section_handles(void) {
   unit_assert_equal(ct_kernel_free(), k0);
   unit_end();
 
-
   /* xFileOpen @return: ReturnError for "too many open files" */
   unit_begin("Handles - running out of file handles fails cleanly");
   unit_assert_true(ct_fresh(&vol));
@@ -5784,7 +5393,6 @@ static void ct_section_handles(void) {
   unit_assert_true(ct_check(vol, "/later.txt", ct_a, 100u));
   unit_end();
 
-
   unit_begin("Handles - running out of directory handles fails cleanly");
   unit_assert_true(ct_fresh(&vol));
   k0 = ct_kernel_free();
@@ -5813,7 +5421,6 @@ static void ct_section_handles(void) {
   unit_assert_ok(xDirClose(d));
   unit_end();
 
-
   unit_begin("Leaks - a full workload returns every byte");
   unit_assert_true(ct_fresh(&vol));
   h0 = ct_heap_free();
@@ -5840,7 +5447,6 @@ static void ct_section_handles(void) {
   unit_assert_equal(ct_heap_free(), h0);
   unit_assert_equal(ct_kernel_free(), k0);
   unit_end();
-
 
   unit_begin("Leaks - rejected calls allocate nothing");
   unit_assert_true(ct_fresh(&vol));
@@ -5907,7 +5513,6 @@ static Base_t ct_model_verify(Volume_t *vol_) {
   Word_t used = 0u;
   char path[32];
 
-
   for(i = 0u; i < CT_MODEL_FILES; i++) {
     sprintf(path, "/m%lu.bin", (unsigned long) i);
 
@@ -5928,8 +5533,7 @@ static Base_t ct_model_verify(Volume_t *vol_) {
 }
 
 
-/* Applies one random operation to the volume and the model; returns false
- * if a call the model expects to work failed */
+/* Applies one random operation to the volume and the model; returns false if a call the model expects to work failed */
 static Base_t ct_model_step(Volume_t *vol_, Word_t *kind_) {
   File_t *f = null;
   Word_t i = ct_rand(CT_MODEL_FILES);
@@ -5939,7 +5543,6 @@ static Base_t ct_model_step(Volume_t *vol_, Word_t *kind_) {
   Word_t off = 0u;
   Base_t ok = true;
   char to[32];
-
 
   if(!ct_model_exists[i] || ((4u == kind) && (0u == ct_rand(2u))) || ((1u == kind) && (ct_model_size[i] >= CT_MODEL_MAX))) {
     kind = 0u;
@@ -5952,56 +5555,57 @@ static Base_t ct_model_step(Volume_t *vol_, Word_t *kind_) {
   *kind_ = kind;
 
   switch(kind) {
-    case 0u: /* replace or create */
-      if(ct_model_exists[i]) {
-        ok = OK(xFileUnlink(vol_, CT_PATH(ct_model_path(i))));
-      }
+  case 0u: /* replace or create */
 
-      n = 1u + ct_rand(CT_MODEL_MAX);
-      ct_fill(ct_model_data[i], n, ct_rand(0x100000u) + 1u);
-      ok = ok && ct_put(vol_, ct_model_path(i), ct_model_data[i], n);
-      ct_model_exists[i] = true;
-      ct_model_size[i] = n;
-      break;
-
-    case 1u: /* append */
-      n = CT_MODEL_MAX - ct_model_size[i];
-      n = 1u + ct_rand((n < CT_MODEL_MOVE) ? n : CT_MODEL_MOVE);
-      ct_fill(ct_b, n, ct_rand(0x100000u) + 1u);
-      ok = OK(xFileOpen(&f, vol_, CT_PATH(ct_model_path(i)), FS_MODE_APPEND)) && OK(xFileWrite(f, n, ct_b)) && OK(xFileClose(f));
-      memcpy(&ct_model_data[i][ct_model_size[i]], ct_b, n);
-      ct_model_size[i] += n;
-      break;
-
-    case 2u: /* overwrite inside */
-      off = ct_rand(ct_model_size[i]);
-      n = ct_model_size[i] - off;
-      n = 1u + ct_rand((n < CT_MODEL_MOVE) ? n : CT_MODEL_MOVE);
-      ct_fill(ct_b, n, ct_rand(0x100000u) + 1u);
-      ok = OK(xFileOpen(&f, vol_, CT_PATH(ct_model_path(i)), FS_MODE_READ | FS_MODE_WRITE)) && OK(xFileSeek(f, off, FS_SEEK_SET)) && OK(xFileWrite(f, n,
-        ct_b)) && OK(xFileClose(f));
-      memcpy(&ct_model_data[i][off], ct_b, n);
-      break;
-
-    case 3u: /* shrink */
-      n = 1u + ct_rand(ct_model_size[i]);
-      ok = OK(xFileOpen(&f, vol_, CT_PATH(ct_model_path(i)), FS_MODE_READ | FS_MODE_WRITE)) && OK(xFileTruncate(f, n)) && OK(xFileClose(f));
-      ct_model_size[i] = n;
-      break;
-
-    case 4u: /* unlink */
+    if(ct_model_exists[i]) {
       ok = OK(xFileUnlink(vol_, CT_PATH(ct_model_path(i))));
-      ct_model_exists[i] = false;
-      break;
+    }
 
-    default: /* rename */
-      sprintf(to, "/m%lu.bin", (unsigned long) j);
-      ok = OK(xFileRename(vol_, CT_PATH(ct_model_path(i)), CT_PATH(to)));
-      memcpy(ct_model_data[j], ct_model_data[i], ct_model_size[i]);
-      ct_model_size[j] = ct_model_size[i];
-      ct_model_exists[j] = true;
-      ct_model_exists[i] = false;
-      break;
+    n = 1u + ct_rand(CT_MODEL_MAX);
+    ct_fill(ct_model_data[i], n, ct_rand(0x100000u) + 1u);
+    ok = ok && ct_put(vol_, ct_model_path(i), ct_model_data[i], n);
+    ct_model_exists[i] = true;
+    ct_model_size[i] = n;
+    break;
+
+  case 1u: /* append */
+    n = CT_MODEL_MAX - ct_model_size[i];
+    n = 1u + ct_rand((n < CT_MODEL_MOVE) ? n : CT_MODEL_MOVE);
+    ct_fill(ct_b, n, ct_rand(0x100000u) + 1u);
+    ok = OK(xFileOpen(&f, vol_, CT_PATH(ct_model_path(i)), FS_MODE_APPEND)) && OK(xFileWrite(f, n, ct_b)) && OK(xFileClose(f));
+    memcpy(&ct_model_data[i][ct_model_size[i]], ct_b, n);
+    ct_model_size[i] += n;
+    break;
+
+  case 2u: /* overwrite inside */
+    off = ct_rand(ct_model_size[i]);
+    n = ct_model_size[i] - off;
+    n = 1u + ct_rand((n < CT_MODEL_MOVE) ? n : CT_MODEL_MOVE);
+    ct_fill(ct_b, n, ct_rand(0x100000u) + 1u);
+    ok = OK(xFileOpen(&f, vol_, CT_PATH(ct_model_path(i)), FS_MODE_READ | FS_MODE_WRITE)) && OK(xFileSeek(f, off, FS_SEEK_SET)) && OK(xFileWrite(f, n,
+      ct_b)) && OK(xFileClose(f));
+    memcpy(&ct_model_data[i][off], ct_b, n);
+    break;
+
+  case 3u: /* shrink */
+    n = 1u + ct_rand(ct_model_size[i]);
+    ok = OK(xFileOpen(&f, vol_, CT_PATH(ct_model_path(i)), FS_MODE_READ | FS_MODE_WRITE)) && OK(xFileTruncate(f, n)) && OK(xFileClose(f));
+    ct_model_size[i] = n;
+    break;
+
+  case 4u: /* unlink */
+    ok = OK(xFileUnlink(vol_, CT_PATH(ct_model_path(i))));
+    ct_model_exists[i] = false;
+    break;
+
+  default: /* rename */
+    sprintf(to, "/m%lu.bin", (unsigned long) j);
+    ok = OK(xFileRename(vol_, CT_PATH(ct_model_path(i)), CT_PATH(to)));
+    memcpy(ct_model_data[j], ct_model_data[i], ct_model_size[i]);
+    ct_model_size[j] = ct_model_size[i];
+    ct_model_exists[j] = true;
+    ct_model_exists[i] = false;
+    break;
   }
 
   return(ok);
@@ -6017,7 +5621,6 @@ static void ct_model_case(const char *name_, Word_t seed_) {
   Word_t bad = CT_NONE;
   Word_t kind = 0u;
   char msg[96];
-
 
   unit_begin(name_);
   unit_assert_true(ct_fresh(&vol));

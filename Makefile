@@ -186,11 +186,9 @@ config:
 	@cd $(BASE_DIR)/extras/uncrustify && bash config.sh
 
 # Uncrustify format target. HeliOS.h and config.h are skipped because comment reflow merges the lines of their doxygen code examples.
+# -lC parses headers as C; without it Uncrustify treats .h files as C++ and formats some of them differently.
 uncrustify: config
-	@find $(BASE_DIR)/src -name "*.c" ! -name "HeliOS.h" ! -name "config.h" -exec uncrustify -c $(BASE_DIR)/extras/uncrustify/helios.cfg --no-backup {} \;
-	@find $(BASE_DIR)/src -name "*.h" ! -name "HeliOS.h" ! -name "config.h" -exec uncrustify -c $(BASE_DIR)/extras/uncrustify/helios.cfg --no-backup {} \;
-	@find $(BASE_DIR)/drivers -name "*.c" -exec uncrustify -c $(BASE_DIR)/extras/uncrustify/helios.cfg --no-backup {} \;
-	@find $(BASE_DIR)/drivers -name "*.h" -exec uncrustify -c $(BASE_DIR)/extras/uncrustify/helios.cfg --no-backup {} \;
+	@find $(BASE_DIR)/drivers $(BASE_DIR)/src $(BASE_DIR)/test \( -name "*.c" -o -name "*.h" \) ! -name "HeliOS.h" ! -name "config.h" -exec uncrustify -c $(BASE_DIR)/extras/uncrustify/helios.cfg -lC --no-backup -q {} \;
 
 # Phony targets
 .PHONY: all test test-sanitize check-header check-kernel debug clean help version config uncrustify

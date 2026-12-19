@@ -60,4 +60,4 @@
   #ifdef __cplusplus
     }
   #endif
-#endif
+#endif /* ifndef DRIVER_H_ */

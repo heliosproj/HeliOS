@@ -128,10 +128,10 @@
   #if defined(MEMORY_REGION_ALIGNED)
     #undef MEMORY_REGION_ALIGNED
   #endif
-  /* A region is otherwise only as aligned as its struct (1 byte on AVR, 4 on
-   * Cortex-M), and __MemoryRegionInit__() rejects a misaligned region. */
+
+  /* A region is otherwise only as aligned as its struct (1 byte on AVR, 4 on Cortex-M), and __MemoryRegionInit__() rejects a misaligned region. */
   #if defined(__GNUC__) || defined(__clang__)
-    #define MEMORY_REGION_ALIGNED __attribute__((aligned(CONFIG_MEMORY_ALIGNMENT)))
+    #define MEMORY_REGION_ALIGNED __attribute__ ((aligned(CONFIG_MEMORY_ALIGNMENT)))
   #else
     #define MEMORY_REGION_ALIGNED
   #endif
@@ -181,4 +181,4 @@
   #ifdef __cplusplus
     }
   #endif
-#endif
+#endif /* ifndef MEM_H_ */

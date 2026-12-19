@@ -53,7 +53,7 @@
    * Used with xDeviceConfigDevice() to set read/write position.
    */
   typedef struct LoopbackPositionConfig_s {
-    Byte_t command;       /* LOOPBACK_CMD_SET_POSITION */
+    Byte_t command; /* LOOPBACK_CMD_SET_POSITION */
     HalfWord_t position; /* Byte offset to set */
   } LoopbackPositionConfig_t;
 
@@ -64,7 +64,7 @@
    * Used with xDeviceConfigDevice() to clear buffer contents.
    */
   typedef struct LoopbackClearConfig_s {
-    Byte_t command;       /* LOOPBACK_CMD_CLEAR_BUFFER */
+    Byte_t command; /* LOOPBACK_CMD_CLEAR_BUFFER */
     Byte_t fillPattern; /* Pattern to fill with */
   } LoopbackClearConfig_t;
 
@@ -75,7 +75,7 @@
    * Used with xDeviceConfigDevice() to set operation mode.
    */
   typedef struct LoopbackModeConfig_s {
-    Byte_t command;       /* LOOPBACK_CMD_SET_MODE */
+    Byte_t command; /* LOOPBACK_CMD_SET_MODE */
     Byte_t mode; /* LOOPBACK_MODE_* constant */
   } LoopbackModeConfig_t;
 
@@ -86,7 +86,7 @@
    * Used with xDeviceConfigDevice() to get statistics.
    */
   typedef struct LoopbackStats_s {
-    Byte_t command;           /* LOOPBACK_CMD_GET_STATS */
+    Byte_t command; /* LOOPBACK_CMD_GET_STATS */
     HalfWord_t bufferSize; /* Total buffer size in bytes */
     HalfWord_t currentPosition; /* Current read/write position */
     HalfWord_t bytesAvailable; /* Bytes available to read */

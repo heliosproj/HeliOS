@@ -15,7 +15,6 @@
 #include "test.h"
 #include <string.h>
 
-
 /* External cleanup function declarations for filesystem components */
 extern void __FSStateClear__(void);
 extern void __BlockDeviceStateClear__(void);
@@ -29,7 +28,6 @@ int main(int argc, char **argv) {
   Base_t json_output = false;
   const char *json_file = null;
   int i;
-
 
   /* Parse command line arguments */
   for(i = 1; i < argc; i++) {

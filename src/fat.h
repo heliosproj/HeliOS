@@ -69,7 +69,8 @@
       Byte_t volumeID[0x4];
       Byte_t volumeLabel[0xB];
       Byte_t fsType[0x8];
-    } FAT32BootSector_t;
+    }
+    FAT32BootSector_t;
     typedef struct __attribute__ ((packed)) FAT32DirEntry_s {
       Byte_t name[0xB];
       Byte_t attr;
@@ -83,7 +84,8 @@
       Byte_t writeDate[0x2];
       Byte_t firstClusterLow[0x2];
       Byte_t fileSize[0x4];
-    } FAT32DirEntry_t;
+    }
+    FAT32DirEntry_t;
     typedef struct FATPath_s {
       FAT32DirEntry_t entry;
       Word_t parentCluster;
@@ -491,5 +493,5 @@
     #ifdef __cplusplus
       }
     #endif
-  #endif
-#endif
+  #endif /* if defined(CONFIG_ENABLE_IO_SUBSYSTEM) */
+#endif /* ifndef FAT_H_ */

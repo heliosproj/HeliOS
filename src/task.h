@@ -69,4 +69,4 @@
   #ifdef __cplusplus
     }
   #endif
-#endif
+#endif /* ifndef TASK_H_ */

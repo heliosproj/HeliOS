@@ -63,4 +63,4 @@
     Base_t supportsRandomAccess;
     Base_t requiresErase;
   } BlockIOInfo_t;
-#endif
+#endif /* ifndef BLOCK_IO_INTERFACE_H_ */

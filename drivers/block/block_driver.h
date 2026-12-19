@@ -93,15 +93,15 @@
   #endif
   #define BLOCK_CMD_WRITE_MULTIPLE 0x04u
   typedef struct BlockDeviceState_s {
-  HalfWord_t ioDriverUID;
-  Byte_t protocol;
-  HalfWord_t blockSize;
-  Word_t totalBlocks;
-  Base_t initialized;
-  Word_t currentBlockNumber;
-  HalfWord_t currentBlockCount;
-  Byte_t currentTransferMode;
-} BlockDeviceState_t;
+    HalfWord_t ioDriverUID;
+    Byte_t protocol;
+    HalfWord_t blockSize;
+    Word_t totalBlocks;
+    Base_t initialized;
+    Word_t currentBlockNumber;
+    HalfWord_t currentBlockCount;
+    Byte_t currentTransferMode;
+  } BlockDeviceState_t;
   typedef struct BlockDeviceConfig_s {
     Byte_t command;
     HalfWord_t ioDriverUID;
@@ -138,4 +138,4 @@
   #ifdef __cplusplus
     }
   #endif
-#endif
+#endif /* ifndef BLOCK_DRIVER_H_ */

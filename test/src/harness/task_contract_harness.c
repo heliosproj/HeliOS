@@ -98,8 +98,7 @@ typedef struct CtSnap_s {
 } CtSnap_t;
 
 
-/* A witness task, the number of tasks and the memory statistics, taken before
- * and after a syscall that must be rejected to prove it changed nothing */
+/* A witness task, the number of tasks and the memory statistics, taken before and after a syscall that must be rejected to prove it changed nothing */
 typedef struct CtWorld_s {
   CtSnap_t snap;
   CtKStat_t kernel;
@@ -116,6 +115,7 @@ static Ticks_t ctStart = 0x0u;
 static Base_t ctOrder[CT_ORDER_MAX];
 static unsigned long ctOrderLen = 0x0u;
 static unsigned long ctNullParmRuns = 0x0u;
+
 /* Values set by scenario hooks */
 static Task_t *ctTarget = null;
 static CtRec_t *ctTargetRec = null;
@@ -131,6 +131,7 @@ static unsigned long ctCount1 = 0x0u;
 static CtKStat_t ctK1;
 static CtKStat_t ctK2;
 static Task_t *ctHandle = null;
+
 /* Records for the tasks of a scenario */
 static CtRec_t ctA;
 static CtRec_t ctB;
@@ -138,21 +139,24 @@ static CtRec_t ctC;
 static CtRec_t ctG;
 static CtRec_t ctW;
 static CtRec_t ctMany[CT_MANY];
+
 /* Handles for the larger tests */
 static Task_t *ctHandles[CT_BIG];
 static Base_t ctSeen[0x100];
+
 /* Memory used to fill the heap and kernel memory */
 static volatile Addr_t *ctHFill[CT_HFILL_MAX];
 static unsigned long ctHFillCount = 0x0u;
 static Queue_t *ctKFill[CT_KFILL_MAX];
 static unsigned long ctKFillCount = 0x0u;
-/* Objects whose addresses serve as output sentinels; the kernel must never
- * write through them or return them */
+
+/* Objects whose addresses serve as output sentinels; the kernel must never write through them or return them */
 static Task_t ctTaskSentinel;
 static TaskInfo_t ctInfoSentinel;
 static TaskRunTimeStats_t ctStatsSentinel;
 static TaskNotification_t ctNoteSentinel;
 static Byte_t ctNameSentinel[CONFIG_TASK_NAME_BYTES];
+
 /* Section prototypes */
 static void ct_section_create(void);
 static void ct_section_delete(void);
@@ -175,6 +179,7 @@ static void ct_section_scheduler(void);
 static void ct_section_task_timers(void);
 static void ct_section_runtime_run(void);
 static void ct_section_watchdog_run(void);
+
 /* Helper prototypes */
 static void ct_fresh(void);
 static void ct_name(Byte_t *name_, const char *text_);
@@ -243,9 +248,7 @@ void task_contract_harness(void) {
   ct_section_runtime_run();
   ct_section_watchdog_run();
 
-
-  /* Leave the scheduler in its default running state and the kernel empty
-   * for whatever runs next */
+  /* Leave the scheduler in its default running state and the kernel empty for whatever runs next */
   ct_fresh();
 
   if(null != ct_make("RESTORE")) {
@@ -274,11 +277,9 @@ static void ct_fresh(void) {
 }
 
 
-/* Build a task name of exactly CONFIG_TASK_NAME_BYTES bytes, padded with
- * zeros, as xTaskCreate() and xTaskGetHandleByName() require */
+/* Build a task name of exactly CONFIG_TASK_NAME_BYTES bytes, padded with zeros, as xTaskCreate() and xTaskGetHandleByName() require */
 static void ct_name(Byte_t *name_, const char *text_) {
   Size_t i = 0x0u;
-
 
   memset(name_, 0x0, CONFIG_TASK_NAME_BYTES);
 
@@ -293,7 +294,6 @@ static void ct_name(Byte_t *name_, const char *text_) {
 /* Build a name such as "T042" from a prefix and a number */
 static void ct_name_num(Byte_t *name_, const char prefix_, const unsigned long number_) {
   char text[0x6];
-
 
   text[0x0] = prefix_;
   text[0x1] = (char) ('0' + ((number_ / 0x64u) % 0xAu));
@@ -316,7 +316,6 @@ static Task_t *ct_make(const char *text_) {
 static Task_t *ct_spawn(const char *text_, CtRec_t *rec_, const TaskState_t state_) {
   Task_t *task = null;
   Byte_t name[CONFIG_TASK_NAME_BYTES];
-
 
   ct_name(name, text_);
 
@@ -342,15 +341,13 @@ static void ct_rec(CtRec_t *rec_, const Base_t tag_) {
 }
 
 
-/* The task body every test task runs. It records the run, does what its
- * record asks and always stops the scheduler once the invocation cap of the
- * session is reached, so no scenario can run forever. */
+/* The task body every test task runs. It records the run, does what its record asks and always stops the scheduler once the invocation cap of the session is
+ * reached, so no scenario can run forever. */
 static void ct_task(Task_t *task_, TaskParm_t *parm_) {
   CtRec_t *rec = (CtRec_t *) parm_;
   Ticks_t now = __PortGetSysTicks__();
   TaskState_t state = TaskStateSuspended;
   TaskNotification_t *note = null;
-
 
   ctTotal++;
 
@@ -420,7 +417,6 @@ static void ct_task(Task_t *task_, TaskParm_t *parm_) {
 static void ct_busy(const Ticks_t ticks_) {
   Ticks_t begin = __PortGetSysTicks__();
 
-
   while((__PortGetSysTicks__() - begin) < ticks_) {
     /* Spin */
   }
@@ -443,12 +439,10 @@ static Return_t ct_run(const unsigned long cap_) {
 }
 
 
-/* Index in the order log of the nth_ (1-based) run of the task tagged tag_,
- * or -1 */
+/* Index in the order log of the nth_ (1-based) run of the task tagged tag_, or -1 */
 static long ct_order_index(const Base_t tag_, const unsigned long nth_) {
   unsigned long i = 0x0u;
   unsigned long seen = 0x0u;
-
 
   for(i = 0x0u; i < ctOrderLen; i++) {
     if(tag_ == ctOrder[i]) {
@@ -469,7 +463,6 @@ static unsigned long ct_order_count_after(const Base_t tag_, const long index_) 
   unsigned long i = 0x0u;
   unsigned long count = 0x0u;
 
-
   for(i = 0x0u; i < ctOrderLen; i++) {
     if(((long) i > index_) && (tag_ == ctOrder[i])) {
       count++;
@@ -483,7 +476,6 @@ static unsigned long ct_order_count_after(const Base_t tag_, const long index_) 
 static unsigned long ct_count(void) {
   Base_t tasks = CT_SENTINEL_BYTE;
 
-
   if(OK(xTaskGetNumberOfTasks(&tasks))) {
     return((unsigned long) tasks);
   }
@@ -494,7 +486,6 @@ static unsigned long ct_count(void) {
 
 static void ct_kstat(CtKStat_t *stat_) {
   MemoryRegionStats_t *stats = null;
-
 
   memset(stat_, 0x0, sizeof(CtKStat_t));
 
@@ -513,7 +504,6 @@ static void ct_kstat(CtKStat_t *stat_) {
 static Size_t ct_heap_used(void) {
   Size_t used = 0x0u;
 
-
   if(ERROR(xMemGetUsed(&used))) {
     used = (Size_t) ~((Size_t) 0x0u);
   }
@@ -526,7 +516,6 @@ static Size_t ct_heap_used(void) {
 static int ct_pending(const Task_t *task_) {
   Base_t res = CT_SENTINEL_BYTE;
 
-
   if(ERROR(xTaskNotificationIsWaiting(task_, &res))) {
     return(-0x1);
   }
@@ -535,12 +524,10 @@ static int ct_pending(const Task_t *task_) {
 }
 
 
-/* Give a notification whose value is the text; the value is passed in a full
- * CONFIG_NOTIFICATION_VALUE_BYTES buffer so no kernel reads past it */
+/* Give a notification whose value is the text; the value is passed in a full CONFIG_NOTIFICATION_VALUE_BYTES buffer so no kernel reads past it */
 static Return_t ct_give(Task_t *task_, const char *text_) {
   Byte_t value[CONFIG_NOTIFICATION_VALUE_BYTES];
   Size_t length = strlen(text_);
-
 
   memset(value, 0x0, CONFIG_NOTIFICATION_VALUE_BYTES);
 
@@ -559,7 +546,6 @@ static Return_t ct_take(Task_t *task_, Base_t *bytes_, Byte_t *value_) {
   TaskNotification_t *note = null;
   Return_t ret = xTaskNotifyTake(task_, &note);
 
-
   if(OK(ret) && (null != note)) {
     *bytes_ = note->notificationBytes;
     memcpy(value_, note->notificationValue, CONFIG_NOTIFICATION_VALUE_BYTES);
@@ -575,7 +561,6 @@ static Base_t ct_name_bytes_are(const Task_t *task_, const Byte_t *expected_) {
   Byte_t *name = null;
   Base_t res = false;
 
-
   if(OK(xTaskGetName(task_, &name)) && (null != name)) {
     res = (0x0 == memcmp(name, expected_, CONFIG_TASK_NAME_BYTES)) ? true : false;
     (void) xMemFree(name);
@@ -589,7 +574,6 @@ static Base_t ct_name_bytes_are(const Task_t *task_, const Byte_t *expected_) {
 static Base_t ct_name_is(const Task_t *task_, const char *text_) {
   Byte_t expected[CONFIG_TASK_NAME_BYTES];
 
-
   ct_name(expected, text_);
 
   return(ct_name_bytes_are(task_, expected));
@@ -598,7 +582,6 @@ static Base_t ct_name_is(const Task_t *task_, const char *text_) {
 
 static void ct_snap(const Task_t *task_, CtSnap_t *snap_) {
   Byte_t *name = null;
-
 
   memset(snap_, 0x0, sizeof(CtSnap_t));
   snap_->ok = true;
@@ -673,11 +656,9 @@ static void ct_assert_world(const CtWorld_t *before_, const CtWorld_t *after_) {
 }
 
 
-/* A task with a distinctive state, period, watchdog period and pending
- * notification, so that any change made to the wrong task shows up */
+/* A task with a distinctive state, period, watchdog period and pending notification, so that any change made to the wrong task shows up */
 static Task_t *ct_witness(void) {
   Task_t *task = ct_make("WITNESS");
-
 
   if(null != task) {
     (void) xTaskWait(task);
@@ -692,12 +673,10 @@ static Task_t *ct_witness(void) {
 }
 
 
-/* The handle of a task that has been deleted. Nothing is allocated from
- * kernel memory afterwards in the tests that use it, so the handle cannot
- * come to point at a new task. */
+/* The handle of a task that has been deleted. Nothing is allocated from kernel memory afterwards in the tests that use it, so the handle cannot come to point
+ * at a new task. */
 static Task_t *ct_stale(void) {
   Task_t *task = ct_make("STALE");
-
 
   if(null != task) {
     if(ERROR(xTaskDelete(task))) {
@@ -709,11 +688,9 @@ static Task_t *ct_stale(void) {
 }
 
 
-/* A heap block the size of a task whose first byte (the kernel's validity
- * marker) says "valid object". It is not a task. */
+/* A heap block the size of a task whose first byte (the kernel's validity marker) says "valid object". It is not a task. */
 static Byte_t *ct_forge(void) {
   volatile Addr_t *block = null;
-
 
   if(OK(xMemAlloc(&block, sizeof(Task_t))) && (null != block)) {
     ((Byte_t *) block)[0x0] = OBJECT_VALID;
@@ -729,7 +706,6 @@ static Byte_t *ct_forge(void) {
 /* Allocate heap memory until not even one byte can be allocated */
 static void ct_heap_fill(void) {
   Size_t size = CONFIG_MEMORY_REGION_SIZE;
-
 
   ctHFillCount = 0x0u;
 
@@ -777,9 +753,8 @@ static void ct_kernel_release(void) {
 }
 
 
-/* Check xTaskGetAllTaskInfo() against the given tasks: one entry per task,
- * each id exactly once, and the name and state of each entry matching the
- * task with that id. Returns the number of problems found. */
+/* Check xTaskGetAllTaskInfo() against the given tasks: one entry per task, each id exactly once, and the name and state of each entry matching the task with
+ * that id. Returns the number of problems found. */
 static unsigned long ct_check_all_info(Task_t **tasks_, const unsigned long count_) {
   TaskInfo_t *info = null;
   Base_t tasks = 0x0u;
@@ -790,7 +765,6 @@ static unsigned long ct_check_all_info(Task_t **tasks_, const unsigned long coun
   unsigned long i = 0x0u;
   unsigned long j = 0x0u;
   unsigned long matches = 0x0u;
-
 
   if(ERROR(xTaskGetAllTaskInfo(&info, &tasks)) || (null == info)) {
     return(0x1u + count_);
@@ -832,8 +806,7 @@ static unsigned long ct_check_all_info(Task_t **tasks_, const unsigned long coun
 }
 
 
-/* Check xTaskGetAllRunTimeStats() against the given tasks and against
- * xTaskGetTaskRunTimeStats(). Returns the number of problems found. */
+/* Check xTaskGetAllRunTimeStats() against the given tasks and against xTaskGetTaskRunTimeStats(). Returns the number of problems found. */
 static unsigned long ct_check_all_stats(Task_t **tasks_, const unsigned long count_) {
   TaskRunTimeStats_t *all = null;
   TaskRunTimeStats_t *one = null;
@@ -843,7 +816,6 @@ static unsigned long ct_check_all_stats(Task_t **tasks_, const unsigned long cou
   unsigned long i = 0x0u;
   unsigned long j = 0x0u;
   unsigned long matches = 0x0u;
-
 
   if(ERROR(xTaskGetAllRunTimeStats(&all, &tasks)) || (null == all)) {
     return(0x1u + count_);
@@ -886,13 +858,11 @@ static unsigned long ct_check_all_stats(Task_t **tasks_, const unsigned long cou
 }
 
 
-/* Memory for bytes_ bytes that ends exactly where an inaccessible page
- * begins, so reading even one byte past it crashes the process. Only used in
- * child processes; the memory is never released. */
+/* Memory for bytes_ bytes that ends exactly where an inaccessible page begins, so reading even one byte past it crashes the process. Only used in child
+ * processes; the memory is never released. */
 static Byte_t *ct_guarded(const Size_t bytes_) {
   long page = sysconf(_SC_PAGESIZE);
   void *mem = null;
-
 
   if((0x0 >= page) || ((long) bytes_ > page)) {
     return(null);
@@ -910,22 +880,19 @@ static Byte_t *ct_guarded(const Size_t bytes_) {
 }
 
 
-/* Run a scenario in a child process with a time limit. Returns the
- * scenario's result (0 = contract held), CT_ISOLATED_CRASHED if the child
- * crashed or ran out of time, or CT_ISOLATED_NOFORK. */
+/* Run a scenario in a child process with a time limit. Returns the scenario's result (0 = contract held), CT_ISOLATED_CRASHED if the child crashed or ran out
+ * of time, or CT_ISOLATED_NOFORK. */
 static int ct_isolated(int (*scenario_)(void)) {
   FILE *sink = null;
   pid_t pid = 0x0;
   int status = 0x0;
-
 
   (void) fflush(stdout);
   (void) fflush(stderr);
   pid = fork();
 
   if(0x0 == pid) {
-    /* The child's own output is of no use and a damaged kernel can assert
-     * without end, so send it nowhere */
+    /* The child's own output is of no use and a damaged kernel can assert without end, so send it nowhere */
     sink = freopen("/dev/null", "w", stdout);
     (void) sink;
     (void) alarm(CT_ISOLATED_SECONDS);
@@ -967,12 +934,9 @@ static void ct_section_create(void) {
   unsigned long i = 0x0u;
   unsigned long ids = 0x0u;
 
-
   unit_print("--- xTaskCreate() ---");
 
-
-  /* HeliOS.h: "When created, tasks begin in TaskStateSuspended"; "Tasks
-   * created with xTaskCreate() default to period 0" */
+  /* HeliOS.h: "When created, tasks begin in TaskStateSuspended"; "Tasks created with xTaskCreate() default to period 0" */
   unit_begin("xTaskCreate - new task is suspended with period 0");
   ct_fresh();
   ct_name(name, "NEWTASK");
@@ -985,7 +949,6 @@ static void ct_section_create(void) {
   unit_assert_equal(ct_count(), 0x1u);
   unit_assert_equal(ct_pending(task), 0x0);
   unit_end();
-
 
   /* A rejected create must not allocate anything, not even the task list */
   unit_begin("xTaskCreate - rejects a null handle pointer");
@@ -1034,7 +997,6 @@ static void ct_section_create(void) {
   ct_assert_world(&before, &after);
   unit_end();
 
-
   /* HeliOS.h: the name is "exactly CONFIG_TASK_NAME_BYTES bytes"; xTaskGetName()
    * "may NOT be null-terminated if the original name was exactly that length" */
   unit_begin("xTaskCreate - keeps a full CONFIG_TASK_NAME_BYTES name");
@@ -1051,10 +1013,8 @@ static void ct_section_create(void) {
   unit_assert_equal(found, task);
   unit_end();
 
-
-  /* A short name passed in a buffer of exactly CONFIG_TASK_NAME_BYTES bytes,
-   * the remainder zero: the name, the lookup and the task information must
-   * all carry exactly those bytes */
+  /* A short name passed in a buffer of exactly CONFIG_TASK_NAME_BYTES bytes, the remainder zero: the name, the lookup and the task information must all carry
+   * exactly those bytes */
   unit_begin("xTaskCreate - short zero-padded name is kept and found");
   ct_fresh();
   ct_name(name, "TASK1");
@@ -1075,7 +1035,6 @@ static void ct_section_create(void) {
 
   unit_end();
 
-
   /* HeliOS.h: "Shorter names should be space-padded" */
   unit_begin("xTaskCreate - short space-padded name is kept and found");
   ct_fresh();
@@ -1091,7 +1050,6 @@ static void ct_section_create(void) {
   unit_assert_not_ok(xTaskGetHandleByName(&found, name));
   unit_assert_equal(found, &ctTaskSentinel);
   unit_end();
-
 
   /* HeliOS.h: "longer names will be truncated" */
   unit_begin("xTaskCreate - truncates a longer name");
@@ -1109,16 +1067,12 @@ static void ct_section_create(void) {
   unit_assert_equal(found, task);
   unit_end();
 
-
-  /* HeliOS.h examples pass names shorter than CONFIG_TASK_NAME_BYTES as C
-   * strings ("LED ", "Task1"); the kernel must not read past their end */
+  /* HeliOS.h examples pass names shorter than CONFIG_TASK_NAME_BYTES as C strings ("LED ", "Task1"); the kernel must not read past their end */
   unit_begin("xTaskCreate - reads a short C-string name only to its end");
   unit_assert_equal(ct_isolated(ct_scenario_create_short_name), 0x0);
   unit_end();
 
-
-  /* Nothing forbids an empty name; if it is accepted it must be stored and
-   * found like any other */
+  /* Nothing forbids an empty name; if it is accepted it must be stored and found like any other */
   unit_begin("xTaskCreate - an accepted all-zero name can be found");
   ct_fresh();
   memset(name, 0x0, CONFIG_TASK_NAME_BYTES);
@@ -1135,7 +1089,6 @@ static void ct_section_create(void) {
 
   unit_end();
 
-
   /* The kernel keeps its own copy of the name */
   unit_begin("xTaskCreate - copies the name, not the pointer");
   ct_fresh();
@@ -1147,7 +1100,6 @@ static void ct_section_create(void) {
   unit_assert_not_ok(xTaskGetHandleByName(&found, name));
   unit_assert_null(found);
   unit_end();
-
 
   /* HeliOS.h: "Each task in HeliOS has a unique numeric identifier" */
   unit_begin("xTaskCreate - gives every task a different id");
@@ -1172,9 +1124,7 @@ static void ct_section_create(void) {
   unit_assert_equal(ct_count(), CT_MANY);
   unit_end();
 
-
-  /* HeliOS.h (xTaskGetHandleByName): "If multiple tasks have identical names
-   * (which shouldn't happen but is technically possible)" */
+  /* HeliOS.h (xTaskGetHandleByName): "If multiple tasks have identical names (which shouldn't happen but is technically possible)" */
   unit_begin("xTaskCreate - accepts duplicate names as separate tasks");
   ct_fresh();
   ct_name(name, "TWIN");
@@ -1186,7 +1136,6 @@ static void ct_section_create(void) {
   unit_assert_ok(xTaskGetId(task2, &id2));
   unit_assert_not_equal(id1, id2);
   unit_end();
-
 
   /* README: "Separate kernel region for critical objects and metadata" */
   unit_begin("xTaskCreate - uses kernel memory, not the heap");
@@ -1203,9 +1152,7 @@ static void ct_section_create(void) {
   unit_assert_equal(k2.allocs, k1.allocs + 0x1u);
   unit_end();
 
-
-  /* A failed create must not change the handle, the task count or kernel
-   * memory */
+  /* A failed create must not change the handle, the task count or kernel memory */
   unit_begin("xTaskCreate - fails cleanly when kernel memory is full");
   ct_fresh();
   task2 = ct_witness();
@@ -1225,7 +1172,6 @@ static void ct_section_create(void) {
   ct_kernel_release();
   unit_end();
 
-
   /* The memory of a deleted task must be available to new tasks */
   unit_begin("xTaskCreate - reuses the memory of a deleted task");
   ct_fresh();
@@ -1242,7 +1188,6 @@ static void ct_section_create(void) {
   unit_assert_equal(ct_count(), 0x1u);
   ct_kernel_release();
   unit_end();
-
 
   /* Creating and deleting tasks must return kernel memory exactly */
   unit_begin("xTaskCreate - create/delete cycles leak no kernel memory");
@@ -1302,12 +1247,9 @@ static void ct_section_delete(void) {
   CtSnap_t snap;
   unsigned long i = 0x0u;
 
-
   unit_print("--- xTaskDelete() ---");
 
-
-  /* HeliOS.h: "Removes a task from the HeliOS scheduler ... its task handle
-   * becomes invalid" */
+  /* HeliOS.h: "Removes a task from the HeliOS scheduler ... its task handle becomes invalid" */
   unit_begin("xTaskDelete - removes the task from every lookup");
   ct_fresh();
   witness = ct_make("OTHER");
@@ -1377,7 +1319,6 @@ static void ct_section_delete(void) {
   unit_assert_ok(xMemFree(block));
   unit_end();
 
-
   /* The validity marker alone must not make a block a task */
   unit_begin("xTaskDelete - rejects a forged block marked valid");
   ct_fresh();
@@ -1417,7 +1358,6 @@ static void ct_section_delete(void) {
   (void) xMemFree(forged);
   unit_end();
 
-
   /* Deleting the first, a middle and the last task of the list */
   unit_begin("xTaskDelete - head, middle and tail deletes keep the rest");
   ct_fresh();
@@ -1452,9 +1392,7 @@ static void ct_section_delete(void) {
   unit_assert_equal(k2.frees, k1.frees + 0x1u);
   unit_end();
 
-
-  /* HeliOS.h: "Memory allocated by the task (via xMemAlloc()) is NOT
-   * automatically freed when the task is deleted" */
+  /* HeliOS.h: "Memory allocated by the task (via xMemAlloc()) is NOT automatically freed when the task is deleted" */
   unit_begin("xTaskDelete - leaves heap memory used by the task");
   ct_fresh();
   unit_assert_ok(xMemAlloc(&owned, 0x40u));
@@ -1466,7 +1404,6 @@ static void ct_section_delete(void) {
   unit_assert_true(0x40u <= size);
   unit_assert_ok(xMemFree(owned));
   unit_end();
-
 
   /* A task created after another was deleted must not inherit anything */
   unit_begin("xTaskDelete - a new task does not inherit old state");
@@ -1504,7 +1441,6 @@ static void ct_section_by_name(void) {
   CtWorld_t after;
   unsigned long i = 0x0u;
   unsigned long misses = 0x0u;
-
 
   unit_print("--- xTaskGetHandleByName() ---");
   unit_begin("xTaskGetHandleByName - finds each task by its name");
@@ -1567,9 +1503,7 @@ static void ct_section_by_name(void) {
   unit_assert_equal(found, &ctTaskSentinel);
   unit_end();
 
-
-  /* HeliOS.h: "The search is case-sensitive and performs an exact
-   * byte-for-byte comparison" */
+  /* HeliOS.h: "The search is case-sensitive and performs an exact byte-for-byte comparison" */
   unit_begin("xTaskGetHandleByName - is case sensitive");
   ct_fresh();
   task = ct_make("MyTask");
@@ -1612,16 +1546,12 @@ static void ct_section_by_name(void) {
   unit_assert_equal(found, &ctTaskSentinel);
   unit_end();
 
-
-  /* HeliOS.h examples look tasks up by short C-string names; the kernel must
-   * not read past their end */
+  /* HeliOS.h examples look tasks up by short C-string names; the kernel must not read past their end */
   unit_begin("xTaskGetHandleByName - reads a short name only to its end");
   unit_assert_equal(ct_isolated(ct_scenario_find_short_name), 0x0);
   unit_end();
 
-
-  /* HeliOS.h: with identical names "this function returns the first match
-   * found" */
+  /* HeliOS.h: with identical names "this function returns the first match found" */
   unit_begin("xTaskGetHandleByName - duplicate names resolve in turn");
   ct_fresh();
   ct_name(name, "TWIN");
@@ -1673,12 +1603,9 @@ static void ct_section_by_id(void) {
   unsigned long i = 0x0u;
   unsigned long misses = 0x0u;
 
-
   unit_print("--- xTaskGetHandleById() ---");
 
-
-  /* HeliOS.h (xTaskGetId): "The ID can be used with xTaskGetHandleById() to
-   * perform reverse lookup" */
+  /* HeliOS.h (xTaskGetId): "The ID can be used with xTaskGetHandleById() to perform reverse lookup" */
   unit_begin("xTaskGetHandleById - resolves every task's own id");
   ct_fresh();
 
@@ -1710,7 +1637,6 @@ static void ct_section_by_id(void) {
   ct_assert_world(&before, &after);
   unit_end();
 
-
   /* An id that no task has must not resolve */
   unit_begin("xTaskGetHandleById - rejects an unused id, output kept");
   ct_fresh();
@@ -1733,7 +1659,6 @@ static void ct_section_by_id(void) {
   unit_assert_equal(found, &ctTaskSentinel);
   unit_end();
 
-
   /* HeliOS.h: "ReturnError if task ID invalid, task deleted" */
   unit_begin("xTaskGetHandleById - rejects a deleted task's id");
   ct_fresh();
@@ -1755,7 +1680,6 @@ static void ct_section_by_id(void) {
 
   unit_assert_equal(found, &ctTaskSentinel);
   unit_end();
-
 
   /* HeliOS.h: "IDs are never reused even after a task is deleted" */
   unit_begin("xTaskGetHandleById - a new task never gets a deleted id");
@@ -1791,9 +1715,7 @@ static void ct_section_get_id(void) {
   CtWorld_t before;
   CtWorld_t after;
 
-
   unit_print("--- xTaskGetId() ---");
-
 
   /* HeliOS.h: the id "remains constant throughout the task's lifetime" */
   unit_begin("xTaskGetId - is stable across calls and state changes");
@@ -1873,7 +1795,6 @@ static void ct_section_get_name(void) {
   CtWorld_t after;
   Return_t ret = ReturnOK;
 
-
   unit_print("--- xTaskGetName() ---");
   unit_begin("xTaskGetName - returns an exact copy of the name");
   ct_fresh();
@@ -1887,9 +1808,7 @@ static void ct_section_get_name(void) {
   unit_assert_true(ct_name_bytes_are(task, expected));
   unit_end();
 
-
-  /* HeliOS.h: "On success, points to allocated buffer of exactly
-   * CONFIG_TASK_NAME_BYTES size that must be freed with xMemFree()" */
+  /* HeliOS.h: "On success, points to allocated buffer of exactly CONFIG_TASK_NAME_BYTES size that must be freed with xMemFree()" */
   unit_begin("xTaskGetName - buffer is a heap block of the name size");
   ct_fresh();
   task = ct_make("SIZED");
@@ -1927,7 +1846,6 @@ static void ct_section_get_name(void) {
   (void) xMemFree(name);
   (void) xMemFree(name2);
   unit_end();
-
 
   /* HeliOS.h: "On failure, remains unchanged" */
   unit_begin("xTaskGetName - rejects a null task, output kept");
@@ -1972,7 +1890,6 @@ static void ct_section_get_name(void) {
   (void) xMemFree(forged);
   unit_end();
 
-
   /* HeliOS.h: "ReturnError if ... memory allocation failed" */
   unit_begin("xTaskGetName - fails cleanly when the heap is full");
   ct_fresh();
@@ -2003,7 +1920,6 @@ static void ct_section_state(void) {
   CtWorld_t before;
   CtWorld_t after;
 
-
   unit_print("--- xTaskGetTaskState() ---");
   unit_begin("xTaskGetTaskState - reports each state that was set");
   ct_fresh();
@@ -2023,7 +1939,6 @@ static void ct_section_state(void) {
   unit_assert_equal(state, TaskStateRunning);
   unit_end();
 
-
   /* HeliOS.h: "This function does not affect the task's state" */
   unit_begin("xTaskGetTaskState - querying changes nothing");
   ct_fresh();
@@ -2035,7 +1950,6 @@ static void ct_section_state(void) {
   ct_assert_world(&before, &after);
   unit_assert_equal(state, TaskStateWaiting);
   unit_end();
-
 
   /* HeliOS.h: "On failure, remains unchanged" */
   unit_begin("xTaskGetTaskState - rejects a null task, output kept");
@@ -2095,10 +2009,10 @@ static void ct_section_transitions(void) {
   Base_t bytes = 0x0u;
   Byte_t value[CONFIG_NOTIFICATION_VALUE_BYTES];
   int which = 0x0;
+
   Return_t (*change[0x3])(Task_t *task_);
   const char *names[0x3];
   char title[UNIT_NAME_LENGTH];
-
 
   unit_print("--- xTaskResume(), xTaskSuspend() and xTaskWait() ---");
   change[0x0] = xTaskResume;
@@ -2108,9 +2022,7 @@ static void ct_section_transitions(void) {
   names[0x1] = "xTaskSuspend";
   names[0x2] = "xTaskWait";
 
-
-  /* TaskState_t: xTaskResume() sets running, xTaskSuspend() suspended and
-   * xTaskWait() waiting, from any state */
+  /* TaskState_t: xTaskResume() sets running, xTaskSuspend() suspended and xTaskWait() waiting, from any state */
   unit_begin("xTaskResume - sets running from suspended and waiting");
   ct_fresh();
   task = ct_make("RESUME");
@@ -2146,9 +2058,7 @@ static void ct_section_transitions(void) {
   unit_assert_equal(state, TaskStateWaiting);
   unit_end();
 
-
-  /* "TaskStateRunning -> TaskStateRunning: No effect (already running)" and
-   * likewise for the other two */
+  /* "TaskStateRunning -> TaskStateRunning: No effect (already running)" and likewise for the other two */
   unit_begin("State changes - repeating one is harmless");
   ct_fresh();
   task = ct_make("REPEAT");
@@ -2166,9 +2076,7 @@ static void ct_section_transitions(void) {
   unit_assert_equal(state, TaskStateSuspended);
   unit_end();
 
-
-  /* xTaskSuspend(): the task "retains all its configuration (period,
-   * parameters, etc.)" */
+  /* xTaskSuspend(): the task "retains all its configuration (period, parameters, etc.)" */
   unit_begin("State changes - keep name, id, period and notification");
   ct_fresh();
   task = ct_make("KEEPALL");
@@ -2270,12 +2178,9 @@ static void ct_section_period(void) {
   CtSnap_t s1;
   CtSnap_t s2;
 
-
   unit_print("--- xTaskChangePeriod(), xTaskGetPeriod() and xTaskResetTimer() ---");
 
-
-  /* HeliOS.h: "Returns the value previously set with xTaskChangePeriod() or
-   * the default value (0) if never explicitly set" */
+  /* HeliOS.h: "Returns the value previously set with xTaskChangePeriod() or the default value (0) if never explicitly set" */
   unit_begin("xTaskChangePeriod - stores exact values incl. 0 and max");
   ct_fresh();
   task = ct_make("PERIOD");
@@ -2369,9 +2274,7 @@ static void ct_section_period(void) {
   unit_assert_equal(period, CT_SENTINEL_TICKS);
   unit_end();
 
-
-  /* HeliOS.h: "This does not change the task's period, only resets the
-   * elapsed time counter to zero" */
+  /* HeliOS.h: "This does not change the task's period, only resets the elapsed time counter to zero" */
   unit_begin("xTaskResetTimer - keeps the period, state and the rest");
   ct_fresh();
   task = ct_witness();
@@ -2426,7 +2329,6 @@ static void ct_section_watchdog_api(void) {
   Task_t *witness = null;
   Ticks_t period = 0x0u;
 
-
   unit_print("--- xTaskChangeWDPeriod() and xTaskGetWDPeriod() ---");
 #if defined(CONFIG_TASK_WD_TIMER_ENABLE)
     {
@@ -2436,9 +2338,7 @@ static void ct_section_watchdog_api(void) {
       CtWorld_t before;
       CtWorld_t after;
 
-
-      /* HeliOS.h: "Returns the value previously set with
-       * xTaskChangeWDPeriod()" */
+      /* HeliOS.h: "Returns the value previously set with xTaskChangeWDPeriod()" */
       unit_begin("xTaskChangeWDPeriod - stores exact values incl. 0 and max");
       ct_fresh();
       task = ct_make("WDOG");
@@ -2452,7 +2352,6 @@ static void ct_section_watchdog_api(void) {
       unit_assert_ok(xTaskGetWDPeriod(task, &period));
       unit_assert_equal(period, 0x0u);
       unit_end();
-
 
       /* "Per-task configuration (each task has independent watchdog)" */
       unit_begin("xTaskChangeWDPeriod - affects only the given task");
@@ -2532,8 +2431,8 @@ static void ct_section_watchdog_api(void) {
       unit_end();
     }
 #else  /* if defined(CONFIG_TASK_WD_TIMER_ENABLE) */
-    /* HeliOS.h: "ReturnError if ... CONFIG_TASK_WD_TIMER_ENABLE not
-     * defined" */
+
+    /* HeliOS.h: "ReturnError if ... CONFIG_TASK_WD_TIMER_ENABLE not defined" */
     unit_begin("xTaskChangeWDPeriod - fails when the watchdog is left out");
     ct_fresh();
     task = ct_make("WDOG");
@@ -2572,13 +2471,9 @@ static void ct_section_notify(void) {
   Return_t ret = ReturnOK;
   unsigned long i = 0x0u;
 
-
   unit_print("--- Direct-to-task notifications ---");
 
-
-  /* HeliOS.h: the notification "is copied into the task's notification
-   * slot" and xTaskNotifyTake() returns "the notification value and byte
-   * count" */
+  /* HeliOS.h: the notification "is copied into the task's notification slot" and xTaskNotifyTake() returns "the notification value and byte count" */
   unit_begin("xTaskNotifyGive - pending value is taken back exactly");
   ct_fresh();
   task = ct_make("NOTE");
@@ -2623,10 +2518,8 @@ static void ct_section_notify(void) {
   unit_assert_equal(got[0x0], 0xA5u);
   unit_end();
 
-
-  /* A short value passed in a full-size buffer whose remaining bytes hold
-   * something else: the notification is bytes_ bytes long and its value is
-   * exactly those bytes */
+  /* A short value passed in a full-size buffer whose remaining bytes hold something else: the notification is bytes_ bytes long and its value is exactly those
+   * bytes */
   unit_begin("xTaskNotifyGive - short value in a full buffer comes back");
   ct_fresh();
   task = ct_make("NOTE");
@@ -2642,10 +2535,7 @@ static void ct_section_notify(void) {
   unit_assert_equal(got[0x1], 'B');
   unit_end();
 
-
-  /* HeliOS.h: "The bytes_ parameter must not exceed
-   * CONFIG_NOTIFICATION_VALUE_BYTES. Exceeding this limit results in
-   * ReturnError." */
+  /* HeliOS.h: "The bytes_ parameter must not exceed CONFIG_NOTIFICATION_VALUE_BYTES. Exceeding this limit results in ReturnError." */
   unit_begin("xTaskNotifyGive - rejects one byte over the limit");
   ct_fresh();
   witness = ct_witness();
@@ -2665,11 +2555,8 @@ static void ct_section_notify(void) {
   unit_assert_equal(ct_pending(task), 0x0);
   unit_end();
 
-
-  /* HeliOS.h: "bytes_ ... Must be 0 to CONFIG_NOTIFICATION_VALUE_BYTES ...
-   * Use 0 for simple event notifications without data"; value_ may be "null
-   * if bytes_=0"; xTaskNotifyTake(): "Zero-length notifications (bytes=0) are
-   * valid"; README: notifications "with optional payloads" */
+  /* HeliOS.h: "bytes_ ... Must be 0 to CONFIG_NOTIFICATION_VALUE_BYTES ... Use 0 for simple event notifications without data"; value_ may be "null if
+   * bytes_=0"; xTaskNotifyTake(): "Zero-length notifications (bytes=0) are valid"; README: notifications "with optional payloads" */
   unit_begin("xTaskNotifyGive - accepts a zero-length notification");
   ct_fresh();
   task = ct_make("SIGNAL");
@@ -2691,9 +2578,7 @@ static void ct_section_notify(void) {
   unit_assert_equal(ct_pending(task), 0x0);
   unit_end();
 
-
-  /* HeliOS.h: "If a notification is sent while one is already pending, the
-   * old notification is overwritten with the new one - there is no queuing" */
+  /* HeliOS.h: "If a notification is sent while one is already pending, the old notification is overwritten with the new one - there is no queuing" */
   unit_begin("xTaskNotifyGive - overwrites a pending notification");
   ct_fresh();
   task = ct_make("NOTE");
@@ -2718,9 +2603,7 @@ static void ct_section_notify(void) {
   unit_assert_equal(memcmp(got, "KEEP", 0x4u), 0x0);
   unit_end();
 
-
-  /* HeliOS.h: "Changes to the source buffer after this call do not affect
-   * the notification" */
+  /* HeliOS.h: "Changes to the source buffer after this call do not affect the notification" */
   unit_begin("xTaskNotifyGive - copies the value at the time of the call");
   ct_fresh();
   task = ct_make("NOTE");
@@ -2734,9 +2617,7 @@ static void ct_section_notify(void) {
   unit_assert_equal(memcmp(got, "ABCD", 0x4u), 0x0);
   unit_end();
 
-
-  /* HeliOS.h: "If non-null, must point to valid memory of at least bytes_
-   * length" - so the kernel may read only bytes_ bytes of it */
+  /* HeliOS.h: "If non-null, must point to valid memory of at least bytes_ length" - so the kernel may read only bytes_ bytes of it */
   unit_begin("xTaskNotifyGive - reads no more than bytes_ of the value");
   unit_assert_equal(ct_isolated(ct_scenario_give_reads_only_bytes), 0x0);
   unit_end();
@@ -2756,7 +2637,6 @@ static void ct_section_notify(void) {
   unit_assert_ok(ct_take(other, &bytes, got));
   unit_assert_equal(bytes, 0x2u);
   unit_end();
-
 
   /* Only xTaskResume() makes a task running (TaskState_t) */
   unit_begin("xTaskNotifyGive - a suspended task stays suspended");
@@ -2832,7 +2712,6 @@ static void ct_section_notify(void) {
   ct_assert_world(&before, &after);
   unit_end();
 
-
   /* xTaskNotifyTake(): "On failure, remains unchanged" */
   unit_begin("xTaskNotifyTake - rejects a null task, output kept");
   ct_fresh();
@@ -2857,9 +2736,7 @@ static void ct_section_notify(void) {
   unit_assert_equal(got[0x0], 'W');
   unit_end();
 
-
-  /* HeliOS.h: "If no notification is pending, the function returns
-   * ReturnError immediately" */
+  /* HeliOS.h: "If no notification is pending, the function returns ReturnError immediately" */
   unit_begin("xTaskNotifyTake - fails with nothing pending, output kept");
   ct_fresh();
   task = ct_make("EMPTY");
@@ -2869,7 +2746,6 @@ static void ct_section_notify(void) {
   unit_assert_equal(note, &ctNoteSentinel);
   unit_assert_equal(ct_heap_used(), heap);
   unit_end();
-
 
   /* HeliOS.h: "You cannot retrieve the same notification twice" */
   unit_begin("xTaskNotifyTake - a second take of one value fails");
@@ -2882,9 +2758,7 @@ static void ct_section_notify(void) {
   unit_assert_equal(note, &ctNoteSentinel);
   unit_end();
 
-
-  /* Taking must not consume the notification when the result cannot be
-   * allocated */
+  /* Taking must not consume the notification when the result cannot be allocated */
   unit_begin("xTaskNotifyTake - keeps the value when the heap is full");
   ct_fresh();
   task = ct_make("HUNGRY");
@@ -2902,9 +2776,7 @@ static void ct_section_notify(void) {
   unit_assert_equal(memcmp(got, "SAVED", 0x5u), 0x0);
   unit_end();
 
-
-  /* HeliOS.h: "a TaskNotification_t that this function allocates from the
-   * heap. Free it with xMemFree() when done." */
+  /* HeliOS.h: "a TaskNotification_t that this function allocates from the heap. Free it with xMemFree() when done." */
   unit_begin("xTaskNotifyTake - result is freed back to the heap");
   ct_fresh();
   task = ct_make("TIDY");
@@ -2938,9 +2810,7 @@ static void ct_section_notify(void) {
   (void) xMemFree(forged);
   unit_end();
 
-
-  /* xTaskNotificationIsWaiting(): "On failure, remains unchanged"; "This is a
-   * non-blocking, non-destructive query" */
+  /* xTaskNotificationIsWaiting(): "On failure, remains unchanged"; "This is a non-blocking, non-destructive query" */
   unit_begin("xTaskNotificationIsWaiting - rejects a null task");
   ct_fresh();
   witness = ct_witness();
@@ -2988,10 +2858,8 @@ static void ct_section_notify(void) {
   unit_assert_equal(bytes, 0x1u);
   unit_end();
 
-
-  /* xTaskNotifyStateClear(): "If no notification is pending when this
-   * function is called, it has no effect and still returns ReturnOK. The
-   * operation is idempotent" */
+  /* xTaskNotifyStateClear(): "If no notification is pending when this function is called, it has no effect and still returns ReturnOK. The operation is
+   * idempotent" */
   unit_begin("xTaskNotifyStateClear - discards a pending notification");
   ct_fresh();
   task = ct_make("CLEAR");
@@ -3017,9 +2885,7 @@ static void ct_section_notify(void) {
   unit_assert_equal(ct_pending(task), 0x0);
   unit_end();
 
-
-  /* "A task in TaskStateWaiting remains in that state after clearing
-   * notifications" */
+  /* "A task in TaskStateWaiting remains in that state after clearing notifications" */
   unit_begin("xTaskNotifyStateClear - keeps the task waiting");
   ct_fresh();
   task = ct_make("CLEAR");
@@ -3100,9 +2966,7 @@ static void ct_section_info(void) {
   unsigned long i = 0x0u;
   unsigned long problems = 0x0u;
 
-
   unit_print("--- xTaskGetTaskInfo() and xTaskGetAllTaskInfo() ---");
-
 
   /* TaskInfo_t carries the task's id, name and state */
   unit_begin("xTaskGetTaskInfo - matches the individual getters");
@@ -3142,7 +3006,6 @@ static void ct_section_info(void) {
   }
 
   unit_end();
-
 
   /* "The returned information is a snapshot at the time of the call" */
   unit_begin("xTaskGetTaskInfo - result is a snapshot");
@@ -3227,7 +3090,6 @@ static void ct_section_info(void) {
   unit_assert_not_ok(ret);
   unit_assert_equal(info, &ctInfoSentinel);
   unit_end();
-
 
   /* xTaskGetAllTaskInfo(): "one TaskInfo_t *structure per task" */
   unit_begin("xTaskGetAllTaskInfo - one entry per task, ids and names");
@@ -3348,12 +3210,9 @@ static void ct_section_runtime_api(void) {
   Return_t ret = ReturnOK;
   unsigned long i = 0x0u;
 
-
   unit_print("--- xTaskGetTaskRunTimeStats() and xTaskGetAllRunTimeStats() ---");
 
-
-  /* "The taskId in the returned structure matches the ID returned by
-   * xTaskGetId() for the same task" */
+  /* "The taskId in the returned structure matches the ID returned by xTaskGetId() for the same task" */
   unit_begin("xTaskGetTaskRunTimeStats - id matches, new task is zero");
   ct_fresh();
   task = ct_make("STATS");
@@ -3379,7 +3238,6 @@ static void ct_section_runtime_api(void) {
   unit_assert_ok(xMemFree(stats));
   unit_assert_equal(ct_heap_used(), heap);
   unit_end();
-
 
   /* "On failure, remains unchanged" */
   unit_begin("xTaskGetTaskRunTimeStats - rejects a null task");
@@ -3431,7 +3289,6 @@ static void ct_section_runtime_api(void) {
   unit_assert_equal(stats, &ctStatsSentinel);
   unit_end();
 
-
   /* xTaskGetAllRunTimeStats(): "One entry per task" */
   unit_begin("xTaskGetAllRunTimeStats - one entry per task by id");
   ct_fresh();
@@ -3475,7 +3332,6 @@ static void ct_section_runtime_api(void) {
   ct_assert_world(&before, &after);
   unit_assert_equal(stats, &ctStatsSentinel);
   unit_end();
-
 
   /* "ReturnError if ... no tasks exist" */
   unit_begin("xTaskGetAllRunTimeStats - fails before any task exists");
@@ -3527,7 +3383,6 @@ static void ct_section_count(void) {
   unsigned long created = 0x0u;
   unsigned long wrong = 0x0u;
 
-
   unit_print("--- xTaskGetNumberOfTasks() ---");
   unit_begin("xTaskGetNumberOfTasks - is zero before any task exists");
   ct_fresh();
@@ -3543,9 +3398,7 @@ static void ct_section_count(void) {
   unit_assert_equal(ct_count(), 0x1u);
   unit_end();
 
-
-  /* "This number changes dynamically as tasks are created with xTaskCreate()
-   * and deleted with xTaskDelete()" */
+  /* "This number changes dynamically as tasks are created with xTaskCreate() and deleted with xTaskDelete()" */
   unit_begin("xTaskGetNumberOfTasks - follows every create and delete");
   ct_fresh();
   wrong = 0x0u;
@@ -3572,7 +3425,6 @@ static void ct_section_count(void) {
   unit_assert_equal(ct_count(), 0x0u);
   unit_end();
 
-
   /* "The count includes ALL tasks regardless of state" */
   unit_begin("xTaskGetNumberOfTasks - counts tasks in every state");
   ct_fresh();
@@ -3582,10 +3434,8 @@ static void ct_section_count(void) {
   unit_assert_equal(ct_count(), 0x3u);
   unit_end();
 
-
-  /* Base_t is 8 bits wide. If the kernel lets more tasks exist than the
-   * count can hold, xTaskGetNumberOfTasks() can no longer return "the total
-   * count of all tasks"; it must refuse such a task instead. */
+  /* Base_t is 8 bits wide. If the kernel lets more tasks exist than the count can hold, xTaskGetNumberOfTasks() can no longer return "the total count of all
+   * tasks"; it must refuse such a task instead. */
   unit_begin("xTaskGetNumberOfTasks - stays exact past 255 live tasks");
   ct_fresh();
   created = 0x0u;
@@ -3611,12 +3461,9 @@ static void ct_section_count(void) {
 
   unit_end();
 
-
-  /* xTaskGetAllTaskInfo() and xTaskGetAllRunTimeStats() return one entry per
-   * task and the number of entries in a Base_t. With as many tasks as the
-   * kernel lets exist, both must still describe every task exactly once. Run
-   * in a child process because a kernel that gets this wrong writes past the
-   * array it allocated. */
+  /* xTaskGetAllTaskInfo() and xTaskGetAllRunTimeStats() return one entry per task and the number of entries in a Base_t. With as many tasks as the kernel lets
+   * exist, both must still describe every task exactly once. Run in a child process because a kernel that gets this wrong writes past the array it allocated.
+   */
   unit_begin("xTaskGetAllTaskInfo - one entry per task with many tasks");
   unit_assert_equal(ct_isolated(ct_scenario_all_info_many), 0x0);
   unit_end();
@@ -3640,7 +3487,6 @@ static void ct_section_list(void) {
   unsigned long i = 0x0u;
   unsigned long j = 0x0u;
   unsigned long made = 0x0u;
-
 
   unit_print("--- Task list integrity ---");
   unit_begin("Task list - survivors intact after every other is deleted");
@@ -3732,9 +3578,7 @@ static void ct_section_list(void) {
   unit_assert_equal(ct_count(), 0x0u);
   unit_end();
 
-
-  /* Interleaved creates and deletes, checked against a model of which tasks
-   * exist */
+  /* Interleaved creates and deletes, checked against a model of which tasks exist */
   unit_begin("Task list - interleaved create and delete stay exact");
   ct_fresh();
   aliveCount = 0x0u;
@@ -3795,13 +3639,10 @@ static void ct_section_id_exhaustion(void) {
   unsigned long reused = 0x0u;
   unsigned long clashes = 0x0u;
 
-
   unit_print("--- Task ids over many creations ---");
 
-
-  /* "The ID can be used with xTaskGetHandleById() to perform reverse lookup".
-   * A kernel that runs out of ids may refuse to create tasks, but every task
-   * it does create must be reachable by its id. */
+  /* "The ID can be used with xTaskGetHandleById() to perform reverse lookup". A kernel that runs out of ids may refuse to create tasks, but every task it does
+   * create must be reachable by its id. */
   unit_begin("xTaskGetHandleById - finds each of 300 successive tasks");
   ct_fresh();
   created = 0x0u;
@@ -3829,9 +3670,7 @@ static void ct_section_id_exhaustion(void) {
   unit_assert_equal(misses, 0x0u);
   unit_end();
 
-
-  /* "IDs are never reused even after a task is deleted, so they remain
-   * unique throughout system lifetime" */
+  /* "IDs are never reused even after a task is deleted, so they remain unique throughout system lifetime" */
   unit_begin("xTaskGetId - never reuses an id within one boot");
   ct_fresh();
   memset(ctSeen, 0x0, sizeof(ctSeen));
@@ -3858,7 +3697,6 @@ static void ct_section_id_exhaustion(void) {
 
   unit_assert_equal(reused, 0x0u);
   unit_end();
-
 
   /* "Each task in HeliOS has a unique numeric identifier" */
   unit_begin("xTaskGetId - a live task's id is never handed out again");
@@ -3893,8 +3731,7 @@ static void ct_section_id_exhaustion(void) {
 
 
 /* ============================================================================
- * Scheduler state, xTaskSuspendAll(), xTaskResumeAll() and
- * xTaskStartScheduler()
+ * Scheduler state, xTaskSuspendAll(), xTaskResumeAll() and xTaskStartScheduler()
  * ============================================================================
  */
 static void ct_hook_state_inside(CtRec_t *rec_, Task_t *task_) {
@@ -3913,7 +3750,6 @@ static void ct_hook_state_inside(CtRec_t *rec_, Task_t *task_) {
 static void ct_hook_nested_start(CtRec_t *rec_, Task_t *task_) {
   Byte_t name[CONFIG_TASK_NAME_BYTES];
 
-
   (void) task_;
 
   if(0x1u == rec_->runs) {
@@ -3927,11 +3763,9 @@ static void ct_hook_nested_start(CtRec_t *rec_, Task_t *task_) {
 }
 
 
-/* The scheduler is started with a task list that once held a task but is
- * now empty. No task can ever run to stop it, so it must return. */
+/* The scheduler is started with a task list that once held a task but is now empty. No task can ever run to stop it, so it must return. */
 static int ct_scenario_start_with_all_deleted(void) {
   Task_t *task = null;
-
 
   ct_fresh();
   task = ct_make("ONLY");
@@ -3955,14 +3789,12 @@ static void ct_section_scheduler_state(void) {
   SchedulerState_t state = SchedulerStateRunning;
   Byte_t name[CONFIG_TASK_NAME_BYTES];
 
-
   unit_print("--- Scheduler state ---");
   unit_begin("xTaskGetSchedulerState - rejects a null output");
   ct_fresh();
   task = ct_make("ANY");
   unit_assert_not_ok(xTaskGetSchedulerState(null));
   unit_end();
-
 
   /* SchedulerState_t: suspended "after calling xTaskSuspendAll()", running
    * "after calling xTaskResumeAll()" */
@@ -3979,7 +3811,6 @@ static void ct_section_scheduler_state(void) {
   unit_assert_equal(state, SchedulerStateRunning);
   unit_end();
 
-
   /* HeliOS.h: "ReturnOK if state retrieved. ReturnError if state_ is null."
    * The state exists whether or not a task does. */
   unit_begin("xTaskGetSchedulerState - works before any task exists");
@@ -3989,10 +3820,8 @@ static void ct_section_scheduler_state(void) {
   unit_assert_true((SchedulerStateRunning == state) || (SchedulerStateSuspended == state));
   unit_end();
 
-
-  /* "If the scheduler state is SchedulerStateSuspended, this function
-   * returns immediately without scheduling any tasks"; "ReturnOK if the
-   * scheduler ... is already suspended" */
+  /* "If the scheduler state is SchedulerStateSuspended, this function returns immediately without scheduling any tasks"; "ReturnOK if the scheduler ... is
+   * already suspended" */
   unit_begin("xTaskStartScheduler - returns at once while suspended");
   ct_fresh();
   ct_rec(&ctA, 0x1u);
@@ -4005,9 +3834,7 @@ static void ct_section_scheduler_state(void) {
   unit_assert_ok(xTaskResumeAll());
   unit_end();
 
-
-  /* With no task the scheduler has nothing to run and nothing could ever
-   * stop it; it must return an error rather than spin */
+  /* With no task the scheduler has nothing to run and nothing could ever stop it; it must return an error rather than spin */
   unit_begin("xTaskStartScheduler - returns an error with no task");
   ct_fresh();
   task = ct_make("PRIMER");
@@ -4019,9 +3846,7 @@ static void ct_section_scheduler_state(void) {
   unit_assert_equal(ct_isolated(ct_scenario_start_with_all_deleted), 0x0);
   unit_end();
 
-
-  /* "Do not call this function multiple times without first suspending the
-   * scheduler"; the inner call must fail and leave the outer one running */
+  /* "Do not call this function multiple times without first suspending the scheduler"; the inner call must fail and leave the outer one running */
   unit_begin("xTaskStartScheduler - a nested call from a task fails");
   ct_fresh();
   ct_rec(&ctG, 0x1u);
@@ -4059,9 +3884,7 @@ static void ct_section_scheduler_state(void) {
   unit_assert_equal(ctG.runs, 0x1u);
   unit_end();
 
-
-  /* "To resume after suspension, call xTaskResumeAll() followed by
-   * xTaskStartScheduler() again" */
+  /* "To resume after suspension, call xTaskResumeAll() followed by xTaskStartScheduler() again" */
   unit_begin("xTaskStartScheduler - runs again after xTaskResumeAll");
   ct_fresh();
   ct_rec(&ctG, 0x1u);
@@ -4148,7 +3971,6 @@ static void ct_hook_delete_inside(CtRec_t *rec_, Task_t *task_) {
 static void ct_hook_create_inside(CtRec_t *rec_, Task_t *task_) {
   Byte_t name[CONFIG_TASK_NAME_BYTES];
 
-
   (void) task_;
 
   if(0x1u == rec_->runs) {
@@ -4177,12 +3999,9 @@ static void ct_section_scheduler(void) {
   unsigned long i = 0x0u;
   unsigned long problems = 0x0u;
 
-
   unit_print("--- Scheduler behavior ---");
 
-
-  /* The callback is "void func(Task_t *task, TaskParm_t *parm)" and the
-   * parameter is "passed to the task function" */
+  /* The callback is "void func(Task_t *task, TaskParm_t *parm)" and the parameter is "passed to the task function" */
   unit_begin("Scheduler - a task gets its own handle and its parameter");
   ct_fresh();
   ct_rec(&ctA, 0x1u);
@@ -4231,9 +4050,7 @@ static void ct_section_scheduler(void) {
   unit_assert_equal(problems, 0x0u);
   unit_end();
 
-
-  /* TaskState_t: "TaskStateSuspended: Task will NOT be scheduled for
-   * execution" - not even with a pending notification or an elapsed timer */
+  /* TaskState_t: "TaskStateSuspended: Task will NOT be scheduled for execution" - not even with a pending notification or an elapsed timer */
   unit_begin("Scheduler - a suspended task never runs");
   ct_fresh();
   ct_rec(&ctA, 0x1u);
@@ -4249,9 +4066,7 @@ static void ct_section_scheduler(void) {
   unit_assert_equal(ctA.runs, 0x0u);
   unit_end();
 
-
-  /* TaskState_t: "TaskStateWaiting: Task will be scheduled only after a task
-   * event occurs (e.g., timer expiration, notification)" */
+  /* TaskState_t: "TaskStateWaiting: Task will be scheduled only after a task event occurs (e.g., timer expiration, notification)" */
   unit_begin("Scheduler - a waiting task with no event never runs");
   ct_fresh();
   ct_rec(&ctW, 0x1u);
@@ -4264,9 +4079,7 @@ static void ct_section_scheduler(void) {
   unit_assert_equal(ctW.runs, 0x0u);
   unit_end();
 
-
-  /* An event-driven task runs when notified and, having taken the
-   * notification, goes back to waiting */
+  /* An event-driven task runs when notified and, having taken the notification, goes back to waiting */
   unit_begin("Scheduler - a notified task runs once and gets the value");
   ct_fresh();
   ct_rec(&ctW, 0x1u);
@@ -4304,9 +4117,7 @@ static void ct_section_scheduler(void) {
   unit_assert_equal(ct_order_count_after(0x1u, index), 0x1u);
   unit_end();
 
-
-  /* xTaskWait(): "If an event occurs before xTaskWait() is called, the task
-   * will execute ... to process it" */
+  /* xTaskWait(): "If an event occurs before xTaskWait() is called, the task will execute ... to process it" */
   unit_begin("Scheduler - a value given before xTaskWait still wakes it");
   ct_fresh();
   ct_rec(&ctW, 0x1u);
@@ -4322,9 +4133,7 @@ static void ct_section_scheduler(void) {
   unit_assert_equal(ctW.taken, 0x1u);
   unit_end();
 
-
-  /* README: "Event-driven tasks wake on notifications or timers and run
-   * first" - even when the cooperative task comes first in the task list */
+  /* README: "Event-driven tasks wake on notifications or timers and run first" - even when the cooperative task comes first in the task list */
   unit_begin("Scheduler - event-driven tasks run before cooperative ones");
   ct_fresh();
   ct_rec(&ctG, 0x9u);
@@ -4340,9 +4149,7 @@ static void ct_section_scheduler(void) {
   unit_assert_equal(ctOrder[0x1], 0x9u);
   unit_end();
 
-
-  /* README: "Cooperative tasks share CPU via a runtime-balanced algorithm".
-   * Two identical cooperative tasks must both get to run. */
+  /* README: "Cooperative tasks share CPU via a runtime-balanced algorithm". Two identical cooperative tasks must both get to run. */
   unit_begin("Scheduler - two cooperative tasks both get to run");
   ct_fresh();
   ct_rec(&ctA, 0x1u);
@@ -4355,11 +4162,8 @@ static void ct_section_scheduler(void) {
   unit_assert_true(0x0u < ctB.runs);
   unit_end();
 
-
-  /* xTaskResume(): "This function can be called before or during scheduler
-   * execution ... the change takes effect on the next scheduling cycle". The
-   * resumed task comes first in the list so the test does not depend on how
-   * ties between cooperative tasks are broken. */
+  /* xTaskResume(): "This function can be called before or during scheduler execution ... the change takes effect on the next scheduling cycle". The resumed
+   * task comes first in the list so the test does not depend on how ties between cooperative tasks are broken. */
   unit_begin("Scheduler - a task resumed by another task runs");
   ct_fresh();
   ct_rec(&ctA, 0x1u);
@@ -4377,9 +4181,7 @@ static void ct_section_scheduler(void) {
   unit_assert_false(ctCapHit);
   unit_end();
 
-
-  /* xTaskSuspend(): "the task will not be scheduled on subsequent scheduler
-   * cycles until resumed" */
+  /* xTaskSuspend(): "the task will not be scheduled on subsequent scheduler cycles until resumed" */
   unit_begin("Scheduler - a task that suspends itself stops running");
   ct_fresh();
   ct_rec(&ctA, 0x1u);
@@ -4411,10 +4213,8 @@ static void ct_section_scheduler(void) {
   unit_assert_equal(ct_pending(ctTarget), 0x1);
   unit_end();
 
-
-  /* TaskState_t: a suspended task "will NOT be scheduled for execution". A
-   * cooperative task suspended by an event-driven task that ran before it in
-   * the same cycle must not run while suspended. */
+  /* TaskState_t: a suspended task "will NOT be scheduled for execution". A cooperative task suspended by an event-driven task that ran before it in the same
+   * cycle must not run while suspended. */
   unit_begin("Scheduler - a task suspended earlier in a cycle stays idle");
   ct_fresh();
   ct_rec(&ctA, 0x1u);
@@ -4433,10 +4233,8 @@ static void ct_section_scheduler(void) {
   unit_assert_equal(ctA.runs, 0x0u);
   unit_end();
 
-
-  /* xTaskSuspendAll(): "causes the scheduler loop to terminate after the
-   * current task completes its execution"; "When the scheduler is suspended,
-   * no tasks will execute" */
+  /* xTaskSuspendAll(): "causes the scheduler loop to terminate after the current task completes its execution"; "When the scheduler is suspended, no tasks will
+   * execute" */
   unit_begin("Scheduler - xTaskSuspendAll stops the rest of the cycle");
   ct_fresh();
   ct_rec(&ctW, 0x1u);
@@ -4456,10 +4254,8 @@ static void ct_section_scheduler(void) {
   unit_assert_equal(ctG.runs, 0x0u);
   unit_end();
 
-
-  /* xTaskDelete(): "It cannot be called from within a running task while
-   * the scheduler is active"; "ReturnError if deletion failed (... scheduler
-   * is running ...)" */
+  /* xTaskDelete(): "It cannot be called from within a running task while the scheduler is active"; "ReturnError if deletion failed (... scheduler is running
+   * ...)" */
   unit_begin("Scheduler - xTaskDelete inside a task is rejected");
   ct_fresh();
   ctTarget = ct_make("TARGET");
@@ -4481,9 +4277,7 @@ static void ct_section_scheduler(void) {
   unit_assert_ok(xTaskDelete(ctTarget));
   unit_end();
 
-
-  /* xTaskCreate(): "ReturnError if creation failed (e.g., ... scheduler is
-   * already running)" */
+  /* xTaskCreate(): "ReturnError if creation failed (e.g., ... scheduler is already running)" */
   unit_begin("Scheduler - xTaskCreate inside a task is rejected cleanly");
   ct_fresh();
   ct_rec(&ctG, 0x9u);
@@ -4508,7 +4302,6 @@ static void ct_section_scheduler(void) {
   unit_assert_ok(xTaskDelete(task));
   unit_assert_equal(ct_count(), 0x1u);
   unit_end();
-
 
   /* A deleted task is "no longer ... scheduled for execution" */
   unit_begin("Scheduler - a task deleted between runs never runs again");
@@ -4592,7 +4385,6 @@ static void ct_hook_stop_when_target_ran(CtRec_t *rec_, Task_t *task_) {
 static void ct_hook_reset_mid_period(CtRec_t *rec_, Task_t *task_) {
   Ticks_t now = __PortGetSysTicks__();
 
-
   (void) task_;
 
   if(!ctFlag && (0x1u <= ctTargetRec->runs) && (ctTargetRec->runs <= CT_TIMES_MAX) && ((now - ctTargetRec->when[ctTargetRec->runs - 0x1u]) >= 0x14u)) {
@@ -4613,7 +4405,6 @@ static void ct_hook_reset_mid_period(CtRec_t *rec_, Task_t *task_) {
 static void ct_hook_notify_mid_period(CtRec_t *rec_, Task_t *task_) {
   Ticks_t now = __PortGetSysTicks__();
 
-
   (void) task_;
 
   if(!ctFlag && ((now - ctStart) >= 0x14u)) {
@@ -4629,11 +4420,9 @@ static void ct_hook_notify_mid_period(CtRec_t *rec_, Task_t *task_) {
 }
 
 
-/* Runs before the task takes its notification: tells apart a run caused by
- * the notification from a run caused by the timer */
+/* Runs before the task takes its notification: tells apart a run caused by the notification from a run caused by the timer */
 static void ct_hook_note_or_timer(CtRec_t *rec_, Task_t *task_) {
   Base_t pending = false;
-
 
   (void) rec_;
 
@@ -4672,12 +4461,9 @@ static void ct_section_task_timers(void) {
   unsigned long i = 0x0u;
   unsigned long shortGaps = 0x0u;
 
-
   unit_print("--- Task timers ---");
 
-
-  /* A waiting task with a timer period runs only once the period has
-   * elapsed */
+  /* A waiting task with a timer period runs only once the period has elapsed */
   unit_begin("Task timer - a waiting task does not run before its period");
   ct_fresh();
   ct_rec(&ctW, 0x1u);
@@ -4692,9 +4478,7 @@ static void ct_section_task_timers(void) {
   unit_assert_equal(ctW.runs, 0x0u);
   unit_end();
 
-
-  /* xTaskResetTimer(): "When this elapsed time meets or exceeds the task's
-   * configured period ... the scheduler runs the task" */
+  /* xTaskResetTimer(): "When this elapsed time meets or exceeds the task's configured period ... the scheduler runs the task" */
   unit_begin("Task timer - a waiting task runs once its period elapsed");
   ct_fresh();
   ct_rec(&ctW, 0x1u);
@@ -4711,9 +4495,7 @@ static void ct_section_task_timers(void) {
   unit_assert_true((ctW.when[0x0] - before) >= 0x14u);
   unit_end();
 
-
-  /* xTaskChangePeriod(): "The period determines the minimum time (in system
-   * ticks) between successive executions" */
+  /* xTaskChangePeriod(): "The period determines the minimum time (in system ticks) between successive executions" */
   unit_begin("Task timer - timer runs are at least a period apart");
   ct_fresh();
   ct_rec(&ctW, 0x1u);
@@ -4736,10 +4518,7 @@ static void ct_section_task_timers(void) {
   unit_assert_equal(shortGaps, 0x0u);
   unit_end();
 
-
-  /* xTaskResetTimer(): "forces the task to restart its period measurement
-   * from the current moment, delaying the next scheduled execution by one
-   * full period" */
+  /* xTaskResetTimer(): "forces the task to restart its period measurement from the current moment, delaying the next scheduled execution by one full period" */
   unit_begin("Task timer - xTaskResetTimer postpones the next run");
   ct_fresh();
   ct_rec(&ctW, 0x1u);
@@ -4765,10 +4544,7 @@ static void ct_section_task_timers(void) {
 
   unit_end();
 
-
-  /* xTaskResetTimer(): the timer "tracks how many ticks have passed since the
-   * task last executed" - a run caused by a notification counts as an
-   * execution */
+  /* xTaskResetTimer(): the timer "tracks how many ticks have passed since the task last executed" - a run caused by a notification counts as an execution */
   unit_begin("Task timer - a notified run restarts the period");
   ct_fresh();
   ct_rec(&ctW, 0x1u);
@@ -4791,9 +4567,7 @@ static void ct_section_task_timers(void) {
   unit_assert_true((ctMark2 - ctMark) >= 0x3Cu);
   unit_end();
 
-
-  /* xTaskChangePeriod(): "The period can be changed at any time - even while
-   * the scheduler is running" */
+  /* xTaskChangePeriod(): "The period can be changed at any time - even while the scheduler is running" */
   unit_begin("Task timer - a period changed by a task takes effect");
   ct_fresh();
   ct_rec(&ctW, 0x1u);
@@ -4845,12 +4619,9 @@ static void ct_section_runtime_run(void) {
   unsigned long i = 0x0u;
   unsigned long problems = 0x0u;
 
-
   unit_print("--- Run-time statistics after running ---");
 
-
-  /* TaskRunTimeStats_t: lastRunTime is "the duration in ticks of the task's
-   * last runtime", totalRunTime "of the task's total runtime" */
+  /* TaskRunTimeStats_t: lastRunTime is "the duration in ticks of the task's last runtime", totalRunTime "of the task's total runtime" */
   unit_begin("Run-time stats - measure a busy task's runs");
   ct_fresh();
   ct_rec(&ctA, 0x1u);
@@ -4898,7 +4669,6 @@ static void ct_section_runtime_run(void) {
 
   unit_end();
 
-
   /* The four ways to read run-time statistics must agree */
   unit_begin("Run-time stats - all views agree after a run");
   ct_fresh();
@@ -4934,7 +4704,6 @@ static void ct_section_runtime_run(void) {
 
   unit_assert_equal(problems, 0x0u);
   unit_end();
-
 
   /* totalRunTime is the task's total runtime: it grows with every run */
   unit_begin("Run-time stats - totals grow across scheduler runs");
@@ -4981,12 +4750,9 @@ static void ct_section_watchdog_run(void) {
     Task_t *guard = null;
     TaskState_t state = TaskStateRunning;
 
-
     unit_print("--- Task watchdog ---");
 
-
-    /* xTaskChangeWDPeriod(): "When a task's single execution exceeds the
-     * watchdog period, HeliOS automatically suspends it" */
+    /* xTaskChangeWDPeriod(): "When a task's single execution exceeds the watchdog period, HeliOS automatically suspends it" */
     unit_begin("Watchdog - suspends a task whose run is too long");
     ct_fresh();
     ct_rec(&ctA, 0x1u);
@@ -5003,7 +4769,6 @@ static void ct_section_watchdog_run(void) {
     unit_assert_ok(xTaskGetTaskState(guard, &state));
     unit_assert_equal(state, TaskStateRunning);
     unit_end();
-
 
     /* "Suspended tasks must be manually resumed with xTaskResume()" */
     unit_begin("Watchdog - a stopped task runs again only when resumed");
@@ -5029,9 +4794,7 @@ static void ct_section_watchdog_run(void) {
     unit_assert_equal(state, TaskStateRunning);
     unit_end();
 
-
-    /* "Per-task configuration": a task that was never given a watchdog
-     * period is not watched */
+    /* "Per-task configuration": a task that was never given a watchdog period is not watched */
     unit_begin("Watchdog - an unwatched task is never suspended");
     ct_fresh();
     ct_rec(&ctA, 0x1u);
@@ -5072,15 +4835,13 @@ static void ct_section_watchdog_run(void) {
  */
 
 
-/* Give a one-byte notification whose value is the last byte before an
- * inaccessible page. A kernel that reads more than bytes_ bytes of the value
- * crashes the child. */
+/* Give a one-byte notification whose value is the last byte before an inaccessible page. A kernel that reads more than bytes_ bytes of the value crashes the
+ * child. */
 static int ct_scenario_give_reads_only_bytes(void) {
   Byte_t *value = ct_guarded(0x1u);
   Task_t *task = null;
   Base_t bytes = 0x0u;
   Byte_t got[CONFIG_NOTIFICATION_VALUE_BYTES];
-
 
   if(null == value) {
     return(0xA);
@@ -5106,14 +4867,12 @@ static int ct_scenario_give_reads_only_bytes(void) {
 }
 
 
-/* Create a task from the C string "AB" placed right before an inaccessible
- * page. A kernel that reads past the terminating zero crashes the child. */
+/* Create a task from the C string "AB" placed right before an inaccessible page. A kernel that reads past the terminating zero crashes the child. */
 static int ct_scenario_create_short_name(void) {
   Byte_t *text = ct_guarded(0x3u);
   Byte_t *name = null;
   Task_t *task = null;
   Task_t *found = null;
-
 
   if(null == text) {
     return(0xA);
@@ -5144,14 +4903,12 @@ static int ct_scenario_create_short_name(void) {
 }
 
 
-/* Look up a task by the C string "AB" placed right before an inaccessible
- * page. A kernel that reads past the terminating zero crashes the child. */
+/* Look up a task by the C string "AB" placed right before an inaccessible page. A kernel that reads past the terminating zero crashes the child. */
 static int ct_scenario_find_short_name(void) {
   Byte_t *text = ct_guarded(0x3u);
   Byte_t name[CONFIG_TASK_NAME_BYTES];
   Task_t *task = null;
   Task_t *found = null;
-
 
   if(null == text) {
     return(0xA);
@@ -5176,14 +4933,12 @@ static int ct_scenario_find_short_name(void) {
 }
 
 
-/* Create as many tasks as the kernel allows (at most CT_BIG) and check that
- * xTaskGetAllTaskInfo() and xTaskGetAllRunTimeStats() describe each of them
- * exactly once */
+/* Create as many tasks as the kernel allows (at most CT_BIG) and check that xTaskGetAllTaskInfo() and xTaskGetAllRunTimeStats() describe each of them exactly
+ * once */
 static int ct_scenario_all_info_many(void) {
   Byte_t name[CONFIG_TASK_NAME_BYTES];
   unsigned long i = 0x0u;
   unsigned long created = 0x0u;
-
 
   ct_fresh();
 
@@ -5203,10 +4958,8 @@ static int ct_scenario_all_info_many(void) {
   }
 
   if(created > (unsigned long) CT_BASE_MAX) {
-    /* More tasks exist than a Base_t count can report, so no answer can be
-     * right. Ask anyway and then probe the heap, to tell a wrong count (3)
-     * from one that also wrote past the array it returned (6 for the task
-     * information, 7 for the run time statistics). */
+    /* More tasks exist than a Base_t count can report, so no answer can be right. Ask anyway and then probe the heap, to tell a wrong count (3) from one that
+     * also wrote past the array it returned (6 for the task information, 7 for the run time statistics). */
     return(ct_probe_all_many());
   }
 
@@ -5222,12 +4975,10 @@ static int ct_scenario_all_info_many(void) {
 }
 
 
-/* Whether the heap still hands out, and takes back, a block of every size up
- * to a quarter of the memory region */
+/* Whether the heap still hands out, and takes back, a block of every size up to a quarter of the memory region */
 static int ct_heap_is_sound(void) {
   volatile Addr_t *block = null;
   Size_t size = 0x0u;
-
 
   for(size = 0x10u; size <= (Size_t) (CONFIG_MEMORY_REGION_SIZE / 0x4u); size *= 0x2u) {
     block = null;
@@ -5245,13 +4996,11 @@ static int ct_heap_is_sound(void) {
 }
 
 
-/* With more tasks than a Base_t can count: ask for every task's information
- * and run time statistics, then check that the heap survived each call */
+/* With more tasks than a Base_t can count: ask for every task's information and run time statistics, then check that the heap survived each call */
 static int ct_probe_all_many(void) {
   TaskInfo_t *info = null;
   TaskRunTimeStats_t *stats = null;
   Base_t tasks = 0x0u;
-
 
   if(0x0 == ct_heap_is_sound()) {
     return(0x8);

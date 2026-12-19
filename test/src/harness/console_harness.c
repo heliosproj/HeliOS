@@ -15,7 +15,6 @@
 #include "console_harness.h"
 #include "../../../drivers/char/char_driver.h"
 
-
 /* External cleanup function declarations */
 extern void __CharDeviceStateClear__(void);
 
@@ -42,7 +41,6 @@ extern void __CharDeviceStateClear__(void);
 #define STRESS_CHARACTER_COUNT 100u
 #define STRESS_COMMAND_COUNT 50u
 #define MAX_BUFFER_OVERFLOW_SIZE 200u
-
 
 /* Helper function prototypes */
 static void test_console_initialization(void);
@@ -103,9 +101,7 @@ static void test_console_initialization(void) {
   Byte_t output[TEST_OUTPUT_BUFFER_SIZE];
   HalfWord_t outputLen = 0x0u;
 
-
   unit_print("--- Section 1: Console Initialization ---");
-
 
   /* Test 1.1: Register mock USART device */
   unit_begin("Mock USART device registration succeeds");
@@ -113,12 +109,10 @@ static void test_console_initialization(void) {
   unit_assert_ok(xDeviceInitDevice(MOCK_USART_DEVICE_UID));
   unit_end();
 
-
   /* Test 1.2: Register character device driver */
   unit_begin("Character device driver registration succeeds");
   unit_assert_ok(xDeviceRegisterDevice(CHARDEV0_self_register));
   unit_end();
-
 
   /* Test 1.3: Configure character device to use mock USART */
   unit_begin("Configure character device with mock USART I/O driver");
@@ -129,13 +123,12 @@ static void test_console_initialization(void) {
   charConfig->protocol = CHAR_PROTOCOL_RAW;
   charConfig->lineMode = CHAR_LINE_RAW;
   charConfig->baudRate = 115200u;
-  charConfig->rxBufferSize = 0x0u;  /* Use default */
+  charConfig->rxBufferSize = 0x0u; /* Use default */
   charConfig->txBufferSize = 0x0u; /* Use default */
   size = sizeof(CharDeviceConfig_t);
   unit_assert_ok(xDeviceConfigDevice(CONFIG_CHAR_DEVICE_UID, &size, (Addr_t *) charConfig));
   xMemFree((Addr_t *) charConfig);
   unit_end();
-
 
   /* Test 1.4: Console initialization */
   unit_begin("Console initialization succeeds");
@@ -145,12 +138,12 @@ static void test_console_initialization(void) {
   __SimulateConsoleCycles__(TEST_CONSOLE_CYCLE_DELAY);
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   output[outputLen] = 0x00u;
+
   /* The console is up: banner with the version, then the prompt */
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "HeliOS Embedded Operating System"));
   unit_assert_true(__OutputContains__(output, (const Byte_t *) OS_VERSION_STRING));
   unit_assert_true(__OutputContains__(output, (const Byte_t *) CONFIG_CONSOLE_PROMPT));
   unit_end();
-
 
   /* Test 1.5: Multiple console initializations */
   unit_begin("Multiple console initializations work correctly");
@@ -162,10 +155,10 @@ static void test_console_initialization(void) {
   __SimulateConsoleCycles__(TEST_CONSOLE_CYCLE_DELAY);
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   output[outputLen] = 0x00u;
+
   /* Repeated initialization still connects exactly once */
   unit_assert_equal(__CountOccurrences__(output, (const Byte_t *) "HeliOS Embedded Operating System"), 0x1u);
   unit_end();
-
 
   /* Test 1.6: Console initialization after reset */
   unit_begin("Console initialization works after reset");
@@ -190,51 +183,41 @@ static void test_character_input_handling(void) {
   Byte_t output[TEST_OUTPUT_BUFFER_SIZE];
   HalfWord_t outputLen = 0x0u;
 
-
   unit_print("--- Section 2: Character Input Handling ---");
-
 
   /* Test 2.1: Printable character input with echo */
   unit_begin("Printable characters are echoed when echo is enabled");
   __SetupConsoleEnvironment__();
 
-
   /* Inject a simple character */
   xMockUSARTInjectInput((const Byte_t *) "a");
   __SimulateConsoleCycles__(5u);
-
 
   /* Check that exactly that character was echoed */
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   unit_assert_true(__OutputEquals__(output, outputLen, TEST_TYPED("a")));
   unit_end();
 
-
   /* Test 2.2: Backspace handling */
   unit_begin("Backspace removes character from buffer");
   __SetupConsoleEnvironment__();
 
-
   /* Inject characters followed by backspace */
   xMockUSARTInjectInput((const Byte_t *) "ab\b");
   __SimulateConsoleCycles__(10u);
-
 
   /* Verify the echo and the backspace-space-backspace erase sequence */
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   unit_assert_true(__OutputEquals__(output, outputLen, TEST_TYPED("ab\b \b")));
   unit_end();
 
-
   /* Test 2.3: Carriage return triggers command processing */
   unit_begin("Carriage return triggers command processing");
   __SetupConsoleEnvironment__();
 
-
   /* Inject command with CR */
   xMockUSARTInjectInput((const Byte_t *) "help\r");
   __SimulateConsoleCycles__(20u);
-
 
   /* Verify response was generated */
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
@@ -242,11 +225,9 @@ static void test_character_input_handling(void) {
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "Available commands"));
   unit_end();
 
-
   /* Test 2.4: Sequential character input */
   unit_begin("Sequential character inputs are processed correctly");
   __SetupConsoleEnvironment__();
-
 
   /* Inject multiple characters */
   xMockUSARTInjectInput((const Byte_t *) "test");
@@ -254,7 +235,6 @@ static void test_character_input_handling(void) {
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   unit_assert_true(__OutputEquals__(output, outputLen, TEST_TYPED("test")));
   unit_end();
-
 
   /* Test 2.5: Multiple backspaces */
   unit_begin("Multiple backspaces are handled correctly");
@@ -275,9 +255,7 @@ static void test_command_parsing(void) {
   Byte_t output[TEST_OUTPUT_BUFFER_SIZE];
   HalfWord_t outputLen = 0x0u;
 
-
   unit_print("--- Section 3: Command Parsing ---");
-
 
   /* Test 3.1: Unknown command */
   unit_begin("Unknown command returns error message");
@@ -289,7 +267,6 @@ static void test_command_parsing(void) {
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "Unknown command: unknowncmd\r\n"));
   unit_end();
 
-
   /* Test 3.2: Empty command */
   unit_begin("Empty command (just CR) does not produce error");
   __SetupConsoleEnvironment__();
@@ -298,10 +275,10 @@ static void test_command_parsing(void) {
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   output[outputLen] = 0x00u;
   unit_assert_false(__OutputContains__(output, (const Byte_t *) "Unknown command"));
+
   /* Nothing but a new line and a fresh prompt */
   unit_assert_true(__OutputEquals__(output, outputLen, "\r\n" CONFIG_CONSOLE_PROMPT));
   unit_end();
-
 
   /* Test 3.3: Command with leading spaces */
   unit_begin("Command with leading whitespace is processed correctly");
@@ -313,7 +290,6 @@ static void test_command_parsing(void) {
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "Available commands"));
   unit_end();
 
-
   /* Test 3.4: Command with trailing spaces */
   unit_begin("Command with trailing whitespace is processed correctly");
   __SetupConsoleEnvironment__();
@@ -323,7 +299,6 @@ static void test_command_parsing(void) {
   output[outputLen] = 0x00u;
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "Available commands"));
   unit_end();
-
 
   /* Test 3.5: Multiple consecutive commands */
   unit_begin("Multiple consecutive commands are processed");
@@ -349,9 +324,7 @@ static void test_help_command(void) {
   Byte_t output[TEST_OUTPUT_BUFFER_SIZE];
   HalfWord_t outputLen = 0x0u;
 
-
   unit_print("--- Section 4: Help Command ---");
-
 
   /* Test 4.1: Help command lists available commands */
   unit_begin("Help command displays available commands");
@@ -361,11 +334,11 @@ static void test_help_command(void) {
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   output[outputLen] = 0x00u;
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "Available commands:\r\n"));
+
   /* Look for the listing lines: the typed "help" is echoed too */
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "  help - "));
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "  version - "));
   unit_end();
-
 
   /* Test 4.2: Help command called multiple times */
   unit_begin("Help command works consistently across multiple calls");
@@ -390,9 +363,7 @@ static void test_version_command(void) {
   Byte_t output[TEST_OUTPUT_BUFFER_SIZE];
   HalfWord_t outputLen = 0x0u;
 
-
   unit_print("--- Section 5: Version Command ---");
-
 
   /* Test 5.1: Version command displays version info */
   unit_begin("Version command displays HeliOS version information");
@@ -404,7 +375,6 @@ static void test_version_command(void) {
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "HeliOS Embedded Operating System\r\n"));
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "Version: " OS_VERSION_STRING "\r\n"));
   unit_end();
-
 
   /* Test 5.2: Version command consistency */
   unit_begin("Version command returns consistent information");
@@ -430,9 +400,7 @@ static void test_echo_command(void) {
   Byte_t output[TEST_OUTPUT_BUFFER_SIZE];
   HalfWord_t outputLen = 0x0u;
 
-
   unit_print("--- Section 6: Echo Command ---");
-
 
   /* Test 6.1: Echo command with arguments */
   unit_begin("Echo command prints arguments");
@@ -444,7 +412,6 @@ static void test_echo_command(void) {
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "\r\ntest message\r\n"));
   unit_end();
 
-
   /* Test 6.2: Echo command without arguments toggles echo mode */
   unit_begin("Echo command without arguments toggles echo mode");
   __SetupConsoleEnvironment__();
@@ -453,12 +420,11 @@ static void test_echo_command(void) {
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   output[outputLen] = 0x00u;
 #if defined(CONFIG_CONSOLE_ECHO_ENABLED)
-  unit_assert_true(__OutputContains__(output, (const Byte_t *) "Echo disabled.\r\n"));
+    unit_assert_true(__OutputContains__(output, (const Byte_t *) "Echo disabled.\r\n"));
 #else /* if defined(CONFIG_CONSOLE_ECHO_ENABLED) */
-  unit_assert_true(__OutputContains__(output, (const Byte_t *) "Echo enabled.\r\n"));
+    unit_assert_true(__OutputContains__(output, (const Byte_t *) "Echo enabled.\r\n"));
 #endif /* if defined(CONFIG_CONSOLE_ECHO_ENABLED) */
   unit_end();
-
 
   /* Test 6.3: Echo with special characters */
   unit_begin("Echo command handles special characters");
@@ -470,14 +436,13 @@ static void test_echo_command(void) {
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "\r\n!@#$%\r\n"));
   unit_end();
 
-
   /* Test 6.4: Echo with long arguments */
   unit_begin("Echo command handles long arguments");
   __SetupConsoleEnvironment__();
   xMockUSARTInjectInput((const Byte_t *) "echo this is a longer test message with many words\r");
-  /* One character per cycle: run enough cycles for all 53 to reach the
-   * console (50 used to leave the line unfinished, so only the echo of the
-   * typed text was ever checked) */
+
+  /* One character per cycle: run enough cycles for all 53 to reach the console (50 used to leave the line unfinished, so only the echo of the typed text was
+   * ever checked) */
   __SimulateConsoleCycles__(TEST_CYCLE_STRESS);
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   output[outputLen] = 0x00u;
@@ -493,9 +458,7 @@ static void test_echo_command(void) {
 static void test_path_utilities(void) {
   Byte_t result[CONFIG_FS_MAX_PATH_LENGTH];
 
-
   unit_print("--- Section 7: Path Utilities ---");
-
 
   /* Test 7.1: Path join with absolute path */
   unit_begin("Path join returns absolute path when path is absolute");
@@ -503,13 +466,11 @@ static void test_path_utilities(void) {
   unit_assert_equal(__strncmp__(result, (const Byte_t *) "/etc/config", CONFIG_FS_MAX_PATH_LENGTH), 0);
   unit_end();
 
-
   /* Test 7.2: Path join with relative path */
   unit_begin("Path join combines base and relative path");
   __path_join__(result, (const Byte_t *) "/home/user", (const Byte_t *) "documents", CONFIG_FS_MAX_PATH_LENGTH, 11, 10);
   unit_assert_equal(__strncmp__(result, (const Byte_t *) "/home/user/documents", CONFIG_FS_MAX_PATH_LENGTH), 0);
   unit_end();
-
 
   /* Test 7.3: Path normalization */
   unit_begin("Path normalize handles . and .. correctly");
@@ -518,13 +479,11 @@ static void test_path_utilities(void) {
   unit_assert_equal(__strncmp__(result, (const Byte_t *) "/home/admin/config", CONFIG_FS_MAX_PATH_LENGTH), 0);
   unit_end();
 
-
   /* Test 7.4: Path is absolute check */
   unit_begin("Path is absolute correctly identifies absolute paths");
   unit_assert_true(__path_is_absolute__((const Byte_t *) "/home/user", 11));
   unit_assert_false(__path_is_absolute__((const Byte_t *) "relative/path", 14));
   unit_end();
-
 
   /* Test 7.5: Path dirname extraction */
   unit_begin("Path dirname extracts directory portion");
@@ -532,20 +491,17 @@ static void test_path_utilities(void) {
   unit_assert_equal(__strncmp__(result, (const Byte_t *) "/home/user", CONFIG_FS_MAX_PATH_LENGTH), 0);
   unit_end();
 
-
   /* Test 7.6: Path basename extraction */
   unit_begin("Path basename extracts filename portion");
   __path_basename__(result, (const Byte_t *) "/home/user/file.txt", CONFIG_FS_MAX_PATH_LENGTH, 20);
   unit_assert_equal(__strncmp__(result, (const Byte_t *) "file.txt", CONFIG_FS_MAX_PATH_LENGTH), 0);
   unit_end();
 
-
   /* Test 7.7: Path utilities with edge cases */
   unit_begin("Path utilities handle edge cases correctly");
   __path_join__(result, (const Byte_t *) "/", (const Byte_t *) "file.txt", CONFIG_FS_MAX_PATH_LENGTH, 2, 9);
   unit_assert_equal(__strncmp__(result, (const Byte_t *) "/file.txt", CONFIG_FS_MAX_PATH_LENGTH), 0);
   unit_end();
-
 
   /* Test 7.8: Multiple path normalizations */
   unit_begin("Multiple path normalizations work consistently");
@@ -563,13 +519,10 @@ static void test_path_utilities(void) {
 static void test_null_pointer_validation(void) {
   Byte_t result[CONFIG_FS_MAX_PATH_LENGTH];
 
-
   unit_print("--- Section 8: null Pointer Validation ---");
-
 
   /* Test 8.1: Path utilities with null pointers */
   unit_begin("Path utilities handle null pointers gracefully");
-
 
   /* Each utility must refuse a null pointer, whatever the sizes say */
   unit_assert_not_ok(__path_join__(result, null, (const Byte_t *) "test", CONFIG_FS_MAX_PATH_LENGTH, 5, 5));
@@ -581,16 +534,15 @@ static void test_null_pointer_validation(void) {
   unit_assert_not_ok(__path_basename__(null, (const Byte_t *) "/a/b", CONFIG_FS_MAX_PATH_LENGTH, 5));
   unit_end();
 
-
   /* Test 8.2: Path is absolute with null */
   unit_begin("Path is absolute handles null pointer");
   {
     Base_t result = __path_is_absolute__(null, 0);
 
-
     /* Function should handle null gracefully (likely returns false) */
     unit_assert_false(result);
-  } unit_end();
+  }
+  unit_end();
 }
 
 
@@ -604,12 +556,9 @@ static void test_buffered_file_operations(void) {
   Size_t usedBefore = 0x0u;
   Size_t usedAfter = 0x0u;
 
-
   unit_print("--- Section 9: Buffered File Operations ---");
 
-
-  /* Test 9.1: cat needs a mounted filesystem. (This test used to assert on a
-   * constant defined in this file, which could never fail.) */
+  /* Test 9.1: cat needs a mounted filesystem. (This test used to assert on a constant defined in this file, which could never fail.) */
   unit_begin("Cat command reports a missing filesystem");
   __SetupConsoleEnvironment__();
   xMockUSARTInjectInput((const Byte_t *) "cat /file.txt\r");
@@ -619,20 +568,15 @@ static void test_buffered_file_operations(void) {
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "Error: No filesystem mounted.\r\n"));
   unit_end();
 
-
   /* Test 9.2: Large file simulation */
   unit_begin("Console handles file operation requests");
   __SetupConsoleEnvironment__();
 
-
-  /* cat of a file that does not exist must report an error, never succeed
-   * silently */
+  /* cat of a file that does not exist must report an error, never succeed silently */
   unit_assert_ok(__InjectCommandAndVerify__((const Byte_t *) "cat /nonexistent", (const Byte_t *) "Error: "));
   unit_end();
 
-
-  /* Test 9.3: A failed cat must give back any buffer it took. (This test used
-   * to assert on a constant defined in this file, which could never fail.) */
+  /* Test 9.3: A failed cat must give back any buffer it took. (This test used to assert on a constant defined in this file, which could never fail.) */
   unit_begin("Buffered operations maintain memory efficiency");
   __SetupConsoleEnvironment__();
   unit_assert_ok(xMemGetUsed(&usedBefore));
@@ -652,14 +596,11 @@ static void test_device_caching(void) {
   Byte_t output[TEST_OUTPUT_BUFFER_SIZE];
   HalfWord_t outputLen = 0x0u;
 
-
   unit_print("--- Section 10: Device Caching ---");
-
 
   /* Test 10.1: Multiple rapid console operations */
   unit_begin("Device caching improves performance for repeated operations");
   __SetupConsoleEnvironment__();
-
 
   /* Inject multiple characters as a string */
   xMockUSARTInjectInput((const Byte_t *) "aaaaaaaaaaaaaaaa"); /* 16 'a'
@@ -670,11 +611,9 @@ static void test_device_caching(void) {
   unit_assert_true(__OutputEquals__(output, outputLen, TEST_TYPED("aaaaaaaaaaaaaaaa")));
   unit_end();
 
-
   /* Test 10.2: Sustained console operations */
   unit_begin("Console handles sustained input operations");
   __SetupConsoleEnvironment__();
-
 
   /* Inject sustained input */
   xMockUSARTInjectInput((const Byte_t *) "test1\r");
@@ -690,7 +629,6 @@ static void test_device_caching(void) {
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "Unknown command: test3\r\n"));
   unit_assert_equal(__CountOccurrences__(output, (const Byte_t *) CONFIG_CONSOLE_PROMPT), 0x3u);
   unit_end();
-
 
   /* Test 10.3: Device caching across console reinitialization */
   unit_begin("Device cache works across console resets");
@@ -717,14 +655,11 @@ static void test_buffer_overflow_protection(void) {
   HalfWord_t outputLen = 0x0u;
   HalfWord_t i = 0x0u;
 
-
   unit_print("--- Section 11: Buffer Overflow Protection ---");
-
 
   /* Test 11.1: Command buffer overflow protection */
   unit_begin("Console handles command buffer overflow gracefully");
   __SetupConsoleEnvironment__();
-
 
   /* Create oversized command */
   for(i = 0x0u; i < (MAX_BUFFER_OVERFLOW_SIZE - 5u); i++) {
@@ -734,29 +669,23 @@ static void test_buffer_overflow_protection(void) {
   longCommand[i++] = '\r';
   longCommand[i] = 0x00u;
 
-
   /* Inject oversized command */
   xMockUSARTInjectInput(longCommand);
   __SimulateConsoleCycles__(MAX_BUFFER_OVERFLOW_SIZE);
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   output[outputLen] = 0x00u;
 
-
-  /* config.h: over-long commands "will be rejected or truncated". Whatever
-   * reaches the command parser is at most CONFIG_CONSOLE_MAX_COMMAND_LENGTH. */
+  /* config.h: over-long commands "will be rejected or truncated". Whatever reaches the command parser is at most CONFIG_CONSOLE_MAX_COMMAND_LENGTH. */
   unit_assert_true(__RunAfter__(output, (const Byte_t *) "Unknown command: ", (Byte_t) 'x') <= CONFIG_CONSOLE_MAX_COMMAND_LENGTH);
   unit_assert_true(__OutputContains__(output, (const Byte_t *) CONFIG_CONSOLE_PROMPT));
-
 
   /* and the console still works afterwards */
   unit_assert_ok(__InjectCommandAndVerify__((const Byte_t *) "pwd", (const Byte_t *) "\r\n/\r\n"));
   unit_end();
 
-
   /* Test 11.2: Input buffer saturation */
   unit_begin("Console handles input buffer saturation");
   __SetupConsoleEnvironment__();
-
 
   /* Saturate buffer with characters without CR */
   for(i = 0x0u; i < 100; i++) {
@@ -768,15 +697,13 @@ static void test_buffer_overflow_protection(void) {
   __SimulateConsoleCycles__(MAX_BUFFER_OVERFLOW_SIZE);
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
 
-
   /* Only what fits in the command buffer may be accepted (and echoed) */
   unit_assert_true(outputLen <= CONFIG_CONSOLE_MAX_COMMAND_LENGTH);
 #if defined(CONFIG_CONSOLE_ECHO_ENABLED)
-  unit_assert_true(0x0u < outputLen);
-  unit_assert_equal(output[0x0u], 'A');
+    unit_assert_true(0x0u < outputLen);
+    unit_assert_equal(output[0x0u], 'A');
 #endif /* if defined(CONFIG_CONSOLE_ECHO_ENABLED) */
   unit_end();
-
 
   /* Test 11.3: Repeated overflow attempts */
   unit_begin("Console recovers from repeated overflow attempts");
@@ -784,7 +711,6 @@ static void test_buffer_overflow_protection(void) {
 
   for(i = 0x0u; i < 5; i++) {
     HalfWord_t j;
-
 
     for(j = 0x0u; j < 50; j++) {
       longCommand[j] = 'x';
@@ -798,7 +724,6 @@ static void test_buffer_overflow_protection(void) {
 
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   output[outputLen] = 0x00u;
-
 
   /* Each of the five lines is processed on its own */
   unit_assert_equal(__CountOccurrences__(output, (const Byte_t *) "Unknown command: "), 0x5u);
@@ -816,17 +741,13 @@ static void test_special_character_sequences(void) {
   Byte_t output[TEST_OUTPUT_BUFFER_SIZE];
   HalfWord_t outputLen = 0x0u;
 
-
   unit_print("--- Section 12: Special Character Sequences ---");
-
 
   /* Test 12.1: Special character handling */
   unit_begin("Console handles special characters appropriately");
   __SetupConsoleEnvironment__();
 
-
-  /* Inject control characters: they are not part of a command and are not
-   * echoed */
+  /* Inject control characters: they are not part of a command and are not echoed */
   xMockUSARTInjectInput((const Byte_t *) "\x01\x02\x03");
   __SimulateConsoleCycles__(TEST_CONSOLE_CYCLE_DELAY);
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
@@ -834,11 +755,9 @@ static void test_special_character_sequences(void) {
   unit_assert_ok(__InjectCommandAndVerify__((const Byte_t *) "pwd", (const Byte_t *) "\r\n/\r\n"));
   unit_end();
 
-
   /* Test 12.2: Multiple backspaces */
   unit_begin("Console handles excessive backspaces");
   __SetupConsoleEnvironment__();
-
 
   /* More backspaces than characters: only two characters can be erased */
   xMockUSARTInjectInput((const Byte_t *) "ab\b\b\b\b\b");
@@ -848,11 +767,9 @@ static void test_special_character_sequences(void) {
   unit_assert_ok(__InjectCommandAndVerify__((const Byte_t *) "pwd", (const Byte_t *) "\r\n/\r\n"));
   unit_end();
 
-
   /* Test 12.3: Mixed line endings */
   unit_begin("Console handles various line endings");
   __SetupConsoleEnvironment__();
-
 
   /* Test CR */
   xMockUSARTInjectInput((const Byte_t *) "help\r");
@@ -860,7 +777,6 @@ static void test_special_character_sequences(void) {
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   output[outputLen] = 0x00u;
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "Available commands:\r\n"));
-
 
   /* Clear and test LF */
   xMockUSARTClearOutput();
@@ -871,7 +787,6 @@ static void test_special_character_sequences(void) {
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "Available commands:\r\n"));
   unit_end();
 
-
   /* Test 12.4: Escape sequences */
   unit_begin("Console handles escape sequences");
   __SetupConsoleEnvironment__();
@@ -880,11 +795,9 @@ static void test_special_character_sequences(void) {
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   output[outputLen] = 0x00u;
 
-
   /* The ESC control byte itself is never echoed back */
   unit_assert_false(__OutputContains__(output, (const Byte_t *) "\x1b"));
   unit_end();
-
 
   /* Test 12.5: Tab characters */
   unit_begin("Console handles tab characters");
@@ -893,7 +806,6 @@ static void test_special_character_sequences(void) {
   __SimulateConsoleCycles__(TEST_CONSOLE_EXTENDED_DELAY);
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   output[outputLen] = 0x00u;
-
 
   /* The TAB control byte is never echoed back, and the line is processed */
   unit_assert_false(__OutputContains__(output, (const Byte_t *) "\t"));
@@ -912,9 +824,7 @@ static void test_command_stress_testing(void) {
   Byte_t output[TEST_OUTPUT_BUFFER_SIZE];
   HalfWord_t outputLen = 0x0u;
 
-
   unit_print("--- Section 13: Command Stress Testing ---");
-
 
   /* Test 13.1: Rapid command execution */
   unit_begin("Console handles rapid command execution");
@@ -935,7 +845,6 @@ static void test_command_stress_testing(void) {
   /* Every single help request is answered */
   unit_assert_equal(good, STRESS_COMMAND_COUNT);
   unit_end();
-
 
   /* Test 13.2: Mixed command stress test */
   unit_begin("Console handles mixed command patterns");
@@ -970,14 +879,12 @@ static void test_command_stress_testing(void) {
   unit_assert_equal(good, 20u);
   unit_end();
 
-
   /* Test 13.3: Character input stress test */
   unit_begin("Console handles high volume character input");
   __SetupConsoleEnvironment__();
 
   for(i = 0x0u; i < STRESS_CHARACTER_COUNT; i++) {
     Byte_t ch[2];
-
 
     ch[0] = 'a' + (i % 26);
     ch[1] = 0x00u;
@@ -988,14 +895,12 @@ static void test_command_stress_testing(void) {
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   output[outputLen] = 0x00u;
 
-
   /* Characters are accepted in order, never more than fit on a line */
   unit_assert_true(outputLen <= CONFIG_CONSOLE_MAX_COMMAND_LENGTH);
 #if defined(CONFIG_CONSOLE_ECHO_ENABLED)
-  unit_assert_true(__OutputContains__(output, (const Byte_t *) "abcdefghijklmnopqrstuvwxyzabc"));
+    unit_assert_true(__OutputContains__(output, (const Byte_t *) "abcdefghijklmnopqrstuvwxyzabc"));
 #endif /* if defined(CONFIG_CONSOLE_ECHO_ENABLED) */
   unit_end();
-
 
   /* Test 13.4: Command with argument variations */
   unit_begin("Console handles commands with varying argument counts");
@@ -1023,9 +928,7 @@ static void test_console_state_persistence(void) {
   Byte_t output[TEST_OUTPUT_BUFFER_SIZE];
   HalfWord_t outputLen = 0x0u;
 
-
   unit_print("--- Section 14: Console State Persistence ---");
-
 
   /* Test 14.1: State persistence across commands */
   unit_begin("Console state persists across multiple commands");
@@ -1040,40 +943,34 @@ static void test_console_state_persistence(void) {
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "Version: " OS_VERSION_STRING "\r\n"));
   unit_end();
 
-
   /* Test 14.2: Echo mode state persistence */
   unit_begin("Echo mode state persists correctly");
   __SetupConsoleEnvironment__();
-
 
   /* Toggle echo */
   xMockUSARTInjectInput((const Byte_t *) "echo\r");
   __SimulateConsoleCycles__(TEST_CONSOLE_LONG_DELAY);
   xMockUSARTClearOutput();
 
-
   /* Typed characters now follow the toggled echo mode */
   xMockUSARTInjectInput((const Byte_t *) "test");
   __SimulateConsoleCycles__(TEST_CONSOLE_CYCLE_DELAY);
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
 #if defined(CONFIG_CONSOLE_ECHO_ENABLED)
-  unit_assert_equal(outputLen, 0x0u);
+    unit_assert_equal(outputLen, 0x0u);
 #else /* if defined(CONFIG_CONSOLE_ECHO_ENABLED) */
-  unit_assert_true(__OutputEquals__(output, outputLen, "test"));
+    unit_assert_true(__OutputEquals__(output, outputLen, "test"));
 #endif /* if defined(CONFIG_CONSOLE_ECHO_ENABLED) */
   unit_end();
-
 
   /* Test 14.3: Console recovery after errors */
   unit_begin("Console recovers properly after command errors");
   __SetupConsoleEnvironment__();
 
-
   /* Send invalid command */
   xMockUSARTInjectInput((const Byte_t *) "invalidcmd\r");
   __SimulateConsoleCycles__(TEST_CONSOLE_LONG_DELAY);
   xMockUSARTClearOutput();
-
 
   /* Send valid command */
   xMockUSARTInjectInput((const Byte_t *) "help\r");
@@ -1093,14 +990,11 @@ static void test_error_conditions(void) {
   Byte_t output[TEST_OUTPUT_BUFFER_SIZE];
   HalfWord_t outputLen = 0x0u;
 
-
   unit_print("--- Section 15: Error Conditions ---");
-
 
   /* Test 15.1: Null input handling */
   unit_begin("Console handles null/empty input gracefully");
   __SetupConsoleEnvironment__();
-
 
   /* Send empty lines: each gives a fresh prompt and nothing else */
   xMockUSARTInjectInput((const Byte_t *) "\r\r\r");
@@ -1108,7 +1002,6 @@ static void test_error_conditions(void) {
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
   unit_assert_true(__OutputEquals__(output, outputLen, "\r\n" CONFIG_CONSOLE_PROMPT "\r\n" CONFIG_CONSOLE_PROMPT "\r\n" CONFIG_CONSOLE_PROMPT));
   unit_end();
-
 
   /* Test 15.2: Console operation after multiple errors */
   unit_begin("Console continues operation after multiple errors");
@@ -1120,7 +1013,6 @@ static void test_error_conditions(void) {
   xMockUSARTInjectInput((const Byte_t *) "invalid3\r");
   __SimulateConsoleCycles__(TEST_CONSOLE_CYCLE_DELAY);
 
-
   /* Should still work */
   xMockUSARTInjectInput((const Byte_t *) "help\r");
   __SimulateConsoleCycles__(TEST_CONSOLE_EXTENDED_DELAY);
@@ -1131,7 +1023,6 @@ static void test_error_conditions(void) {
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "Unknown command: invalid3\r\n"));
   unit_assert_true(__OutputContains__(output, (const Byte_t *) "Available commands:\r\n"));
   unit_end();
-
 
   /* Test 15.3: Mixed valid and invalid commands */
   unit_begin("Console handles mixed valid and invalid commands");
@@ -1169,11 +1060,9 @@ static Base_t __OutputContains__(const Byte_t *output_, const Byte_t *expected_)
   Word_t j = 0x0u;
   Base_t found = false;
 
-
   if(!__PointerIsNotNull__(output_) || !__PointerIsNotNull__(expected_)) {
     return(false);
   }
-
 
   /* Simple substring search */
   while(0x00u != output_[i]) {
@@ -1202,7 +1091,6 @@ static Base_t __OutputContains__(const Byte_t *output_, const Byte_t *expected_)
 static void __SimulateConsoleCycles__(HalfWord_t cycles_) {
   HalfWord_t i = 0x0u;
 
-
   for(i = 0x0u; i < cycles_; i++) {
     vConsoleTask(null, null);
   }
@@ -1216,12 +1104,10 @@ static void __SetupConsoleEnvironment__(void) {
   CharDeviceConfig_t *charConfig = null;
   Size_t size = 0x0u;
 
-
   /* Clear and reset */
   __ConsoleStateClear__();
   __CharDeviceStateClear__();
   xMockUSARTReset();
-
 
   /* Configure character device with mock USART */
   if(OK(xMemAlloc((volatile Addr_t **) &charConfig, sizeof(CharDeviceConfig_t)))) {
@@ -1237,14 +1123,11 @@ static void __SetupConsoleEnvironment__(void) {
     xMemFree((Addr_t *) charConfig);
   }
 
-
   /* Initialize console */
   xConsoleInit();
 
-
   /* Run console task a few cycles to initialize */
   __SimulateConsoleCycles__(10u);
-
 
   /* Clear output buffer to start fresh */
   xMockUSARTClearOutput();
@@ -1260,21 +1143,17 @@ static void __SetupConsoleEnvironment__(void) {
 static Return_t __InjectCommandAndVerify__(const Byte_t *command_, const Byte_t *expected_) {
   FUNCTION_ENTER;
 
-
   Byte_t output[TEST_OUTPUT_BUFFER_SIZE];
   HalfWord_t outputLen = 0x0u;
   Byte_t commandWithCR[TEST_MAX_COMMAND_LENGTH + 0x2u];
-
 
   if(__PointerIsNull__(command_) || __PointerIsNull__(expected_)) {
     __AssertOnElse__();
     FUNCTION_EXIT;
   }
 
-
   /* Clear any previous output */
   xMockUSARTClearOutput();
-
 
   /* Prepare command with CR */
   if(ERROR(__strcpy__(commandWithCR, command_, TEST_MAX_COMMAND_LENGTH + 0x2u))) {
@@ -1287,14 +1166,11 @@ static Return_t __InjectCommandAndVerify__(const Byte_t *command_, const Byte_t 
     FUNCTION_EXIT;
   }
 
-
   /* Inject command */
   xMockUSARTInjectInput(commandWithCR);
 
-
   /* Simulate console cycles */
   __SimulateConsoleCycles__(TEST_CONSOLE_LONG_DELAY);
-
 
   /* Get output and verify */
   xMockUSARTGetOutput(output, TEST_OUTPUT_BUFFER_SIZE - 0x1u, &outputLen);
@@ -1303,7 +1179,6 @@ static Return_t __InjectCommandAndVerify__(const Byte_t *command_, const Byte_t 
   if(__OutputContains__(output, expected_) || (0x00u == expected_[0])) {
     __ReturnOk__();
   }
-
 
   /* Return error by default */
   FUNCTION_EXIT;
@@ -1319,7 +1194,6 @@ static Return_t __InjectCommandAndVerify__(const Byte_t *command_, const Byte_t 
  */
 static Base_t __OutputEquals__(const Byte_t *output_, HalfWord_t outputLen_, const char *expected_) {
   Word_t len = 0x0u;
-
 
   if(!__PointerIsNotNull__(output_) || !__PointerIsNotNull__(expected_)) {
     return(false);
@@ -1346,7 +1220,6 @@ static Word_t __CountOccurrences__(const Byte_t *output_, const Byte_t *needle_)
   const char *cursor = (const char *) output_;
   Word_t len = 0x0u;
 
-
   if(!__PointerIsNotNull__(output_) || !__PointerIsNotNull__(needle_)) {
     return(0x0u);
   }
@@ -1367,8 +1240,7 @@ static Word_t __CountOccurrences__(const Byte_t *output_, const Byte_t *needle_)
 
 
 /**
- * @brief Length of the run of a character right after the first occurrence
- * of a prefix
+ * @brief Length of the run of a character right after the first occurrence of a prefix
  * @param  output_ Terminated output buffer
  * @param  prefix_ Prefix to look for
  * @param  ch_     Character the run is made of
@@ -1377,7 +1249,6 @@ static Word_t __CountOccurrences__(const Byte_t *output_, const Byte_t *needle_)
 static Word_t __RunAfter__(const Byte_t *output_, const Byte_t *prefix_, Byte_t ch_) {
   const char *cursor = null;
   Word_t run = 0x0u;
-
 
   if(!__PointerIsNotNull__(output_) || !__PointerIsNotNull__(prefix_)) {
     return(0x0u);

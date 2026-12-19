@@ -15,9 +15,8 @@
 #ifndef LAYOUT_FIELDS_H_
   #define LAYOUT_FIELDS_H_
 
-  /* Every field of every struct that HeliOS.h defines for applications. Applications see these structs through HeliOS.h and the kernel fills them in
-   * through src/types.h, so the two definitions must agree field for field. layout_public.c expands this list against HeliOS.h and layout_harness.c
-   * against types.h. */
+  /* Every field of every struct that HeliOS.h defines for applications. Applications see these structs through HeliOS.h and the kernel fills them in through
+   * src/types.h, so the two definitions must agree field for field. layout_public.c expands this list against HeliOS.h and layout_harness.c against types.h. */
   #define LAYOUT_FIELDS(X) \
           X(TaskNotification_t, valid) \
           X(TaskNotification_t, notificationBytes) \

@@ -33,9 +33,8 @@
 #endif /* if defined(__unix__) || defined(__APPLE__) */
 
 
-/* Geometry of a memory region, from config.h and mem.h. A region is
- * CONFIG_MEMORY_REGION_SIZE bytes and every block in it, free or in use,
- * starts with a header of ALIGNED_HEADER_SIZE bytes. */
+/* Geometry of a memory region, from config.h and mem.h. A region is CONFIG_MEMORY_REGION_SIZE bytes and every block in it, free or in use, starts with a header
+ * of ALIGNED_HEADER_SIZE bytes. */
 #define MC_ALIGNMENT ((Size_t) CONFIG_MEMORY_ALIGNMENT)
 #define MC_HEADER ((Size_t) ALIGNED_HEADER_SIZE)
 #define MC_MINBLOCK ((Size_t) CONFIG_MEMORY_MINIMUM_BLOCK_SIZE)
@@ -45,6 +44,7 @@
 #define MC_STATS_BYTES MC_ALIGNUP(sizeof(MemoryRegionStats_t))
 #define MC_SIZE_MAX ((Size_t) -1)
 #define MC_MAX_BLOCKS ((CONFIG_MEMORY_REGION_SIZE / (CONFIG_MEMORY_ALIGNMENT + ALIGNED_HEADER_SIZE)) + 0x2u)
+
 /* Sizes used to build heap layouts */
 #define MC_SPACER 0x30u
 #define MC_HOLE1 0x40u
@@ -52,18 +52,23 @@
 #define MC_HOLE3 0x100u
 #define MC_MERGE_BLOCK 0x40u
 #define MC_LAYOUT_MAX 0x10u
+
 /* Fixture blocks */
 #define MC_W1_BYTES 0x28u
 #define MC_W2_BYTES 0xC8u
 #define MC_W3_BYTES 0x18u
 #define MC_GAP_BYTES 0x80u
+
 /* Randomized churn */
 #define MC_CHURN_SLOTS 0x40u
 #define MC_CHURN_OPS 0xFA0u
+
 /* Counter overflow check: more than a 16-bit counter can hold */
 #define MC_COUNTER_LOOPS 0x10010ul
+
 /* Low-water mark checks */
 #define MC_LOW_WATER_CASES 0x15u
+
 /* Child process limits */
 #define MC_ISO_TIMEOUT_MS 2000ul
 #define MC_HALT_WAIT_MS 200ul
@@ -73,9 +78,9 @@
 #define MC_ISO_UNAVAILABLE 0x3
 #define MC_CAPTURE_BYTES 0x1000u
 #define MC_OVERRUN_BYTES 0x40u
-/* Every block of the fixture and of the randomized churn is filled with a
- * pattern that depends on a per-block seed, so two blocks never hold the same
- * bytes at the same offset and any overlap or stray write shows up. */
+
+/* Every block of the fixture and of the randomized churn is filled with a pattern that depends on a per-block seed, so two blocks never hold the same bytes at
+ * the same offset and any overlap or stray write shows up. */
 #define MC_PATTERN(seed_, i_) ((Byte_t) ((seed_) + (Byte_t) ((i_) * 0x1Fu)))
 
 
@@ -152,8 +157,7 @@ static void mc_task(Task_t *task_, TaskParm_t *parm_) {
 }
 
 
-/* Puts the kernel in the state of a freshly booted system: everything is
- * cleared by reset() and then xSystemInit() is called exactly once. */
+/* Puts the kernel in the state of a freshly booted system: everything is cleared by reset() and then xSystemInit() is called exactly once. */
 static Base_t mc_fresh(void) {
   reset();
 
@@ -163,7 +167,6 @@ static Base_t mc_fresh(void) {
 
 static Byte_t *mc_alloc(const Size_t size_) {
   volatile Addr_t *addr = null;
-
 
   if(OK(xMemAlloc(&addr, size_))) {
     return((Byte_t *) addr);
@@ -176,7 +179,6 @@ static Byte_t *mc_alloc(const Size_t size_) {
 static void mc_fill(Byte_t *p_, const Size_t size_, const Byte_t seed_) {
   Size_t i = 0x0u;
 
-
   for(i = 0x0u; i < size_; i++) {
     p_[i] = MC_PATTERN(seed_, i);
   }
@@ -187,7 +189,6 @@ static void mc_fill(Byte_t *p_, const Size_t size_, const Byte_t seed_) {
 
 static Base_t mc_check(const Byte_t *p_, const Size_t size_, const Byte_t seed_) {
   Size_t i = 0x0u;
-
 
   if(null == p_) {
     return(false);
@@ -205,7 +206,6 @@ static Base_t mc_check(const Byte_t *p_, const Size_t size_, const Byte_t seed_)
 
 static Base_t mc_all_bytes(const Byte_t *p_, const Size_t size_, const Byte_t value_) {
   Size_t i = 0x0u;
-
 
   if(null == p_) {
     return(false);
@@ -231,8 +231,7 @@ static Base_t mc_overlap(const Byte_t *a_, const Size_t aSize_, const Byte_t *b_
 }
 
 
-/* True if the block [p_, p_ + size_) lies inside the region that starts at
- * base_, after the region's first block header. */
+/* True if the block [p_, p_ + size_) lies inside the region that starts at base_, after the region's first block header. */
 static Base_t mc_in_region(const Byte_t *base_, const Byte_t *p_, const Size_t size_) {
   if((null == base_) || (null == p_)) {
     return(false);
@@ -256,7 +255,6 @@ static Word_t mc_rand(void) {
 static void mc_name(Byte_t *name_, const Byte_t index_) {
   Size_t i = 0x0u;
 
-
   for(i = 0x0u; i < CONFIG_TASK_NAME_BYTES; i++) {
     name_[i] = 0x0u;
   }
@@ -270,7 +268,6 @@ static void mc_name(Byte_t *name_, const Byte_t index_) {
 static Base_t mc_create_task(Task_t **task_, const Byte_t index_) {
   Byte_t name[CONFIG_TASK_NAME_BYTES];
 
-
   mc_name(name, index_);
   *task_ = null;
 
@@ -278,11 +275,9 @@ static Base_t mc_create_task(Task_t **task_, const Byte_t index_) {
 }
 
 
-/* Copies the heap statistics and frees the structure the syscall returned.
- * The copy describes the heap while that structure was still allocated. */
+/* Copies the heap statistics and frees the structure the syscall returned. The copy describes the heap while that structure was still allocated. */
 static Base_t mc_heap_stats(MemoryRegionStats_t *out_) {
   MemoryRegionStats_t *stats = null;
-
 
   if(OK(xMemGetHeapStats(&stats)) && (null != stats)) {
     *out_ = *stats;
@@ -299,7 +294,6 @@ static Base_t mc_heap_stats(MemoryRegionStats_t *out_) {
 static Base_t mc_kernel_stats(MemoryRegionStats_t *out_) {
   MemoryRegionStats_t *stats = null;
 
-
   if(OK(xMemGetKernelStats(&stats)) && (null != stats)) {
     *out_ = *stats;
 
@@ -314,20 +308,19 @@ static Base_t mc_kernel_stats(MemoryRegionStats_t *out_) {
 
 static Base_t mc_stats_equal(const MemoryRegionStats_t *a_, const MemoryRegionStats_t *b_) {
   return((a_->availableSpaceInBytes == b_->availableSpaceInBytes) && (a_->largestFreeEntryInBytes == b_->largestFreeEntryInBytes) &&
-    (a_->smallestFreeEntryInBytes == b_->smallestFreeEntryInBytes) && (a_->numberOfFreeBlocks == b_->numberOfFreeBlocks) &&
-    (a_->minimumEverFreeBytesRemaining == b_->minimumEverFreeBytesRemaining) && (a_->successfulAllocations == b_->successfulAllocations) &&
-    (a_->successfulFrees == b_->successfulFrees));
+         (a_->smallestFreeEntryInBytes == b_->smallestFreeEntryInBytes) && (a_->numberOfFreeBlocks == b_->numberOfFreeBlocks) &&
+         (a_->minimumEverFreeBytesRemaining == b_->minimumEverFreeBytesRemaining) && (a_->successfulAllocations == b_->successfulAllocations) &&
+         (a_->successfulFrees == b_->successfulFrees));
 }
 
 
-/* Heap statistics b_ were taken after a_ with nothing in between but calls_
- * statistics calls: the layout is identical and each call added one
- * allocation and, once its result was freed, one free. */
+/* Heap statistics b_ were taken after a_ with nothing in between but calls_ statistics calls: the layout is identical and each call added one allocation and,
+ * once its result was freed, one free. */
 static Base_t mc_heap_stats_unchanged(const MemoryRegionStats_t *a_, const MemoryRegionStats_t *b_, const Word_t calls_) {
   return((a_->availableSpaceInBytes == b_->availableSpaceInBytes) && (a_->largestFreeEntryInBytes == b_->largestFreeEntryInBytes) &&
-    (a_->smallestFreeEntryInBytes == b_->smallestFreeEntryInBytes) && (a_->numberOfFreeBlocks == b_->numberOfFreeBlocks) &&
-    (a_->minimumEverFreeBytesRemaining == b_->minimumEverFreeBytesRemaining) && (b_->successfulAllocations == a_->successfulAllocations + calls_) &&
-    (b_->successfulFrees == a_->successfulFrees + calls_));
+         (a_->smallestFreeEntryInBytes == b_->smallestFreeEntryInBytes) && (a_->numberOfFreeBlocks == b_->numberOfFreeBlocks) &&
+         (a_->minimumEverFreeBytesRemaining == b_->minimumEverFreeBytesRemaining) && (b_->successfulAllocations == a_->successfulAllocations + calls_) &&
+         (b_->successfulFrees == a_->successfulFrees + calls_));
 }
 
 
@@ -342,9 +335,8 @@ static void mc_snap(McSnap_t *snap_) {
 }
 
 
-/* b_ was taken after a_. Each snapshot allocates and frees two heap blocks
- * (heap statistics, then kernel statistics), so two snapshots in a row
- * differ by exactly two heap allocations and two heap frees. */
+/* b_ was taken after a_. Each snapshot allocates and frees two heap blocks (heap statistics, then kernel statistics), so two snapshots in a row differ by
+ * exactly two heap allocations and two heap frees. */
 static Base_t mc_snap_same(const McSnap_t *a_, const McSnap_t *b_) {
   if(!a_->ok || !b_->ok) {
     return(false);
@@ -354,12 +346,10 @@ static Base_t mc_snap_same(const McSnap_t *a_, const McSnap_t *b_) {
 }
 
 
-/* A kernel with live heap blocks (with a free hole between them), a task and
- * a queue. Negative tests make a rejected call against it and then check
- * that nothing changed. */
+/* A kernel with live heap blocks (with a free hole between them), a task and a queue. Negative tests make a rejected call against it and then check that
+ * nothing changed. */
 static Base_t mc_fixture(McFixture_t *fx_) {
   Byte_t *gap = null;
-
 
   fx_->w1 = null;
   fx_->w2 = null;
@@ -403,12 +393,10 @@ static Base_t mc_fixture(McFixture_t *fx_) {
 }
 
 
-/* Compares the memory state with the fixture's last snapshot, then makes the
- * current state the new baseline. */
+/* Compares the memory state with the fixture's last snapshot, then makes the current state the new baseline. */
 static Base_t mc_fixture_same(McFixture_t *fx_) {
   McSnap_t now;
   Base_t same = false;
-
 
   mc_snap(&now);
   same = mc_snap_same(&fx_->snap, &now);
@@ -418,14 +406,12 @@ static Base_t mc_fixture_same(McFixture_t *fx_) {
 }
 
 
-/* The fixture's blocks still hold their data and its kernel objects still
- * work. None of these calls allocates. */
+/* The fixture's blocks still hold their data and its kernel objects still work. None of these calls allocates. */
 static Base_t mc_fixture_intact(const McFixture_t *fx_) {
   Size_t size = 0x0u;
   Base_t tasks = 0x0u;
   Base_t id = 0x0u;
   Base_t length = 0xFFu;
-
 
   if(!mc_check(fx_->w1, MC_W1_BYTES, 0x11u) || !mc_check(fx_->w2, MC_W2_BYTES, 0x22u) || !mc_check(fx_->w3, MC_W3_BYTES, 0x33u)) {
     return(false);
@@ -452,11 +438,9 @@ static Base_t mc_fixture_intact(const McFixture_t *fx_) {
         unit_assert_true(mc_fixture_intact(fx_))
 
 
-/* Address of the heap region: on a fresh heap the first block starts at the
- * beginning of the region. Leaves a fresh heap with one 1-byte block. */
+/* Address of the heap region: on a fresh heap the first block starts at the beginning of the region. Leaves a fresh heap with one 1-byte block. */
 static Byte_t *mc_heap_base(void) {
   Byte_t *p = null;
-
 
   if(!mc_fresh()) {
     return(null);
@@ -472,11 +456,9 @@ static Byte_t *mc_heap_base(void) {
 }
 
 
-/* Address of the kernel region, found the same way with a queue. Leaves a
- * fresh system with one queue. */
+/* Address of the kernel region, found the same way with a queue. Leaves a fresh system with one queue. */
 static Byte_t *mc_kernel_base(void) {
   Queue_t *queue = null;
-
 
   if(!mc_fresh()) {
     return(null);
@@ -495,7 +477,6 @@ static Size_t mc_fill_heap(const Size_t size_) {
   Size_t n = 0x0u;
   Byte_t *p = null;
 
-
   while(n < MC_MAX_BLOCKS) {
     p = mc_alloc(size_);
 
@@ -512,17 +493,13 @@ static Size_t mc_fill_heap(const Size_t size_) {
 }
 
 
-/* The number of blocks of size_ that a fresh heap holds, from the documented
- * rules: the region is CONFIG_MEMORY_REGION_SIZE bytes, every block has a
- * header, sizes are rounded up to CONFIG_MEMORY_ALIGNMENT, and a free block
- * is split only if what remains can hold a header plus
- * CONFIG_MEMORY_MINIMUM_BLOCK_SIZE bytes (otherwise the whole block is
- * handed out). */
+/* The number of blocks of size_ that a fresh heap holds, from the documented rules: the region is CONFIG_MEMORY_REGION_SIZE bytes, every block has a header,
+ * sizes are rounded up to CONFIG_MEMORY_ALIGNMENT, and a free block is split only if what remains can hold a header plus CONFIG_MEMORY_MINIMUM_BLOCK_SIZE bytes
+ * (otherwise the whole block is handed out). */
 static Size_t mc_model_fit_count(const Size_t size_) {
   Size_t requested = MC_ALIGNUP(size_);
   Size_t available = MC_REGION - MC_HEADER;
   Size_t n = 0x0u;
-
 
   while(available >= requested) {
     n++;
@@ -538,11 +515,9 @@ static Size_t mc_model_fit_count(const Size_t size_) {
 }
 
 
-/* Allocates the given sizes in order on a fresh heap, each filled with its
- * own pattern */
+/* Allocates the given sizes in order on a fresh heap, each filled with its own pattern */
 static Base_t mc_layout(const Size_t *sizes_, const Size_t count_) {
   Size_t i = 0x0u;
-
 
   if(!mc_fresh() || (count_ > MC_LAYOUT_MAX)) {
     return(false);
@@ -569,14 +544,10 @@ static Base_t mc_layout_intact(const Size_t index_) {
 
 
 /* Layout with three holes of different sizes separated by blocks in use:
- *   [0]spacer [1]decoy [2]spacer [3]hole1 [4]spacer [5]hole2 [6]spacer
- *   [7]hole3 [8]spacer [tail]
- * Blocks 1, 3, 5 and 7 are freed. The decoy is exactly the size of a
- * MemoryRegionStats_t, so best-fit puts the statistics structure there and
- * the statistics describe the three holes and the tail undisturbed. */
+ *   [0]spacer [1]decoy [2]spacer [3]hole1 [4]spacer [5]hole2 [6]spacer [7]hole3 [8]spacer [tail] Blocks 1, 3, 5 and 7 are freed. The decoy is exactly the size
+ * of a MemoryRegionStats_t, so best-fit puts the statistics structure there and the statistics describe the three holes and the tail undisturbed. */
 static Base_t mc_holes(void) {
   Size_t sizes[9];
-
 
   sizes[0] = MC_SPACER;
   sizes[1] = MC_STATS_BYTES;
@@ -593,25 +564,21 @@ static Base_t mc_holes(void) {
   }
 
   return((OK(xMemFree(mc_layout_ptr[1])) && OK(xMemFree(mc_layout_ptr[3])) && OK(xMemFree(mc_layout_ptr[5])) && OK(xMemFree(mc_layout_ptr[7]))) ?
-    true : false);
+         true : false);
 }
 
 
-/* Size of the free tail of the mc_holes() layout while the statistics
- * structure sits in the decoy: ten blocks (nine plus the tail), each with a
- * header. */
+/* Size of the free tail of the mc_holes() layout while the statistics structure sits in the decoy: ten blocks (nine plus the tail), each with a header. */
 static Size_t mc_holes_tail(void) {
   return(MC_REGION - (0xAu * MC_HEADER) - ((0x5u * MC_ALIGNUP(MC_SPACER)) + MC_STATS_BYTES + MC_ALIGNUP(MC_HOLE1) + MC_ALIGNUP(MC_HOLE2) + MC_ALIGNUP(
-      MC_HOLE3)));
+           MC_HOLE3)));
 }
 
 
 /* Layout for merge tests:
- *   [0]spacer [1]decoy [2]spacer [3]A [4]B [5]C [6]spacer [tail]
- * The decoy is freed so that statistics land in it. */
+ *   [0]spacer [1]decoy [2]spacer [3]A [4]B [5]C [6]spacer [tail] The decoy is freed so that statistics land in it. */
 static Base_t mc_merge_layout(void) {
   Size_t sizes[7];
-
 
   sizes[0] = MC_SPACER;
   sizes[1] = MC_STATS_BYTES;
@@ -629,13 +596,11 @@ static Base_t mc_merge_layout(void) {
 }
 
 
-/* Fills a fresh heap with blocks of size_ and frees every even-numbered
- * block except the last, leaving holes of size_ separated by blocks in use.
- * Returns the number of blocks allocated. */
+/* Fills a fresh heap with blocks of size_ and frees every even-numbered block except the last, leaving holes of size_ separated by blocks in use. Returns the
+ * number of blocks allocated. */
 static Size_t mc_fragment(const Size_t size_) {
   Size_t n = 0x0u;
   Size_t i = 0x0u;
-
 
   if(!mc_fresh()) {
     return(0x0u);
@@ -662,7 +627,6 @@ static Size_t mc_fragment(const Size_t size_) {
 static Base_t mc_fragment_intact(const Size_t n_, const Size_t size_) {
   Size_t i = 0x0u;
 
-
   for(i = 0x0u; i < n_; i++) {
     if((null != mc_ptrs[i]) && !mc_check(mc_ptrs[i], size_, (Byte_t) i)) {
       return(false);
@@ -676,7 +640,6 @@ static Base_t mc_fragment_intact(const Size_t n_, const Size_t size_) {
 /* Statistics that any correct allocator must satisfy */
 static Base_t mc_stats_consistent(const MemoryRegionStats_t *s_) {
   Size_t blocks = (Size_t) s_->numberOfFreeBlocks;
-
 
   if(0x0u == blocks) {
     return(((0x0u == s_->availableSpaceInBytes) && (0x0u == s_->largestFreeEntryInBytes) && (0x0u == s_->smallestFreeEntryInBytes)) ? true : false);
@@ -706,14 +669,12 @@ static Base_t mc_stats_consistent(const MemoryRegionStats_t *s_) {
 }
 
 
-/* Checks the live blocks of a churn and, when full_ is set, their placement
- * and the heap statistics */
+/* Checks the live blocks of a churn and, when full_ is set, their placement and the heap statistics */
 static void mc_churn_verify(McChurn_t *c_, const Byte_t *base_, const Base_t full_) {
   Size_t i = 0x0u;
   Size_t j = 0x0u;
   Size_t used = 0x0u;
   MemoryRegionStats_t stats;
-
 
   for(i = 0x0u; i < MC_CHURN_SLOTS; i++) {
     if((null != c_->ptr[i]) && !mc_check(c_->ptr[i], c_->size[i], c_->seed[i])) {
@@ -763,14 +724,12 @@ static void mc_churn_verify(McChurn_t *c_, const Byte_t *base_, const Base_t ful
 }
 
 
-/* Runs ops_ random allocations and frees with a fixed seed on the current
- * heap, checking the blocks and the statistics as it goes */
+/* Runs ops_ random allocations and frees with a fixed seed on the current heap, checking the blocks and the statistics as it goes */
 static void mc_churn(McChurn_t *c_, const Word_t seed_, const Size_t ops_, const Byte_t *base_) {
   Size_t op = 0x0u;
   Size_t slot = 0x0u;
   Size_t size = 0x0u;
   Byte_t *p = null;
-
 
   for(slot = 0x0u; slot < MC_CHURN_SLOTS; slot++) {
     c_->ptr[slot] = null;
@@ -841,7 +800,6 @@ static Base_t mc_churn_free_all(McChurn_t *c_) {
   Size_t slot = 0x0u;
   Base_t ok = true;
 
-
   for(slot = 0x0u; slot < MC_CHURN_SLOTS; slot++) {
     if(null != c_->ptr[slot]) {
       if(ERROR(xMemFree(c_->ptr[slot]))) {
@@ -858,9 +816,8 @@ static Base_t mc_churn_free_all(McChurn_t *c_) {
 }
 
 
-/* Brings a fresh system to the state after one kind of allocation, for the
- * low-water mark checks. Results the syscalls hand out are kept, so the
- * memory they took is still in use when the statistics are read. */
+/* Brings a fresh system to the state after one kind of allocation, for the low-water mark checks. Results the syscalls hand out are kept, so the memory they
+ * took is still in use when the statistics are read. */
 static Base_t mc_low_water_setup(const Size_t case_) {
   Byte_t value[CONFIG_MESSAGE_VALUE_BYTES];
   Byte_t note[CONFIG_NOTIFICATION_VALUE_BYTES];
@@ -886,7 +843,6 @@ static Base_t mc_low_water_setup(const Size_t case_) {
   TaskRunTimeStats_t *runTime = null;
   TaskNotification_t *notification = null;
 
-
   for(i = 0x0u; i < CONFIG_MESSAGE_VALUE_BYTES; i++) {
     value[i] = (Byte_t) (0x30u + i);
   }
@@ -900,105 +856,104 @@ static Base_t mc_low_water_setup(const Size_t case_) {
   }
 
   switch(case_) {
-    case 0x0u:
-      ok = true;
-      break;
+  case 0x0u:
+    ok = true;
+    break;
 
-    case 0x1u:
-      ok = (null != mc_alloc(0x40u)) ? true : false;
-      break;
+  case 0x1u:
+    ok = (null != mc_alloc(0x40u)) ? true : false;
+    break;
 
-    case 0x2u:
-      /* The hole is handed out whole: what would remain is less than a
-       * header plus a minimum block */
-      a = mc_alloc(MC_SPACER);
-      b = mc_alloc(0x2u * MC_MINBLOCK);
-      c = mc_alloc(MC_SPACER);
-      ok = ((null != a) && (null != b) && (null != c) && OK(xMemFree(b)) && (b == mc_alloc((0x2u * MC_MINBLOCK) - MC_ALIGNMENT))) ? true : false;
-      break;
+  case 0x2u:
+    /* The hole is handed out whole: what would remain is less than a header plus a minimum block */
+    a = mc_alloc(MC_SPACER);
+    b = mc_alloc(0x2u * MC_MINBLOCK);
+    c = mc_alloc(MC_SPACER);
+    ok = ((null != a) && (null != b) && (null != c) && OK(xMemFree(b)) && (b == mc_alloc((0x2u * MC_MINBLOCK) - MC_ALIGNMENT))) ? true : false;
+    break;
 
-    case 0x3u:
-      a = mc_alloc(0x100u);
-      b = mc_alloc(0x40u);
-      ok = ((null != a) && (null != b) && OK(xMemFree(a))) ? true : false;
-      break;
+  case 0x3u:
+    a = mc_alloc(0x100u);
+    b = mc_alloc(0x40u);
+    ok = ((null != a) && (null != b) && OK(xMemFree(a))) ? true : false;
+    break;
 
-    case 0x4u:
-      a = mc_alloc(0x100u);
-      b = mc_alloc(0x400u);
-      ok = ((null != a) && (null != b) && OK(xMemFreeAll())) ? true : false;
-      break;
+  case 0x4u:
+    a = mc_alloc(0x100u);
+    b = mc_alloc(0x400u);
+    ok = ((null != a) && (null != b) && OK(xMemFreeAll())) ? true : false;
+    break;
 
-    case 0x5u:
-      ok = OK(xSystemGetSystemInfo(&info)) ? true : false;
-      break;
+  case 0x5u:
+    ok = OK(xSystemGetSystemInfo(&info)) ? true : false;
+    break;
 
-    case 0x6u:
-      ok = mc_create_task(&t0, 0x0u);
-      break;
+  case 0x6u:
+    ok = mc_create_task(&t0, 0x0u);
+    break;
 
-    case 0x7u:
-      ok = (mc_create_task(&t0, 0x0u) && mc_create_task(&t1, 0x1u) && mc_create_task(&t2, 0x2u) && mc_create_task(&t3, 0x3u)) ? true : false;
-      break;
+  case 0x7u:
+    ok = (mc_create_task(&t0, 0x0u) && mc_create_task(&t1, 0x1u) && mc_create_task(&t2, 0x2u) && mc_create_task(&t3, 0x3u)) ? true : false;
+    break;
 
-    case 0x8u:
-      ok = (mc_create_task(&t0, 0x0u) && mc_create_task(&t1, 0x1u) && OK(xTaskDelete(t0))) ? true : false;
-      break;
+  case 0x8u:
+    ok = (mc_create_task(&t0, 0x0u) && mc_create_task(&t1, 0x1u) && OK(xTaskDelete(t0))) ? true : false;
+    break;
 
-    case 0x9u:
-      ok = OK(xQueueCreate(&queue, CONFIG_QUEUE_MINIMUM_LIMIT)) ? true : false;
-      break;
+  case 0x9u:
+    ok = OK(xQueueCreate(&queue, CONFIG_QUEUE_MINIMUM_LIMIT)) ? true : false;
+    break;
 
-    case 0xAu:
-      ok = (OK(xQueueCreate(&queue, CONFIG_QUEUE_MINIMUM_LIMIT)) && OK(xQueueSend(queue, 0x4u, value))) ? true : false;
-      break;
+  case 0xAu:
+    ok = (OK(xQueueCreate(&queue, CONFIG_QUEUE_MINIMUM_LIMIT)) && OK(xQueueSend(queue, 0x4u, value))) ? true : false;
+    break;
 
-    case 0xBu:
-      ok = (OK(xQueueCreate(&queue, CONFIG_QUEUE_MINIMUM_LIMIT)) && OK(xQueueSend(queue, 0x4u, value)) && OK(xQueueSend(queue, 0x4u, value)) && OK(
-          xQueueReceive(queue, &message))) ? true : false;
-      break;
+  case 0xBu:
+    ok = (OK(xQueueCreate(&queue, CONFIG_QUEUE_MINIMUM_LIMIT)) && OK(xQueueSend(queue, 0x4u, value)) && OK(xQueueSend(queue, 0x4u, value)) && OK(
+      xQueueReceive(queue, &message))) ? true : false;
+    break;
 
-    case 0xCu:
-      ok = OK(xTimerCreate(&timer, 0x10u)) ? true : false;
-      break;
+  case 0xCu:
+    ok = OK(xTimerCreate(&timer, 0x10u)) ? true : false;
+    break;
 
-    case 0xDu:
-      ok = OK(xStreamCreate(&stream)) ? true : false;
-      break;
+  case 0xDu:
+    ok = OK(xStreamCreate(&stream)) ? true : false;
+    break;
 
-    case 0xEu:
-      ok = (OK(xStreamCreate(&stream)) && OK(xStreamSend(stream, 0x41u)) && OK(xStreamSend(stream, 0x42u)) && OK(xStreamReceive(stream, &length, &bytes))) ?
-        true : false;
-      break;
+  case 0xEu:
+    ok = (OK(xStreamCreate(&stream)) && OK(xStreamSend(stream, 0x41u)) && OK(xStreamSend(stream, 0x42u)) && OK(xStreamReceive(stream, &length, &bytes))) ?
+      true : false;
+    break;
 
-    case 0xFu:
-      ok = (mc_create_task(&t0, 0x0u) && OK(xTaskGetName(t0, &name))) ? true : false;
-      break;
+  case 0xFu:
+    ok = (mc_create_task(&t0, 0x0u) && OK(xTaskGetName(t0, &name))) ? true : false;
+    break;
 
-    case 0x10u:
-      ok = (mc_create_task(&t0, 0x0u) && OK(xTaskGetTaskInfo(t0, &taskInfo))) ? true : false;
-      break;
+  case 0x10u:
+    ok = (mc_create_task(&t0, 0x0u) && OK(xTaskGetTaskInfo(t0, &taskInfo))) ? true : false;
+    break;
 
-    case 0x11u:
-      ok = (mc_create_task(&t0, 0x0u) && mc_create_task(&t1, 0x1u) && OK(xTaskGetAllTaskInfo(&taskInfo, &tasks))) ? true : false;
-      break;
+  case 0x11u:
+    ok = (mc_create_task(&t0, 0x0u) && mc_create_task(&t1, 0x1u) && OK(xTaskGetAllTaskInfo(&taskInfo, &tasks))) ? true : false;
+    break;
 
-    case 0x12u:
-      ok = (mc_create_task(&t0, 0x0u) && OK(xTaskGetTaskRunTimeStats(t0, &runTime))) ? true : false;
-      break;
+  case 0x12u:
+    ok = (mc_create_task(&t0, 0x0u) && OK(xTaskGetTaskRunTimeStats(t0, &runTime))) ? true : false;
+    break;
 
-    case 0x13u:
-      ok = (mc_create_task(&t0, 0x0u) && mc_create_task(&t1, 0x1u) && OK(xTaskGetAllRunTimeStats(&runTime, &tasks))) ? true : false;
-      break;
+  case 0x13u:
+    ok = (mc_create_task(&t0, 0x0u) && mc_create_task(&t1, 0x1u) && OK(xTaskGetAllRunTimeStats(&runTime, &tasks))) ? true : false;
+    break;
 
-    case 0x14u:
-      ok = (mc_create_task(&t0, 0x0u) && OK(xTaskNotifyGive(t0, CONFIG_NOTIFICATION_VALUE_BYTES, note)) && OK(xTaskNotifyTake(t0, &notification))) ? true :
-        false;
-      break;
+  case 0x14u:
+    ok = (mc_create_task(&t0, 0x0u) && OK(xTaskNotifyGive(t0, CONFIG_NOTIFICATION_VALUE_BYTES, note)) && OK(xTaskNotifyTake(t0, &notification))) ? true :
+      false;
+    break;
 
-    default:
-      ok = false;
-      break;
+  default:
+    ok = false;
+    break;
   }
 
   return(ok);
@@ -1008,9 +963,8 @@ static Base_t mc_low_water_setup(const Size_t case_) {
 #if defined(MC_HAVE_POSIX_PROCESS)
 
 
-  /* Runs fn_ in a child process so that a crash or a hang in the kernel fails
-   * the test instead of taking the whole suite down. The child's output is
-   * discarded. */
+  /* Runs fn_ in a child process so that a crash or a hang in the kernel fails the test instead of taking the whole suite down. The child's output is discarded.
+   */
   static int mc_isolate(int (*fn_)(void), const unsigned long timeoutMs_, int *code_) {
     pid_t pid = 0;
     pid_t done = 0;
@@ -1018,7 +972,6 @@ static Base_t mc_low_water_setup(const Size_t case_) {
     int devnull = -1;
     unsigned long waited = 0x0u;
     struct timespec delay;
-
 
     *code_ = -1;
     fflush(stdout);
@@ -1077,11 +1030,9 @@ static Base_t mc_low_water_setup(const Size_t case_) {
   static int mc_capture_read = -1;
 
 
-  /* Redirects stdout, where the POSIX port's assertion handler prints, into a
-   * pipe. The pipe must not fill up before mc_capture_end() drains it. */
+  /* Redirects stdout, where the POSIX port's assertion handler prints, into a pipe. The pipe must not fill up before mc_capture_end() drains it. */
   static Base_t mc_capture_begin(void) {
     int fds[2];
-
 
     fflush(stdout);
 
@@ -1117,7 +1068,6 @@ static Base_t mc_low_water_setup(const Size_t case_) {
     Size_t total = 0x0u;
     ssize_t n = 0;
 
-
     fflush(stdout);
     dup2(mc_capture_saved, STDOUT_FILENO);
     close(mc_capture_saved);
@@ -1139,14 +1089,12 @@ static Base_t mc_low_water_setup(const Size_t case_) {
   }
 
 
-  /* Builds two adjacent blocks on a fresh heap, then overruns the first by
-   * one pointer's worth of 0xFF bytes past its aligned end: the classic
-   * off-by-N write that lands on the next block's header. */
+  /* Builds two adjacent blocks on a fresh heap, then overruns the first by one pointer's worth of 0xFF bytes past its aligned end: the classic off-by-N write
+   * that lands on the next block's header. */
   static Base_t mc_overrun(Byte_t **first_, Byte_t **second_) {
     Byte_t *a = null;
     Byte_t *b = null;
     Size_t i = 0x0u;
-
 
     if(!mc_fresh()) {
       return(false);
@@ -1170,13 +1118,11 @@ static Base_t mc_low_water_setup(const Size_t case_) {
   }
 
 
-  /* Child bodies: 0 means the contract held, 1 that it was broken, 2 that
-   * the setup failed */
+  /* Child bodies: 0 means the contract held, 1 that it was broken, 2 that the setup failed */
   static int mc_iso_alloc_after_overrun(void) {
     Byte_t *a = null;
     Byte_t *b = null;
     volatile Addr_t *addr = null;
-
 
     if(!mc_overrun(&a, &b)) {
       return(0x2);
@@ -1191,7 +1137,6 @@ static Base_t mc_low_water_setup(const Size_t case_) {
     Byte_t *b = null;
     Size_t used = 0x0u;
 
-
     if(!mc_overrun(&a, &b)) {
       return(0x2);
     }
@@ -1204,7 +1149,6 @@ static Base_t mc_low_water_setup(const Size_t case_) {
     Byte_t *a = null;
     Byte_t *b = null;
     MemoryRegionStats_t *stats = null;
-
 
     if(!mc_overrun(&a, &b)) {
       return(0x2);
@@ -1219,7 +1163,6 @@ static Base_t mc_low_water_setup(const Size_t case_) {
     Byte_t *b = null;
     Size_t size = 0x0u;
 
-
     if(!mc_overrun(&a, &b)) {
       return(0x2);
     }
@@ -1231,7 +1174,6 @@ static Base_t mc_low_water_setup(const Size_t case_) {
   static int mc_iso_free_after_overrun(void) {
     Byte_t *a = null;
     Byte_t *b = null;
-
 
     if(!mc_overrun(&a, &b)) {
       return(0x2);
@@ -1246,7 +1188,6 @@ static Base_t mc_low_water_setup(const Size_t case_) {
     Byte_t *b = null;
     Size_t used = 0xFFu;
 
-
     if(!mc_overrun(&a, &b)) {
       return(0x2);
     }
@@ -1259,13 +1200,11 @@ static Base_t mc_low_water_setup(const Size_t case_) {
   }
 
 
-  /* After corruption is found, xMemFreeAll() wipes the heap and it works
-   * again */
+  /* After corruption is found, xMemFreeAll() wipes the heap and it works again */
   static int mc_iso_freeall_after_detected_overrun(void) {
     Byte_t *a = null;
     Byte_t *b = null;
     volatile Addr_t *addr = null;
-
 
     if(!mc_overrun(&a, &b)) {
       return(0x2);
@@ -1283,14 +1222,12 @@ static Base_t mc_low_water_setup(const Size_t case_) {
   }
 
 
-  /* Corruption found in the heap does not stop the kernel region: kernel
-   * objects can still be created */
+  /* Corruption found in the heap does not stop the kernel region: kernel objects can still be created */
   static int mc_iso_kernel_after_heap_overrun(void) {
     Byte_t *a = null;
     Byte_t *b = null;
     volatile Addr_t *addr = null;
     Queue_t *queue = null;
-
 
     if(!mc_overrun(&a, &b)) {
       return(0x2);
@@ -1308,14 +1245,12 @@ static Base_t mc_low_water_setup(const Size_t case_) {
   }
 
 
-  /* Once corruption is found the heap refuses to free blocks, so it does not
-   * build further on a corrupt block list */
+  /* Once corruption is found the heap refuses to free blocks, so it does not build further on a corrupt block list */
   static int mc_iso_free_refused_after_overrun(void) {
     Byte_t *a = null;
     Byte_t *b = null;
     volatile Addr_t *addr = null;
     Size_t size = 0x0u;
-
 
     if(!mc_overrun(&a, &b)) {
       return(0x2);
@@ -1372,7 +1307,6 @@ static void mc_alloc_positive(void) {
   MemoryRegionStats_t before;
   MemoryRegionStats_t after;
 
-
   unit_print("--- Contract: xMemAlloc (positive) ---");
   unit_begin("xMemAlloc - one byte yields a writable pointer");
   unit_assert_true(mc_fresh());
@@ -1404,7 +1338,6 @@ static void mc_alloc_positive(void) {
   unit_assert_true(ok);
   unit_assert_equal(n, (0x4u * MC_ALIGNMENT) + 0x3u);
   unit_end();
-
 
   /* HeliOS.h, xMemAlloc(): "The allocated memory is automatically zeroed" */
   unit_begin("xMemAlloc - reused memory is zeroed");
@@ -1460,10 +1393,7 @@ static void mc_alloc_positive(void) {
   unit_assert_true(mc_all_bytes(p, (0x2u * MC_MINBLOCK) - MC_ALIGNMENT, 0x0u));
   unit_end();
 
-
-  /* A caller may use every byte xMemGetSize() reports (HeliOS.h,
-   * xMemGetSize() example 1 processes "up to bufferSize bytes"), so all of
-   * them must be zeroed. */
+  /* A caller may use every byte xMemGetSize() reports (HeliOS.h, xMemGetSize() example 1 processes "up to bufferSize bytes"), so all of them must be zeroed. */
   unit_begin("xMemAlloc - every byte xMemGetSize reports is zeroed");
   unit_assert_true(mc_fresh());
   x0 = mc_alloc(MC_SPACER);
@@ -1541,9 +1471,7 @@ static void mc_alloc_positive(void) {
   unit_assert_true(p == h1);
   unit_end();
 
-
-  /* HeliOS.h, xMemAlloc(): "Best-fit allocation strategy to minimize
-   * fragmentation" */
+  /* HeliOS.h, xMemAlloc(): "Best-fit allocation strategy to minimize fragmentation" */
   unit_begin("xMemAlloc - best fit picks the smallest hole that fits");
   unit_assert_true(mc_fresh());
   x0 = mc_alloc(MC_SPACER);
@@ -1574,7 +1502,6 @@ static void mc_alloc_positive(void) {
   unit_assert_true(mc_heap_stats(&before));
   unit_assert_not_null(mc_alloc(0x40u));
   unit_assert_true(mc_heap_stats(&after));
-
 
   /* One allocation by the test plus the second statistics structure */
   unit_assert_equal(after.successfulAllocations, before.successfulAllocations + 0x2u);
@@ -1616,7 +1543,6 @@ static void mc_alloc_negative(void) {
   Size_t k = 0x0u;
   Base_t ok = false;
 
-
   unit_print("--- Contract: xMemAlloc (negative) ---");
   unit_begin("xMemAlloc - rejects a null address pointer");
   unit_assert_true(mc_fixture(&fx));
@@ -1629,9 +1555,7 @@ static void mc_alloc_negative(void) {
   MC_ASSERT_UNCHANGED(&fx);
   unit_end();
 
-
-  /* HeliOS.h, xMemAlloc(): size_ "Must be greater than zero" and, on
-   * failure, addr_ "is not modified" */
+  /* HeliOS.h, xMemAlloc(): size_ "Must be greater than zero" and, on failure, addr_ "is not modified" */
   unit_begin("xMemAlloc - rejects size zero and keeps the pointer");
   unit_assert_true(mc_fixture(&fx));
   addr = sentinel;
@@ -1693,7 +1617,6 @@ static void mc_alloc_negative(void) {
   MC_ASSERT_UNCHANGED(&fx);
   unit_end();
 
-
   /* A fresh heap is one free block: the region less one header */
   unit_begin("xMemAlloc - rejects one byte over the fresh capacity");
   unit_assert_true(mc_fresh());
@@ -1748,7 +1671,6 @@ static void mc_alloc_boundaries(void) {
   MemoryRegionStats_t stats;
   MemoryRegionStats_t initial;
 
-
   unit_print("--- Contract: xMemAlloc (boundaries) ---");
   unit_begin("xMemAlloc - the whole region minus one header fits");
   unit_assert_true(mc_fresh());
@@ -1757,9 +1679,7 @@ static void mc_alloc_boundaries(void) {
   unit_assert_null(mc_alloc(0x1u));
   unit_end();
 
-
-  /* config.h, CONFIG_MEMORY_MINIMUM_BLOCK_SIZE: a block is split only if
-   * the remainder can hold a header plus the minimum block size */
+  /* config.h, CONFIG_MEMORY_MINIMUM_BLOCK_SIZE: a block is split only if the remainder can hold a header plus the minimum block size */
   unit_begin("xMemAlloc - splits when the remainder fits a minimum block");
   unit_assert_true(mc_fresh());
   unit_assert_not_null(mc_alloc(MC_REGION - (0x2u * MC_HEADER) - MC_MINBLOCK));
@@ -1778,7 +1698,6 @@ static void mc_alloc_boundaries(void) {
     n = mc_fill_heap(mc_exhaust_sizes[i]);
     expected = mc_model_fit_count(mc_exhaust_sizes[i]);
     unit_assert_equal(n, expected);
-
 
     /* Every block costs its aligned size plus a header */
     unit_assert_true((n * (MC_ALIGNUP(mc_exhaust_sizes[i]) + MC_HEADER)) <= MC_REGION);
@@ -1825,10 +1744,7 @@ static void mc_alloc_boundaries(void) {
   unit_assert_true(ok);
   unit_end();
 
-
-  /* HeliOS.h, xMemAlloc(): "Allocation may fail if insufficient contiguous
-   * memory is available, even if the total free memory exceeds the requested
-   * size" */
+  /* HeliOS.h, xMemAlloc(): "Allocation may fail if insufficient contiguous memory is available, even if the total free memory exceeds the requested size" */
   unit_begin("xMemAlloc - fails when free space is only fragmented");
   n = mc_fragment(0x100u);
   unit_assert_true(n > 0x8u);
@@ -1879,7 +1795,6 @@ static void mc_free_positive(void) {
   SystemInfo_t *info = null;
   const char *names[3];
 
-
   unit_print("--- Contract: xMemFree (positive) ---");
   unit_begin("xMemFree - frees a live block");
   unit_assert_true(mc_fresh());
@@ -1917,7 +1832,6 @@ static void mc_free_positive(void) {
   p = mc_alloc(0x40u);
   unit_assert_equal(xMemFree(p), ReturnOK);
   unit_assert_true(mc_heap_stats(&after));
-
 
   /* The first statistics structure and the test's block */
   unit_assert_equal(after.successfulFrees, before.successfulFrees + 0x2u);
@@ -2055,9 +1969,7 @@ static void mc_free_positive(void) {
   unit_assert_equal(used2, used0);
   unit_end();
 
-
-  /* HeliOS.h, xMemFree(): "Passing null is safe and results in no
-   * operation" */
+  /* HeliOS.h, xMemFree(): "Passing null is safe and results in no operation" */
   unit_begin("xMemFree - null changes nothing");
   unit_assert_true(mc_fixture(&fx));
   (void) xMemFree(null);
@@ -2084,7 +1996,6 @@ static void mc_free_negative(void) {
   McSnap_t s0;
   McSnap_t s1;
 
-
   unit_print("--- Contract: xMemFree (negative) ---");
   memset(local, 0x0, sizeof(local));
   unit_begin("xMemFree - rejects a double free");
@@ -2109,10 +2020,7 @@ static void mc_free_negative(void) {
   MC_ASSERT_UNCHANGED(&fx);
   unit_end();
 
-
-  /* HeliOS.h, xMemFree(): "Never free stack-allocated variables or static
-   * memory" and @return "ReturnError if the operation failed (invalid
-   * address, ...)" */
+  /* HeliOS.h, xMemFree(): "Never free stack-allocated variables or static memory" and @return "ReturnError if the operation failed (invalid address, ...)" */
   unit_begin("xMemFree - rejects a stack address");
   unit_assert_true(mc_fixture(&fx));
   unit_assert_equal(xMemFree(&local[0x20]), ReturnError);
@@ -2176,9 +2084,7 @@ static void mc_free_negative(void) {
   MC_ASSERT_UNCHANGED(&fx);
   unit_end();
 
-
-  /* Kernel objects live in the kernel region and are deleted with their own
-   * syscalls; xMemFree() works on the user heap only */
+  /* Kernel objects live in the kernel region and are deleted with their own syscalls; xMemFree() works on the user heap only */
   unit_begin("xMemFree - rejects a kernel task handle");
   unit_assert_true(mc_fixture(&fx));
   unit_assert_equal(xMemFree(fx.task), ReturnError);
@@ -2190,9 +2096,7 @@ static void mc_free_negative(void) {
   MC_ASSERT_UNCHANGED(&fx);
   unit_end();
 
-
-  /* HeliOS.h, xMemFreeAll(): "every pointer previously returned by
-   * xMemAlloc() ... becomes invalid" */
+  /* HeliOS.h, xMemFreeAll(): "every pointer previously returned by xMemAlloc() ... becomes invalid" */
   unit_begin("xMemFree - rejects pointers made stale by xMemFreeAll");
   unit_assert_true(mc_fresh());
   stale0 = mc_alloc(0x40u);
@@ -2206,9 +2110,7 @@ static void mc_free_negative(void) {
   unit_assert_true(mc_snap_same(&s0, &s1));
   unit_end();
 
-
-  /* A bad pointer from the application is its own mistake, not a sign that
-   * the heap is corrupt: it is rejected, and the heap keeps working */
+  /* A bad pointer from the application is its own mistake, not a sign that the heap is corrupt: it is rejected, and the heap keeps working */
   unit_begin("xMemFree - rejected pointers do not stop later allocations");
   unit_assert_true(mc_fixture(&fx));
   p = mc_alloc(0x40u);
@@ -2255,7 +2157,6 @@ static void mc_free_all(void) {
   MemoryRegionStats_t before;
   MemoryRegionStats_t after;
 
-
   unit_print("--- Contract: xMemFreeAll ---");
 
   for(i = 0x0u; i < CONFIG_MESSAGE_VALUE_BYTES; i++) {
@@ -2274,9 +2175,7 @@ static void mc_free_all(void) {
   unit_assert_equal(used, 0x0u);
   unit_end();
 
-
-  /* HeliOS.h, xMemFreeAll(): "resetting the heap to its initial empty
-   * state" and "the heap is fully defragmented" */
+  /* HeliOS.h, xMemFreeAll(): "resetting the heap to its initial empty state" and "the heap is fully defragmented" */
   unit_begin("xMemFreeAll - restores the layout of a fresh heap");
   unit_assert_true(mc_fresh());
   unit_assert_true(mc_heap_stats(&initial));
@@ -2297,9 +2196,7 @@ static void mc_free_all(void) {
   unit_assert_not_null(mc_alloc(MC_REGION - MC_HEADER));
   unit_end();
 
-
-  /* HeliOS.h, xMemFreeAll(): "This function does NOT affect kernel memory
-   * allocations" */
+  /* HeliOS.h, xMemFreeAll(): "This function does NOT affect kernel memory allocations" */
   unit_begin("xMemFreeAll - leaves the kernel region untouched");
   unit_assert_true(mc_fresh());
   unit_assert_true(mc_create_task(&t1, 0x0u));
@@ -2419,7 +2316,6 @@ static void mc_get_used(void) {
   StreamBuffer_t *stream = null;
   MemoryRegionStats_t *raw = null;
 
-
   unit_print("--- Contract: xMemGetUsed ---");
   unit_begin("xMemGetUsed - zero on a fresh heap");
   unit_assert_true(mc_fresh());
@@ -2433,10 +2329,8 @@ static void mc_get_used(void) {
   MC_ASSERT_UNCHANGED(&fx);
   unit_end();
 
-
-  /* HeliOS.h, xMemGetUsed(): "excluding any internal heap management
-   * overhead" and "It does not include heap management overhead (block
-   * headers, alignment padding, etc.)" */
+  /* HeliOS.h, xMemGetUsed(): "excluding any internal heap management overhead" and "It does not include heap management overhead (block headers, alignment
+   * padding, etc.)" */
   unit_begin("xMemGetUsed - excludes block headers");
   unit_assert_true(mc_fresh());
   unit_assert_equal(xMemGetUsed(&used0), ReturnOK);
@@ -2452,9 +2346,7 @@ static void mc_get_used(void) {
   unit_assert_equal(used1 - used0, 0x1u);
   unit_end();
 
-
-  /* Both syscalls report allocated bytes without overhead, so the total in
-   * use is the sum of the live blocks' sizes */
+  /* Both syscalls report allocated bytes without overhead, so the total in use is the sum of the live blocks' sizes */
   unit_begin("xMemGetUsed - equals the sum of live block sizes");
   unit_assert_true(mc_fresh());
   sum = 0x0u;
@@ -2571,14 +2463,11 @@ static void mc_get_size(void) {
   Base_t ok = false;
   MemoryRegionStats_t *raw = null;
 
-
   unit_print("--- Contract: xMemGetSize ---");
   memset(local, 0x0, sizeof(local));
 
-
-  /* HeliOS.h, xMemGetSize(): "The returned size is the exact number of
-   * bytes originally requested during allocation ... This matches the size
-   * parameter originally passed to xMemAlloc()" */
+  /* HeliOS.h, xMemGetSize(): "The returned size is the exact number of bytes originally requested during allocation ... This matches the size parameter
+   * originally passed to xMemAlloc()" */
   unit_begin("xMemGetSize - reports an aligned request exactly");
   unit_assert_true(mc_fresh());
   p = mc_alloc(0x8u * MC_ALIGNMENT);
@@ -2638,9 +2527,7 @@ static void mc_get_size(void) {
   unit_assert_true(ok);
   unit_end();
 
-
-  /* HeliOS.h, xMemGetSize(): "useful when working with buffers returned by
-   * HeliOS functions" */
+  /* HeliOS.h, xMemGetSize(): "useful when working with buffers returned by HeliOS functions" */
   unit_begin("xMemGetSize - reports the size of heap statistics");
   unit_assert_true(mc_fresh());
   unit_assert_equal(xMemGetHeapStats(&raw), ReturnOK);
@@ -2648,9 +2535,7 @@ static void mc_get_size(void) {
   unit_assert_equal(size, sizeof(MemoryRegionStats_t));
   unit_end();
 
-
-  /* HeliOS.h, xMemGetSize(): "Passing null for addr_ is safe and will
-   * return ReturnError with size_ unmodified" */
+  /* HeliOS.h, xMemGetSize(): "Passing null for addr_ is safe and will return ReturnError with size_ unmodified" */
   unit_begin("xMemGetSize - rejects a null address, size unmodified");
   unit_assert_true(mc_fixture(&fx));
   size = 0x1234u;
@@ -2669,9 +2554,7 @@ static void mc_get_size(void) {
   MC_ASSERT_UNCHANGED(&fx);
   unit_end();
 
-
-  /* HeliOS.h, xMemGetSize(): "Passing stack addresses, static addresses,
-   * or already-freed addresses will result in ReturnError" */
+  /* HeliOS.h, xMemGetSize(): "Passing stack addresses, static addresses, or already-freed addresses will result in ReturnError" */
   unit_begin("xMemGetSize - rejects a freed block, size unmodified");
   unit_assert_true(mc_fixture(&fx));
   p = mc_alloc(0x40u);
@@ -2777,7 +2660,6 @@ static void mc_heap_statistics(void) {
   MemoryRegionStats_t after;
   MemoryRegionStats_t held;
 
-
   unit_print("--- Contract: xMemGetHeapStats ---");
   memset(local, 0x0, sizeof(local));
   unit_begin("xMemGetHeapStats - rejects a null pointer");
@@ -2786,10 +2668,8 @@ static void mc_heap_statistics(void) {
   MC_ASSERT_UNCHANGED(&fx);
   unit_end();
 
-
-  /* HeliOS.h, xMemGetHeapStats(): "The function allocates a
-   * MemoryRegionStats_t structure from the heap ... The caller MUST free this
-   * structure with xMemFree()" */
+  /* HeliOS.h, xMemGetHeapStats(): "The function allocates a MemoryRegionStats_t structure from the heap ... The caller MUST free this structure with
+   * xMemFree()" */
   unit_begin("xMemGetHeapStats - returns a live heap block");
   base = mc_heap_base();
   unit_assert_not_null(base);
@@ -2806,9 +2686,7 @@ static void mc_heap_statistics(void) {
   unit_assert_equal(after.numberOfFreeBlocks, 0x1u);
   unit_end();
 
-
-  /* The region holds the statistics block and one free block, each with a
-   * header */
+  /* The region holds the statistics block and one free block, each with a header */
   unit_begin("xMemGetHeapStats - fresh heap accounts for every byte");
   unit_assert_true(mc_fresh());
   unit_assert_true(mc_heap_stats(&after));
@@ -2821,10 +2699,7 @@ static void mc_heap_statistics(void) {
   unit_assert_equal(after.smallestFreeEntryInBytes, after.availableSpaceInBytes);
   unit_end();
 
-
-  /* HeliOS.h, xMemGetHeapStats(): "Calling this function allocates memory
-   * from the heap it's measuring, slightly affecting the reported
-   * statistics" */
+  /* HeliOS.h, xMemGetHeapStats(): "Calling this function allocates memory from the heap it's measuring, slightly affecting the reported statistics" */
   unit_begin("xMemGetHeapStats - fresh heap counts only its own block");
   unit_assert_true(mc_fresh());
   unit_assert_true(mc_heap_stats(&after));
@@ -2832,9 +2707,7 @@ static void mc_heap_statistics(void) {
   unit_assert_equal(after.successfulFrees, 0x0u);
   unit_end();
 
-
-  /* HeliOS.h, xMemGetHeapStats(): "The largestFreeBlock value indicates the
-   * maximum allocation size that can succeed" */
+  /* HeliOS.h, xMemGetHeapStats(): "The largestFreeBlock value indicates the maximum allocation size that can succeed" */
   unit_begin("xMemGetHeapStats - largest free entry fits exactly");
   unit_assert_true(mc_fresh());
   big = mc_alloc(MC_REGION / 0x2u);
@@ -2884,9 +2757,7 @@ static void mc_heap_statistics(void) {
   unit_assert_true(p == mc_layout_ptr[3]);
   unit_end();
 
-
-  /* HeliOS.h, xMemGetHeapStats() example 1: active allocations are
-   * successfulAllocations - successfulFrees */
+  /* HeliOS.h, xMemGetHeapStats() example 1: active allocations are successfulAllocations - successfulFrees */
   unit_begin("xMemGetHeapStats - allocations minus frees is live blocks");
   unit_assert_true(mc_fresh());
   ok = true;
@@ -2907,7 +2778,6 @@ static void mc_heap_statistics(void) {
 
   unit_assert_true(ok);
   unit_assert_true(mc_heap_stats(&after));
-
 
   /* 17 blocks, 5 freed, plus the statistics structure */
   unit_assert_equal(after.successfulAllocations - after.successfulFrees, 0xCu + 0x1u);
@@ -2954,11 +2824,8 @@ static void mc_heap_statistics(void) {
   unit_assert_true(mc_heap_stats_unchanged(&before, &after, 0x1u));
   unit_end();
 
-
-  /* MemoryRegionStats_t: minimumEverFreeBytesRemaining is the "Lowest water
-   * lever since system initialization of free bytes of memory". The current
-   * free space is one of the levels the heap has been at, so the lowest can
-   * never be above it. */
+  /* MemoryRegionStats_t: minimumEverFreeBytesRemaining is the "Lowest water lever since system initialization of free bytes of memory". The current free space
+   * is one of the levels the heap has been at, so the lowest can never be above it. */
   unit_begin("xMemGetHeapStats - minimum free never exceeds current free");
   unit_assert_true(mc_fresh());
   unit_assert_true(mc_heap_stats(&after));
@@ -2968,9 +2835,7 @@ static void mc_heap_statistics(void) {
   unit_assert_true(after.minimumEverFreeBytesRemaining <= after.availableSpaceInBytes);
   unit_end();
 
-
-  /* With nothing ever freed, free space has only gone down, so its lowest
-   * level is where it is now */
+  /* With nothing ever freed, free space has only gone down, so its lowest level is where it is now */
   unit_begin("xMemGetHeapStats - minimum equals free while only allocating");
   unit_assert_true(mc_fresh());
   unit_assert_not_null(mc_alloc(0x40u));
@@ -3018,7 +2883,6 @@ static void mc_heap_statistics(void) {
   unit_assert_true(mc_heap_stats_unchanged(&before, &after, 0x1u));
   unit_end();
 
-
   /* HeliOS.h, xMemGetHeapStats(): ReturnError on "memory allocation error" */
   unit_begin("xMemGetHeapStats - fails on a full heap, changing nothing");
   unit_assert_true(mc_fresh());
@@ -3032,7 +2896,6 @@ static void mc_heap_statistics(void) {
   unit_assert_equal(used1, used0);
   unit_assert_equal(xMemFree(full), ReturnOK);
   unit_end();
-
 
   /* MemoryRegionStats_t counts successful allocations and frees as Word_t:
    * they must not wrap long before a Word_t would */
@@ -3099,7 +2962,6 @@ static void mc_kernel_statistics(void) {
   MemoryRegionStats_t middle;
   MemoryRegionStats_t after;
 
-
   unit_print("--- Contract: xMemGetKernelStats ---");
 
   for(i = 0x0u; i < CONFIG_MESSAGE_VALUE_BYTES; i++) {
@@ -3112,9 +2974,7 @@ static void mc_kernel_statistics(void) {
   MC_ASSERT_UNCHANGED(&fx);
   unit_end();
 
-
-  /* HeliOS.h, xMemGetKernelStats(): "allocates a MemoryRegionStats_t
-   * structure from the user heap (not kernel memory)" */
+  /* HeliOS.h, xMemGetKernelStats(): "allocates a MemoryRegionStats_t structure from the user heap (not kernel memory)" */
   unit_begin("xMemGetKernelStats - result is a block in the user heap");
   heapBase = mc_heap_base();
   unit_assert_not_null(heapBase);
@@ -3153,10 +3013,8 @@ static void mc_kernel_statistics(void) {
   unit_assert_true(after.minimumEverFreeBytesRemaining <= after.availableSpaceInBytes);
   unit_end();
 
-
-  /* Four tasks and nothing deleted: kernel free space has only gone down, so
-   * its lowest level is the current one (seen on an Arduino Uno build as
-   * 216 bytes free with a reported minimum of 232) */
+  /* Four tasks and nothing deleted: kernel free space has only gone down, so its lowest level is the current one (seen on an Arduino Uno build as 216 bytes
+   * free with a reported minimum of 232) */
   unit_begin("xMemGetKernelStats - minimum equals free after four tasks");
   unit_assert_true(mc_fresh());
   unit_assert_true(mc_create_task(&tasks[0], 0x0u));
@@ -3191,10 +3049,8 @@ static void mc_kernel_statistics(void) {
   unit_assert_equal(after.minimumEverFreeBytesRemaining, middle.availableSpaceInBytes);
   unit_end();
 
-
-  /* HeliOS.h, xMemGetKernelStats(): "Kernel memory usage increases
-   * primarily when creating tasks, queues, timers, or streams. Deleting these
-   * objects frees kernel memory." */
+  /* HeliOS.h, xMemGetKernelStats(): "Kernel memory usage increases primarily when creating tasks, queues, timers, or streams. Deleting these objects frees
+   * kernel memory." */
   unit_begin("xMemGetKernelStats - task creation consumes kernel memory");
   unit_assert_true(mc_fresh());
   unit_assert_true(mc_kernel_stats(&before));
@@ -3293,9 +3149,7 @@ static void mc_kernel_statistics(void) {
   unit_assert_true(mc_stats_equal(&before, &after));
   unit_end();
 
-
-  /* The statistics structure comes from the user heap, so a full heap means
-   * no kernel statistics either */
+  /* The statistics structure comes from the user heap, so a full heap means no kernel statistics either */
   unit_begin("xMemGetKernelStats - fails on a full heap");
   unit_assert_true(mc_fresh());
   unit_assert_equal(xQueueCreate(&queue, CONFIG_QUEUE_MINIMUM_LIMIT), ReturnOK);
@@ -3310,9 +3164,7 @@ static void mc_kernel_statistics(void) {
   unit_assert_true(mc_stats_equal(&before, &after));
   unit_end();
 
-
-  /* HeliOS.h, xMemGetKernelStats(): "Running out of kernel memory prevents
-   * creating new tasks, queues, timers, and other kernel objects" */
+  /* HeliOS.h, xMemGetKernelStats(): "Running out of kernel memory prevents creating new tasks, queues, timers, and other kernel objects" */
   unit_begin("xMemGetKernelStats - exhaustion blocks new kernel objects");
   unit_assert_true(mc_fresh());
   n = 0x0u;
@@ -3347,9 +3199,7 @@ static void mc_kernel_statistics(void) {
   unit_assert_true(MC_IS_ALIGNED(task) && MC_IS_ALIGNED(queue) && MC_IS_ALIGNED(timer) && MC_IS_ALIGNED(stream));
   unit_end();
 
-
-  /* config.h, CONFIG_MEMORY_REGION_SIZE: "HeliOS maintains two separate
-   * memory regions (heap and kernel)" */
+  /* config.h, CONFIG_MEMORY_REGION_SIZE: "HeliOS maintains two separate memory regions (heap and kernel)" */
   unit_begin("xMem - heap and kernel regions do not overlap");
   heapBase = mc_heap_base();
   kernelBase = mc_kernel_base();
@@ -3371,14 +3221,10 @@ static void mc_low_water(void) {
   MemoryRegionStats_t heapStats;
   MemoryRegionStats_t kernelStats;
 
-
   unit_print("--- Contract: minimumEverFreeBytesRemaining ---");
 
-
-  /* MemoryRegionStats_t: minimumEverFreeBytesRemaining is the lowest level
-   * free space has reached. Free space now is one such level, so in both
-   * regions, after every kind of allocation the kernel makes, the minimum
-   * can never be above it. */
+  /* MemoryRegionStats_t: minimumEverFreeBytesRemaining is the lowest level free space has reached. Free space now is one such level, so in both regions, after
+   * every kind of allocation the kernel makes, the minimum can never be above it. */
   for(c = 0x0u; c < MC_LOW_WATER_CASES; c++) {
     unit_begin(mc_low_water_names[c]);
     unit_assert_true(mc_low_water_setup(c));
@@ -3403,17 +3249,11 @@ static void mc_corruption(void) {
     int result = 0;
     int code = 0;
 
-
     unit_print("--- Contract: heap corruption ---");
 
-
-    /* HeliOS.h, xMemAlloc(): "Memory safety checks to prevent heap
-     * corruption" and @return "ReturnError if allocation failed (...
-     * memory system error)"; xMemFreeAll() lists "Error recovery: Clearing
-     * all allocations after detecting heap corruption". A clobbered header
-     * must be reported, not crash or hang the system. Each case runs in a
-     * child process; the result is 0 for a normal exit, 1 for a crash and 2
-     * for a hang. */
+    /* HeliOS.h, xMemAlloc(): "Memory safety checks to prevent heap corruption" and @return "ReturnError if allocation failed (...
+     * memory system error)"; xMemFreeAll() lists "Error recovery: Clearing all allocations after detecting heap corruption". A clobbered header must be
+     * reported, not crash or hang the system. Each case runs in a child process; the result is 0 for a normal exit, 1 for a crash and 2 for a hang. */
     unit_begin("xMemAlloc - reports a header clobbered by an overrun");
     result = mc_isolate(mc_iso_alloc_after_overrun, MC_ISO_TIMEOUT_MS, &code);
     unit_assert_equal(result, MC_ISO_EXITED);
@@ -3483,7 +3323,6 @@ static void mc_randomized(void) {
   Word_t errors = 0x0u;
   MemoryRegionStats_t initial;
   MemoryRegionStats_t after;
-
 
   unit_print("--- Contract: randomized churn ---");
   unit_begin("xMem - randomized churn keeps blocks intact and apart");
@@ -3571,11 +3410,12 @@ static void mc_system_init(void) {
   SystemInfo_t *info = null;
   MemoryRegionStats_t before;
   MemoryRegionStats_t after;
+
   union {
     HalfWord_t word;
     Byte_t bytes[2];
-  } probe;
-
+  }
+  probe;
 
   unit_print("--- Contract: xSystemInit ---");
   unit_begin("xSystemInit - succeeds on a reset system");
@@ -3583,11 +3423,8 @@ static void mc_system_init(void) {
   unit_assert_equal(xSystemInit(), ReturnOK);
   unit_end();
 
-
-  /* HeliOS.h, xSystemInit(): "The function maintains internal state to
-   * detect and reject multiple initialization attempts, returning ReturnError
-   * if called more than once" and "Subsequent calls will return
-   * ReturnError". A repeated call must not wipe the running system. */
+  /* HeliOS.h, xSystemInit(): "The function maintains internal state to detect and reject multiple initialization attempts, returning ReturnError if called more
+   * than once" and "Subsequent calls will return ReturnError". A repeated call must not wipe the running system. */
   unit_begin("xSystemInit - repeated call keeps heap allocations");
   unit_assert_true(mc_fresh());
   p = mc_alloc(0x40u);
@@ -3616,10 +3453,7 @@ static void mc_system_init(void) {
   unit_assert_true(mc_stats_equal(&before, &after));
   unit_end();
 
-
-  /* HeliOS.h, xSystemInit(): it "initializes the memory management
-   * subsystem" so the system starts with empty memory regions and no
-   * tasks */
+  /* HeliOS.h, xSystemInit(): it "initializes the memory management subsystem" so the system starts with empty memory regions and no tasks */
   unit_begin("xSystemInit - leaves the heap empty");
   unit_assert_true(mc_fresh());
   used0 = 0xFFu;
@@ -3681,14 +3515,12 @@ static void mc_system_info(void) {
   MemoryRegionStats_t before;
   MemoryRegionStats_t after;
 
-
   unit_print("--- Contract: xSystemGetSystemInfo ---");
   unit_begin("xSystemGetSystemInfo - rejects a null pointer");
   unit_assert_true(mc_fixture(&fx));
   unit_assert_equal(xSystemGetSystemInfo(null), ReturnError);
   MC_ASSERT_UNCHANGED(&fx);
   unit_end();
-
 
   /* SystemInfo_t: productName is "always \"HeliOS\"" */
   unit_begin("xSystemGetSystemInfo - product name is HeliOS");
@@ -3716,9 +3548,7 @@ static void mc_system_info(void) {
 
   unit_end();
 
-
-  /* OS_VERSION_STRING is the version the console prints; it must be the
-   * same major.minor.patch that xSystemGetSystemInfo() reports */
+  /* OS_VERSION_STRING is the version the console prints; it must be the same major.minor.patch that xSystemGetSystemInfo() reports */
   unit_begin("xSystemGetSystemInfo - version matches OS_VERSION_STRING");
   unit_assert_true(mc_fresh());
   unit_assert_equal(xSystemGetSystemInfo(&info), ReturnOK);
@@ -3775,10 +3605,8 @@ static void mc_system_info(void) {
 
   unit_end();
 
-
-  /* HeliOS.h, xSystemGetSystemInfo(): "Memory for the SystemInfo_t
-   * structure is allocated from the user heap using xMemAlloc(). The caller
-   * is responsible for freeing this memory using xMemFree()" */
+  /* HeliOS.h, xSystemGetSystemInfo(): "Memory for the SystemInfo_t structure is allocated from the user heap using xMemAlloc(). The caller is responsible for
+   * freeing this memory using xMemFree()" */
   unit_begin("xSystemGetSystemInfo - result is a heap block to xMemFree");
   base = mc_heap_base();
   unit_assert_not_null(base);
@@ -3822,9 +3650,7 @@ static void mc_system_info(void) {
 
   unit_end();
 
-
-  /* HeliOS.h, xSystemGetSystemInfo(): info_ "On failure, remains
-   * unchanged" */
+  /* HeliOS.h, xSystemGetSystemInfo(): info_ "On failure, remains unchanged" */
   unit_begin("xSystemGetSystemInfo - full heap fails, keeping info_");
   unit_assert_true(mc_fresh());
   unit_assert_not_null(mc_alloc(MC_REGION - MC_HEADER));
@@ -3857,10 +3683,7 @@ static void mc_system_info(void) {
   unit_assert_true(mc_fixture_intact(&fx));
   unit_end();
 
-
-  /* HeliOS.h, xSystemGetSystemInfo() @return: "ReturnError if the operation
-   * failed (e.g., info_ is null, memory allocation failed, system not
-   * initialized)" */
+  /* HeliOS.h, xSystemGetSystemInfo() @return: "ReturnError if the operation failed (e.g., info_ is null, memory allocation failed, system not initialized)" */
   unit_begin("xSystemGetSystemInfo - fails before xSystemInit");
   reset();
   info = null;
@@ -3880,7 +3703,6 @@ static void mc_system_assert(void) {
   McFixture_t fx;
   Return_t ret = ReturnError;
 
-
   unit_print("--- Contract: xSystemAssert ---");
   unit_begin("xSystemAssert - does not change memory state");
   unit_assert_true(mc_fixture(&fx));
@@ -3898,12 +3720,9 @@ static void mc_system_assert(void) {
       MemoryRegionStats_t *stats = null;
       SystemInfo_t *info = null;
 
-
       out[0] = '\0';
 
-
-      /* HeliOS.h, xSystemAssert(): file_ and line_ "help identify exactly
-       * where the assertion failed" */
+      /* HeliOS.h, xSystemAssert(): file_ and line_ "help identify exactly where the assertion failed" */
       unit_begin("xSystemAssert - passes file and line to the handler");
       captured = mc_capture_begin();
       ret = xSystemAssert("mc_contract_probe.c", 0x1092);
@@ -3936,10 +3755,7 @@ static void mc_system_assert(void) {
       unit_assert_not_null(strstr(out, "mc_negative_line.c:-7"));
       unit_end();
 
-
-      /* HeliOS.h, xSystemAssert(): CONFIG_ENABLE_SYSTEM_ASSERT turns on the
-       * kernel's own internal assertions, which also call
-       * CONFIG_SYSTEM_ASSERT_BEHAVIOR */
+      /* HeliOS.h, xSystemAssert(): CONFIG_ENABLE_SYSTEM_ASSERT turns on the kernel's own internal assertions, which also call CONFIG_SYSTEM_ASSERT_BEHAVIOR */
       unit_begin("xSystemAssert - kernel reports rejected syscalls");
       unit_assert_true(mc_fresh());
       out[0] = '\0';
@@ -3955,9 +3771,7 @@ static void mc_system_assert(void) {
       unit_assert_not_null(strstr(out, "mem.c"));
       unit_end();
 
-
-      /* Assertions are for catching programming errors; a syscall that
-       * succeeds has caught none */
+      /* Assertions are for catching programming errors; a syscall that succeeds has caught none */
       unit_begin("xSystemAssert - successful memory syscalls stay silent");
       unit_assert_true(mc_fresh());
       out[0] = '\0';
@@ -3980,11 +3794,8 @@ static void mc_system_assert(void) {
       unit_assert_equal(strlen(out), 0x0u);
       unit_end();
 
-
-      /* HeliOS.h, xMemFree(): "Passing null is safe and results in no
-       * operation". With CONFIG_SYSTEM_ASSERT_BEHAVIOR set to halt, as
-       * xSystemAssert() describes, an assertion here would stop the
-       * system. */
+      /* HeliOS.h, xMemFree(): "Passing null is safe and results in no operation". With CONFIG_SYSTEM_ASSERT_BEHAVIOR set to halt, as xSystemAssert() describes,
+       * an assertion here would stop the system. */
       unit_begin("xMemFree - null raises no kernel assertion");
       unit_assert_true(mc_fresh());
       out[0] = '\0';
@@ -4011,16 +3822,14 @@ static void mc_system_assert(void) {
  * xSystemHalt
  * ============================================================================
  */
-/* The allocator runs with interrupts masked. It must put back the state it
- * found: re-enabling interrupts unconditionally on the way out breaks any
- * caller that allocates or frees inside its own critical section, or from an
- * interrupt handler. The POSIX port simulates the interrupt mask so this can
- * be observed. */
+
+
+/* The allocator runs with interrupts masked. It must put back the state it found: re-enabling interrupts unconditionally on the way out breaks any caller that
+ * allocates or frees inside its own critical section, or from an interrupt handler. The POSIX port simulates the interrupt mask so this can be observed. */
 static void mc_interrupt_state(void) {
   Byte_t *a = null;
   Byte_t *b = null;
   Size_t used = 0x0u;
-
 
   unit_print("--- Interrupt state across xMemAlloc() and xMemFree() ---");
 
@@ -4033,7 +3842,6 @@ static void mc_interrupt_state(void) {
   unit_assert_ok(xMemFree(a));
   unit_assert_true(__PortInterruptsEnabled__());
   unit_end();
-
 
   unit_begin("irq: allocation and free inside a critical section keep it masked");
   reset();
@@ -4054,7 +3862,6 @@ static void mc_interrupt_state(void) {
   __PortSetInterrupts__(true);
   unit_end();
 
-
   unit_begin("irq: failed calls inside a critical section keep it masked");
   reset();
   unit_assert_ok(xSystemInit());
@@ -4071,11 +3878,9 @@ static void mc_interrupt_state(void) {
   unit_assert_true(__PortInterruptsEnabled__());
   unit_end();
 
-
   unit_begin("irq: kernel allocations made by syscalls keep a critical section masked");
   {
     Task_t *task = null;
-
 
     reset();
     unit_assert_ok(xSystemInit());
@@ -4097,13 +3902,9 @@ static void mc_system_halt(void) {
     int result = 0;
     int code = 0;
 
-
     unit_print("--- Contract: xSystemHalt ---");
 
-
-    /* HeliOS.h, xSystemHalt(): "This function NEVER returns under normal
-     * circumstances". It runs in a child process that is killed once the
-     * wait is over. */
+    /* HeliOS.h, xSystemHalt(): "This function NEVER returns under normal circumstances". It runs in a child process that is killed once the wait is over. */
     unit_begin("xSystemHalt - never returns");
     result = mc_isolate(mc_iso_halt, MC_HALT_WAIT_MS, &code);
     unit_assert_equal(result, MC_ISO_TIMEOUT);

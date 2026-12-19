@@ -28,7 +28,6 @@ static void fill_pattern(volatile Addr_t *addr, Size_t size, Byte_t pattern) {
   Size_t i;
   volatile Byte_t *ptr = (volatile Byte_t *) addr;
 
-
   for(i = 0; i < size; i++) {
     ptr[i] = pattern;
   }
@@ -39,7 +38,6 @@ static void fill_pattern(volatile Addr_t *addr, Size_t size, Byte_t pattern) {
 static Base_t verify_pattern(volatile Addr_t *addr, Size_t size, Byte_t pattern) {
   Size_t i;
   volatile Byte_t *ptr = (volatile Byte_t *) addr;
-
 
   for(i = 0; i < size; i++) {
     if(ptr[i] != pattern) {
@@ -102,11 +100,9 @@ void memory_harness(void) {
     1, 7, 15, 16, 17, 31, 32, 33, 63, 64
   };
 
-
   /* Clear memory before starting tests */
   xMemFreeAll();
   unit_print("=== COMPREHENSIVE MEMORY TEST SUITE ===");
-
 
   /*
    * ============================================================================
@@ -115,14 +111,12 @@ void memory_harness(void) {
    */
   unit_print("--- Section 1: Basic Memory Allocation ---");
 
-
   /* Test 1.1: Simple allocation and free */
   unit_begin("Basic memory allocation");
   unit_assert_equal(xMemAlloc(&ptr1, size1), ReturnOK);
   unit_assert_not_null(ptr1);
   unit_assert_equal(xMemFree(ptr1), ReturnOK);
   unit_end();
-
 
   /* Test 1.2: Multiple allocations */
   unit_begin("Multiple allocations");
@@ -134,7 +128,6 @@ void memory_harness(void) {
   unit_assert_not_null(ptr3);
   unit_end();
 
-
   /* Test 1.3: Verify allocated sizes */
   unit_begin("Verify allocated sizes");
   unit_assert_equal(xMemGetSize(ptr1, &retrieved_size), ReturnOK);
@@ -145,14 +138,12 @@ void memory_harness(void) {
   unit_assert_equal(retrieved_size, size3);
   unit_end();
 
-
   /* Test 1.4: Free in different order */
   unit_begin("Free in different order");
   unit_assert_equal(xMemFree(ptr2), ReturnOK);
   unit_assert_equal(xMemFree(ptr3), ReturnOK);
   unit_assert_equal(xMemFree(ptr1), ReturnOK);
   unit_end();
-
 
   /* Test 1.5: Allocate after free */
   unit_begin("Allocate after free");
@@ -161,14 +152,12 @@ void memory_harness(void) {
   unit_assert_equal(xMemFree(ptr1), ReturnOK);
   unit_end();
 
-
   /*
    * ============================================================================
    * SECTION 2: STRESS ALLOCATION
    * ============================================================================
    */
   unit_print("--- Section 2: Memory Stress Allocation ---");
-
 
   /* Test 2.1: Initialize pointers and allocate many small blocks */
   unit_begin("Memory stress allocation");
@@ -190,11 +179,9 @@ void memory_harness(void) {
     }
   }
 
-
   /* 100 blocks of 4 to 400 bytes fit easily in the test heap */
   unit_assert_equal(total_allocated, 100);
   unit_end();
-
 
   /* Test 2.2: Verify all allocated blocks */
   unit_begin("Verify all allocated blocks");
@@ -204,7 +191,6 @@ void memory_harness(void) {
   }
 
   unit_end();
-
 
   /* Test 2.3: Check memory usage */
   unit_begin("Check memory usage");
@@ -218,7 +204,6 @@ void memory_harness(void) {
   unit_assert_true(used_memory >= total_requested);
   unit_end();
 
-
   /* Test 2.4: Free every other block to create fragmentation */
   unit_begin("Free every other block");
 
@@ -228,7 +213,6 @@ void memory_harness(void) {
   }
 
   unit_end();
-
 
   /* Test 2.5: Try to allocate in the gaps */
   unit_begin("Allocate in fragmented gaps");
@@ -244,7 +228,6 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 2.6: Verify all blocks again */
   unit_begin("Verify all blocks after reallocation");
 
@@ -255,7 +238,6 @@ void memory_harness(void) {
   }
 
   unit_end();
-
 
   /* Test 2.7: Free all remaining blocks */
   unit_begin("Free all remaining blocks");
@@ -268,13 +250,11 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 2.8: Verify memory is fully freed */
   unit_begin("Verify memory fully freed");
   unit_assert_equal(xMemGetUsed(&used_memory), ReturnOK);
   unit_assert_equal(used_memory, 0);
   unit_end();
-
 
   /*
    * ============================================================================
@@ -282,7 +262,6 @@ void memory_harness(void) {
    * ============================================================================
    */
   unit_print("--- Section 3: Memory Fragmentation and Defragmentation ---");
-
 
   /* Test 3.1: Create fragmented memory */
   unit_begin("Memory fragmentation and defragmentation");
@@ -294,7 +273,6 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 3.2: Free every other block to fragment memory */
   unit_begin("Fragment memory");
 
@@ -305,7 +283,6 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 3.3: Get fragmentation statistics */
   unit_begin("Get fragmentation statistics");
   unit_assert_equal(xMemGetHeapStats(&stats), ReturnOK);
@@ -313,7 +290,6 @@ void memory_harness(void) {
   unit_assert_true(stats->numberOfFreeBlocks > 1);
   xMemFree((const volatile Addr_t *) stats);
   unit_end();
-
 
   /* Test 3.4: Free adjacent blocks to trigger defragmentation */
   unit_begin("Free the rest of the blocks to defragment");
@@ -327,7 +303,6 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 3.5: Verify defragmentation occurred */
   unit_begin("Verify defragmentation");
   unit_assert_equal(xMemGetHeapStats(&stats), ReturnOK);
@@ -336,14 +311,12 @@ void memory_harness(void) {
   xMemFree((const volatile Addr_t *) stats);
   unit_end();
 
-
   /* Test 3.6: Allocate large block after defragmentation */
   unit_begin("Allocate large block after defragmentation");
   unit_assert_equal(xMemAlloc(&large_ptr, block_size * 40), ReturnOK);
   unit_assert_not_null(large_ptr);
   unit_assert_equal(xMemFree(large_ptr), ReturnOK);
   unit_end();
-
 
   /*
    * ============================================================================
@@ -352,30 +325,25 @@ void memory_harness(void) {
    */
   unit_print("--- Section 4: Edge Cases and Boundaries ---");
 
-
   /* Test 4.1: Zero size allocation */
   unit_begin("Memory edge cases and boundaries");
   unit_assert_equal(xMemAlloc(&ptr, 0), ReturnError);
   unit_end();
-
 
   /* Test 4.2: null pointer allocation */
   unit_begin("null pointer allocation");
   unit_assert_equal(xMemAlloc(null, 100), ReturnError);
   unit_end();
 
-
   /* Test 4.3: Huge size allocation */
   unit_begin("Huge size allocation fails");
   unit_assert_equal(xMemAlloc(&ptr, huge_size), ReturnError);
   unit_end();
 
-
   /* Test 4.4: Free null pointer */
   unit_begin("Free null pointer");
   unit_assert_equal(xMemFree(null), ReturnOK);
   unit_end();
-
 
   /* Test 4.5: Double free */
   unit_begin("Double free detection");
@@ -385,14 +353,12 @@ void memory_harness(void) {
   unit_assert_equal(xMemFree(ptr), ReturnError);
   unit_end();
 
-
   /* Test 4.6: Get size of null pointer */
   unit_begin("Get size of null pointer");
   size = 0x1234;
   unit_assert_equal(xMemGetSize(null, &size), ReturnError);
   unit_assert_equal(size, 0x1234);
   unit_end();
-
 
   /* Test 4.7: Get size with null size pointer */
   unit_begin("Get size with null size pointer");
@@ -401,14 +367,12 @@ void memory_harness(void) {
   unit_assert_equal(xMemFree(ptr), ReturnOK);
   unit_end();
 
-
   /* Test 4.8: Minimum size allocation */
   unit_begin("Minimum size allocation");
   unit_assert_equal(xMemAlloc(&ptr, 1), ReturnOK);
   unit_assert_not_null(ptr);
   unit_assert_equal(xMemFree(ptr), ReturnOK);
   unit_end();
-
 
   /* Test 4.9: Maximum practical allocation */
   unit_begin("Maximum practical allocation");
@@ -422,7 +386,6 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 4.10: Allocation alignment */
   unit_begin("Allocation alignment");
   unit_assert_equal(xMemAlloc(&ptr, 17), ReturnOK);
@@ -431,14 +394,12 @@ void memory_harness(void) {
   unit_assert_equal(xMemFree(ptr), ReturnOK);
   unit_end();
 
-
   /*
    * ============================================================================
    * SECTION 5: MEMORY UTILITY FUNCTIONS
    * ============================================================================
    */
   unit_print("--- Section 5: Memory Utility Functions ---");
-
 
   /* Test 5.1: Initialize buffers and test memset */
   unit_begin("Memory utility functions");
@@ -456,7 +417,6 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 5.2: memcpy */
   unit_begin("memcpy test");
   unit_assert_equal(__memcpy__((volatile Addr_t *) dest, (volatile Addr_t *) src, 256), ReturnOK);
@@ -467,13 +427,11 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 5.3: memcmp equal */
   unit_begin("memcmp equal");
   unit_assert_equal(__memcmp__((volatile Addr_t *) src, (volatile Addr_t *) dest, 256, &result), ReturnOK);
   unit_assert_true(result);
   unit_end();
-
 
   /* Test 5.4: memcmp not equal */
   unit_begin("memcmp not equal");
@@ -482,24 +440,20 @@ void memory_harness(void) {
   unit_assert_false(result);
   unit_end();
 
-
   /* Test 5.5: memset with zero size */
   unit_begin("memset with zero size");
   unit_assert_equal(__memset__((volatile Addr_t *) dest, 0, 0), ReturnError);
   unit_end();
-
 
   /* Test 5.6: memcpy with zero size */
   unit_begin("memcpy with zero size");
   unit_assert_equal(__memcpy__((volatile Addr_t *) dest, (volatile Addr_t *) src, 0), ReturnError);
   unit_end();
 
-
   /* Test 5.7: memcmp with zero size */
   unit_begin("memcmp with zero size");
   unit_assert_equal(__memcmp__((volatile Addr_t *) src, (volatile Addr_t *) dest, 0, &result), ReturnError);
   unit_end();
-
 
   /* Test 5.8: null pointer checks */
   unit_begin("Memory utility null pointer checks");
@@ -511,7 +465,6 @@ void memory_harness(void) {
   unit_assert_equal(__memcmp__((volatile Addr_t *) src, (volatile Addr_t *) dest, 100, null), ReturnError);
   unit_end();
 
-
   /*
    * ============================================================================
    * SECTION 6: MEMORY STATISTICS
@@ -519,24 +472,20 @@ void memory_harness(void) {
    */
   unit_print("--- Section 6: Memory Statistics ---");
 
-
   /* Test 6.1: null pointer in xMemGetUsed */
   unit_begin("Memory statistics");
   unit_assert_equal(xMemGetUsed(null), ReturnError);
   unit_end();
-
 
   /* Test 6.2: null pointer in xMemGetHeapStats */
   unit_begin("null pointer in heap stats");
   unit_assert_equal(xMemGetHeapStats(null), ReturnError);
   unit_end();
 
-
   /* Test 6.3: null pointer in xMemGetKernelStats */
   unit_begin("null pointer in kernel stats");
   unit_assert_equal(xMemGetKernelStats(null), ReturnError);
   unit_end();
-
 
   /* Test 6.4: Get initial used memory */
   unit_begin("Get initial used memory");
@@ -545,7 +494,6 @@ void memory_harness(void) {
   unit_assert_equal(used_before, 0);
   unit_end();
 
-
   /* Test 6.5: Allocate and check used memory increased */
   unit_begin("Check used memory increases");
   unit_assert_equal(xMemAlloc(&ptr1, 1000), ReturnOK);
@@ -553,13 +501,11 @@ void memory_harness(void) {
   unit_assert_true(used_after > used_before);
   unit_end();
 
-
   /* Test 6.6: Get size of allocation */
   unit_begin("Get size of allocation");
   unit_assert_equal(xMemGetSize(ptr1, &size), ReturnOK);
   unit_assert_equal(size, 1000);
   unit_end();
-
 
   /* Test 6.7: Allocate more and check stats */
   unit_begin("Allocate more and check stats");
@@ -568,7 +514,6 @@ void memory_harness(void) {
   unit_assert_true(used_after >= used_before + 3000);
   unit_end();
 
-
   /* Test 6.8: Get heap statistics */
   unit_begin("Get heap statistics");
   unit_assert_equal(xMemGetHeapStats(&heap_stats), ReturnOK);
@@ -576,7 +521,6 @@ void memory_harness(void) {
   unit_assert_true(heap_stats->successfulAllocations >= 2);
   unit_assert_true(heap_stats->availableSpaceInBytes < MEMORY_REGION_SIZE);
   unit_end();
-
 
   /* Test 6.9: Get kernel statistics */
   unit_begin("Get kernel statistics");
@@ -590,7 +534,6 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 6.10: Free and check stats update */
   unit_begin("Free and check stats update");
   frees_before = heap_stats->successfulFrees;
@@ -603,13 +546,11 @@ void memory_harness(void) {
   xMemFree((const volatile Addr_t *) heap_stats);
   unit_end();
 
-
   /* Test 6.11: Check used memory decreased */
   unit_begin("Check used memory decreased");
   unit_assert_equal(xMemGetUsed(&used_after), ReturnOK);
   unit_assert_equal(used_after, used_before);
   unit_end();
-
 
   /*
    * ============================================================================
@@ -617,7 +558,6 @@ void memory_harness(void) {
    * ============================================================================
    */
   unit_print("--- Section 7: Memory Alignment ---");
-
 
   /* Test 7.1: Various sizes ensure proper alignment */
   unit_begin("Memory alignment");
@@ -633,16 +573,13 @@ void memory_harness(void) {
 
   unit_end();
 
-
-  /* Test 7.2: xMemGetSize() reports "the exact number of bytes originally
-   * requested", not the size rounded up for alignment */
+  /* Test 7.2: xMemGetSize() reports "the exact number of bytes originally requested", not the size rounded up for alignment */
   unit_begin("Allocation size reported as requested");
   unit_assert_equal(xMemAlloc(&ptr, 1), ReturnOK);
   unit_assert_equal(xMemGetSize(ptr, &actual_size), ReturnOK);
   unit_assert_equal(actual_size, 1);
   unit_assert_equal(xMemFree(ptr), ReturnOK);
   unit_end();
-
 
   /*
    * ============================================================================
@@ -651,13 +588,11 @@ void memory_harness(void) {
    */
   unit_print("--- Section 8: Kernel Memory Region ---");
 
-
   /* Test 8.1: Allocate from kernel region */
   unit_begin("Kernel memory region");
   unit_assert_equal(__KernelAllocateMemory__(&kptr1, 500), ReturnOK);
   unit_assert_not_null(kptr1);
   unit_end();
-
 
   /* Test 8.2: Allocate from heap region */
   unit_begin("Allocate from heap region");
@@ -665,19 +600,16 @@ void memory_harness(void) {
   unit_assert_not_null(hptr);
   unit_end();
 
-
   /* Test 8.3: Verify different regions */
   unit_begin("Verify different regions");
   unit_assert_true(kptr1 != hptr);
   unit_end();
-
 
   /* Test 8.4: Allocate more from kernel */
   unit_begin("Allocate more from kernel");
   unit_assert_equal(__KernelAllocateMemory__(&kptr2, 1000), ReturnOK);
   unit_assert_not_null(kptr2);
   unit_end();
-
 
   /* Test 8.5: Get kernel stats */
   unit_begin("Get kernel stats");
@@ -686,13 +618,11 @@ void memory_harness(void) {
   unit_assert_equal(kstats->successfulAllocations, 2);
   unit_end();
 
-
   /* Test 8.6: Free kernel allocations */
   unit_begin("Free kernel allocations");
   unit_assert_equal(__KernelFreeMemory__(kptr1), ReturnOK);
   unit_assert_equal(__KernelFreeMemory__(kptr2), ReturnOK);
   unit_end();
-
 
   /* Test 8.7: Free heap allocation */
   unit_begin("Free heap allocation");
@@ -700,14 +630,12 @@ void memory_harness(void) {
   xMemFree((const volatile Addr_t *) kstats);
   unit_end();
 
-
   /*
    * ============================================================================
    * SECTION 9: MEMORY FREE ALL
    * ============================================================================
    */
   unit_print("--- Section 9: Memory Free All ---");
-
 
   /* Test 9.1: Allocate multiple blocks */
   unit_begin("Memory free all");
@@ -720,26 +648,22 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 9.2: Verify memory is used */
   unit_begin("Verify memory is used");
   unit_assert_equal(xMemGetUsed(&used_memory), ReturnOK);
   unit_assert_true(used_memory >= 5500);
   unit_end();
 
-
   /* Test 9.3: Free all memory at once */
   unit_begin("Free all memory");
   unit_assert_equal(xMemFreeAll(), ReturnOK);
   unit_end();
-
 
   /* Test 9.4: Verify all memory is freed */
   unit_begin("Verify nothing in use after xMemFreeAll");
   unit_assert_equal(xMemGetUsed(&used_memory), ReturnOK);
   unit_assert_equal(used_memory, 0);
   unit_end();
-
 
   /* Test 9.5: Allocate after free all */
   unit_begin("Allocate after free all");
@@ -748,13 +672,11 @@ void memory_harness(void) {
   unit_assert_equal(xMemFree(ptrs[0]), ReturnOK);
   unit_end();
 
-
   /* Test 9.6: Multiple free all calls */
   unit_begin("Multiple free all calls");
   unit_assert_equal(xMemFreeAll(), ReturnOK);
   unit_assert_equal(xMemFreeAll(), ReturnOK);
   unit_end();
-
 
   /*
    * ============================================================================
@@ -762,7 +684,6 @@ void memory_harness(void) {
    * ============================================================================
    */
   unit_print("--- Section 10: Memory Pattern Verification ---");
-
 
   /* Test 10.1: Generate unique patterns and allocate */
   unit_begin("Memory pattern verification");
@@ -780,7 +701,6 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 10.2: Verify all patterns intact */
   unit_begin("Verify patterns intact");
 
@@ -789,7 +709,6 @@ void memory_harness(void) {
   }
 
   unit_end();
-
 
   /* Test 10.3: Free some blocks */
   unit_begin("Free some blocks");
@@ -800,7 +719,6 @@ void memory_harness(void) {
   }
 
   unit_end();
-
 
   /* Test 10.4: Verify remaining patterns */
   unit_begin("Verify remaining patterns");
@@ -813,7 +731,6 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 10.5: Reallocate with new patterns */
   unit_begin("Reallocate with new patterns");
 
@@ -825,7 +742,6 @@ void memory_harness(void) {
   }
 
   unit_end();
-
 
   /* Test 10.6: Final verification */
   unit_begin("Final pattern verification");
@@ -842,14 +758,12 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /*
    * ============================================================================
    * SECTION 11: LARGE ALLOCATIONS
    * ============================================================================
    */
   unit_print("--- Section 11: Large Memory Allocations ---");
-
 
   /* Test 11.1: Get available memory */
   unit_begin("Large memory allocations");
@@ -858,7 +772,6 @@ void memory_harness(void) {
   available = stats->largestFreeEntryInBytes;
   xMemFree((const volatile Addr_t *) stats);
   unit_end();
-
 
   /* Test 11.2: Allocate 50% of available */
   unit_begin("Allocate 50% of available");
@@ -884,7 +797,6 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 11.3: Allocate 90% of total */
   unit_begin("Allocate 90% of total");
   large_size = (MEMORY_REGION_SIZE * 9) / 10;
@@ -900,14 +812,12 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /*
    * ============================================================================
    * SECTION 12: CYCLE DETECTION
    * ============================================================================
    */
   unit_print("--- Section 12: Memory Cycle Detection ---");
-
 
   /* Test 12.1: Allocate many blocks */
   unit_begin("Memory cycle detection");
@@ -927,7 +837,6 @@ void memory_harness(void) {
   unit_assert_equal(count, 100);
   unit_end();
 
-
   /* Test 12.2: Free blocks to create fragmentation */
   unit_begin("Create fragmentation");
 
@@ -937,7 +846,6 @@ void memory_harness(void) {
   }
 
   unit_end();
-
 
   /* Test 12.3: Trigger defragmentation */
   unit_begin("Trigger defragmentation");
@@ -951,7 +859,6 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 12.4: Allocate large block */
   unit_begin("Allocate after defragmentation");
   unit_assert_equal(xMemAlloc(&large, count * 25), ReturnOK);
@@ -962,14 +869,12 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /*
    * ============================================================================
    * SECTION 13: DEFRAGMENTATION BEHAVIOR
    * ============================================================================
    */
   unit_print("--- Section 13: Memory Defragmentation Behavior ---");
-
 
   /* Test 13.1: Create maximum fragmentation */
   unit_begin("Memory defragmentation behavior");
@@ -979,7 +884,6 @@ void memory_harness(void) {
   }
 
   unit_end();
-
 
   /* Test 13.2: Free every third block */
   unit_begin("Free every third block");
@@ -991,18 +895,14 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 13.3: Get fragmentation level */
   unit_begin("Get fragmentation level");
   unit_assert_equal(xMemGetHeapStats(&stats), ReturnOK);
   blocks_before = stats->numberOfFreeBlocks;
 
-
-  /* Ten holes and the free tail, less at most the one hole the statistics
-   * structure took */
+  /* Ten holes and the free tail, less at most the one hole the statistics structure took */
   unit_assert_true(blocks_before >= 10);
   unit_end();
-
 
   /* Test 13.4: Free adjacent blocks */
   unit_begin("Free adjacent blocks");
@@ -1015,7 +915,6 @@ void memory_harness(void) {
   xMemFree((const volatile Addr_t *) stats);
   unit_end();
 
-
   /* Test 13.5: Check blocks were merged */
   unit_begin("Check blocks merged");
   unit_assert_equal(xMemGetHeapStats(&stats), ReturnOK);
@@ -1023,7 +922,6 @@ void memory_harness(void) {
   unit_assert_true(blocks_after <= blocks_before + 1);
   xMemFree((const volatile Addr_t *) stats);
   unit_end();
-
 
   /* Test 13.6: Free remaining blocks */
   unit_begin("Free the last blocks to merge all holes");
@@ -1034,14 +932,12 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 13.7: Verify one large free block */
   unit_begin("Verify one large free block");
   unit_assert_equal(xMemGetHeapStats(&stats), ReturnOK);
   unit_assert_equal(stats->numberOfFreeBlocks, 1);
   xMemFree((const volatile Addr_t *) stats);
   unit_end();
-
 
   /*
    * ============================================================================
@@ -1050,14 +946,12 @@ void memory_harness(void) {
    */
   unit_print("--- Section 14: Memory Corruption Detection ---");
 
-
   /* Test 14.1: Allocate blocks */
   unit_begin("Memory corruption detection");
   unit_assert_equal(xMemAlloc(&ptr1, 100), ReturnOK);
   unit_assert_equal(xMemAlloc(&ptr2, 100), ReturnOK);
   unit_assert_equal(xMemAlloc(&ptr3, 100), ReturnOK);
   unit_end();
-
 
   /* Test 14.2: Use the blocks, then verify their contents */
   unit_begin("Verify patterns");
@@ -1069,7 +963,6 @@ void memory_harness(void) {
   unit_assert_true(verify_pattern(ptr3, 100, 0x33));
   unit_end();
 
-
   /* Test 14.4: Free blocks normally */
   unit_begin("Free blocks normally");
   unit_assert_equal(xMemFree(ptr1), ReturnOK);
@@ -1077,14 +970,12 @@ void memory_harness(void) {
   unit_assert_equal(xMemFree(ptr3), ReturnOK);
   unit_end();
 
-
   /*
    * ============================================================================
    * SECTION 15: SIZE TRACKING
    * ============================================================================
    */
   unit_print("--- Section 15: Memory Size Tracking ---");
-
 
   /* Test 15.1: Allocate various sizes */
   unit_begin("Memory size tracking");
@@ -1100,13 +991,11 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 15.2: Check total used memory */
   unit_begin("Check total used");
   unit_assert_equal(xMemGetUsed(&total_used), ReturnOK);
   unit_assert_true(total_used >= total_requested);
   unit_end();
-
 
   /* Test 15.3: Free half the blocks */
   unit_begin("Free half blocks");
@@ -1117,13 +1006,11 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 15.4: Check used memory decreased */
   unit_begin("Check memory decreased");
   unit_assert_equal(xMemGetUsed(&used_after_free), ReturnOK);
   unit_assert_true(used_after_free < total_used);
   unit_end();
-
 
   /* Test 15.5: Free remaining blocks */
   unit_begin("Free remaining blocks");
@@ -1134,13 +1021,11 @@ void memory_harness(void) {
 
   unit_end();
 
-
   /* Test 15.6: Verify all memory freed */
   unit_begin("Verify all freed");
   unit_assert_equal(xMemGetUsed(&used_after_free), ReturnOK);
   unit_assert_equal(used_after_free, 0);
   unit_end();
-
 
   /* Final cleanup */
   xMemFreeAll();

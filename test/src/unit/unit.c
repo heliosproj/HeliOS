@@ -18,6 +18,7 @@
 
 /* Global test framework state */
 static unit_t *unit = null;
+
 /* Forward declarations */
 static void output_json(void);
 static int32_t reserve_test(void);
@@ -30,8 +31,6 @@ static void record_assertion_structured(const char *file_, int line_, assertion_
 /*
  * Test framework initialization functions
  */
-
-
 void unit_init(void) {
   unit_init_with_options(false, null);
 
@@ -66,8 +65,6 @@ void unit_init_with_options(int32_t json_enabled_, const char *json_file_) {
 /*
  * Test control functions
  */
-
-
 void unit_begin(const char *name_) {
   if((null != unit) && (null != name_) && (false == unit->begun)) {
     if(!reserve_test()) {
@@ -108,9 +105,7 @@ void unit_end(void) {
   if((null != unit) && (true == unit->begun)) {
     test_result_t *test = &unit->tests[unit->test_count];
 
-
-    /* A test that asserts nothing cannot fail, so it proves nothing: count it
-     * as a failure */
+    /* A test that asserts nothing cannot fail, so it proves nothing: count it as a failure */
     if(0 == unit->current_test_assertions) {
       if(!unit->json_enabled) {
         printf("unit: error: %s made no assertions\n", unit->name);
@@ -168,7 +163,6 @@ void unit_end(void) {
 void unit_exit(void) {
   int32_t exit_code;
 
-
   if(null != unit) {
     if(unit->json_enabled) {
       output_json();
@@ -203,8 +197,6 @@ void unit_exit(void) {
 /*
  * Utility functions
  */
-
-
 void unit_print(const char *msg_) {
   if((null != unit) && (null != msg_) && !unit->json_enabled) {
 #if defined(UNIT_TEST_COLORIZE)
@@ -226,13 +218,11 @@ void unit_try(int expr_) {
 
 
 /*
- * Assertion function implementations These functions are called by the
- * assertion macros in unit.h
+ * Assertion function implementations These functions are called by the assertion macros in unit.h
  */
 void unit_assert_equal_impl(const char *file_, int line_, unsigned long actual_, unsigned long expected_, const char *actual_expr_, const char *expected_expr_)
-    {
+{
   int32_t passed = (actual_ == expected_);
-
 
   if(!passed) {
     if(!unit->json_enabled) {
@@ -256,7 +246,6 @@ void unit_assert_not_equal_impl(const char *file_, int line_, unsigned long actu
   expected_expr_) {
   int32_t passed = (actual_ != expected_);
 
-
   if(!passed) {
     if(!unit->json_enabled) {
 #if defined(UNIT_TEST_COLORIZE)
@@ -277,7 +266,6 @@ void unit_assert_not_equal_impl(const char *file_, int line_, unsigned long actu
 
 void unit_assert_null_impl(const char *file_, int line_, const void *ptr_, const char *ptr_expr_) {
   int32_t passed = (ptr_ == null);
-
 
   if(!passed) {
     if(!unit->json_enabled) {
@@ -300,7 +288,6 @@ void unit_assert_null_impl(const char *file_, int line_, const void *ptr_, const
 void unit_assert_not_null_impl(const char *file_, int line_, const void *ptr_, const char *ptr_expr_) {
   int32_t passed = (ptr_ != null);
 
-
   if(!passed) {
     if(!unit->json_enabled) {
 #if defined(UNIT_TEST_COLORIZE)
@@ -322,7 +309,6 @@ void unit_assert_not_null_impl(const char *file_, int line_, const void *ptr_, c
 void unit_assert_true_impl(const char *file_, int line_, int condition_, const char *condition_expr_) {
   int32_t passed = (condition_ != 0);
 
-
   if(!passed) {
     if(!unit->json_enabled) {
 #if defined(UNIT_TEST_COLORIZE)
@@ -343,7 +329,6 @@ void unit_assert_true_impl(const char *file_, int line_, int condition_, const c
 
 void unit_assert_false_impl(const char *file_, int line_, int condition_, const char *condition_expr_) {
   int32_t passed = (condition_ == 0);
-
 
   if(!passed) {
     if(!unit->json_enabled) {
@@ -369,15 +354,13 @@ static void record_assertion_structured(const char *file_, int line_, assertion_
   test_result_t *test;
   test_assertion_t *assertion;
 
-
   if(null == unit) {
     printf("unit: error: assertion at %s:%d before unit_init()\n", file_, line_);
     exit(0x2);
   }
 
   if(false == unit->begun) {
-    /* An assertion outside unit_begin()/unit_end() belongs to no test, so a
-     * failure would be lost: count every such assertion as an error */
+    /* An assertion outside unit_begin()/unit_end() belongs to no test, so a failure would be lost: count every such assertion as an error */
     printf("unit: error: assertion at %s:%d is outside a unit test\n", file_, line_);
     unit->stray_assertions++;
 
@@ -390,7 +373,6 @@ static void record_assertion_structured(const char *file_, int line_, assertion_
     int32_t capacity = (0 == test->assertion_capacity) ? 0x8 : (test->assertion_capacity * 0x2);
     test_assertion_t *grown = (test_assertion_t *) realloc(test->assertions, (size_t) capacity * sizeof(test_assertion_t));
 
-
     if(null == grown) {
       printf("unit: error: out of memory for assertion results\n");
       exit(0x2);
@@ -402,7 +384,6 @@ static void record_assertion_structured(const char *file_, int line_, assertion_
 
   {
     assertion = &test->assertions[test->assertion_count];
-
 
     strncpy(assertion->file, file_, MAX_FILE_PATH_LENGTH - 1);
     assertion->file[MAX_FILE_PATH_LENGTH - 1] = '\0';
@@ -449,7 +430,6 @@ static int32_t reserve_test(void) {
     int32_t capacity = (0 == unit->test_capacity) ? 0x100 : (unit->test_capacity * 0x2);
     test_result_t *grown = (test_result_t *) realloc(unit->tests, (size_t) capacity * sizeof(test_result_t));
 
-
     if(null == grown) {
       return(0x0);
     }
@@ -464,7 +444,6 @@ static int32_t reserve_test(void) {
 
 static void free_tests(void) {
   int32_t i;
-
 
   for(i = 0; i < unit->test_count; i++) {
     free(unit->tests[i].assertions);
@@ -488,7 +467,6 @@ static void free_tests(void) {
 static void json_write_string(FILE *output, const char *str) {
   const char *p;
 
-
   if(!str) {
     fprintf(output, "null");
 
@@ -501,18 +479,25 @@ static void json_write_string(FILE *output, const char *str) {
     switch(*p) {
     case '"': fprintf(output, "\\\"");
       break;
+
     case '\\': fprintf(output, "\\\\");
       break;
+
     case '\b': fprintf(output, "\\b");
       break;
+
     case '\f': fprintf(output, "\\f");
       break;
+
     case '\n': fprintf(output, "\\n");
       break;
+
     case '\r': fprintf(output, "\\r");
       break;
+
     case '\t': fprintf(output, "\\t");
       break;
+
     default:
 
       if((*p >= 32) && (*p <= 126)) {
@@ -537,7 +522,6 @@ static void output_json(void) {
   double pass_rate;
   int32_t total;
 
-
   if(unit->json_file) {
     output = fopen(unit->json_file, "w");
 
@@ -552,11 +536,9 @@ static void output_json(void) {
   timeinfo = localtime(&rawtime);
   strftime(timestamp, sizeof(timestamp), "%Y-%m-%dT%H:%M:%S", timeinfo);
 
-
   /* Calculate pass rate */
   total = unit->pass + unit->fail;
   pass_rate = (total > 0) ? (double) unit->pass / total : 0.0;
-
 
   /* Output structured JSON */
   fprintf(output, "{\n");
@@ -573,7 +555,6 @@ static void output_json(void) {
   for(i = 0; i < unit->test_count; i++) {
     test_result_t *test = &unit->tests[i];
 
-
     fprintf(output, "    {\n");
     fprintf(output, "      \"name\": ");
     json_write_string(output, test->name);
@@ -588,21 +569,25 @@ static void output_json(void) {
         test_assertion_t *assertion = &test->assertions[j];
         const char *type_str = "";
 
-
         fprintf(output, "        {\n");
 
         /* Assertion type as string */
         switch(assertion->type) {
         case ASSERT_EQUAL: type_str = "EQUAL";
           break;
+
         case ASSERT_NOT_EQUAL: type_str = "NOT_EQUAL";
           break;
+
         case ASSERT_NULL: type_str = "null";
           break;
+
         case ASSERT_NOT_NULL: type_str = "NOT_NULL";
           break;
+
         case ASSERT_TRUE: type_str = "TRUE";
           break;
+
         case ASSERT_FALSE: type_str = "FALSE";
           break;
         }

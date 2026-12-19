@@ -83,4 +83,4 @@
   #ifdef __cplusplus
     }
   #endif
-#endif
+#endif /* ifndef SYS_H_ */

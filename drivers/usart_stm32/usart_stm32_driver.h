@@ -118,27 +118,27 @@
     Byte_t parity;
     Byte_t stopBits;
   } USARTSTMInitConfig_t;
-typedef struct USARTDriverState_s {
-#if !defined(POSIX_ARCH_OTHER)
-    UART_HandleTypeDef huart;
-#else
-    void *huart;
-#endif
-  Byte_t rxBuffer[USART_RX_BUFFER_SIZE];
-  Byte_t txBuffer[USART_TX_BUFFER_SIZE];
-  volatile HalfWord_t rxHead;
-  volatile HalfWord_t rxTail;
-  volatile HalfWord_t txHead;
-  volatile HalfWord_t txTail;
-  volatile Base_t txBusy;
-  volatile Base_t rxBusy;
-  volatile Byte_t errorFlags;
-  volatile HalfWord_t txChunk;
-  Byte_t txMode;
-  CharIORequest_t currentRequest;
-  Base_t initialized;
-  Byte_t rxSingleByte;
-} USARTDriverState_t;
+  typedef struct USARTDriverState_s {
+  #if !defined(POSIX_ARCH_OTHER)
+      UART_HandleTypeDef huart;
+  #else
+      void *huart;
+  #endif
+    Byte_t rxBuffer[USART_RX_BUFFER_SIZE];
+    Byte_t txBuffer[USART_TX_BUFFER_SIZE];
+    volatile HalfWord_t rxHead;
+    volatile HalfWord_t rxTail;
+    volatile HalfWord_t txHead;
+    volatile HalfWord_t txTail;
+    volatile Base_t txBusy;
+    volatile Base_t rxBusy;
+    volatile Byte_t errorFlags;
+    volatile HalfWord_t txChunk;
+    Byte_t txMode;
+    CharIORequest_t currentRequest;
+    Base_t initialized;
+    Byte_t rxSingleByte;
+  } USARTDriverState_t;
   #ifdef __cplusplus
     extern "C" {
   #endif
@@ -160,14 +160,14 @@ typedef struct USARTDriverState_s {
   void __USARTWaitReceived__(const HalfWord_t size_, const Ticks_t timeout_);
   Ticks_t __USARTTimeout__(void);
   HalfWord_t __USARTBufferSpace__(const HalfWord_t head_, const HalfWord_t tail_, const HalfWord_t size_);
-HalfWord_t __USARTBufferAvailable__(const HalfWord_t head_, const HalfWord_t tail_, const HalfWord_t size_);
-void __USARTBufferPut__(Byte_t *buffer_, volatile HalfWord_t *head_, const HalfWord_t size_, const Byte_t data_);
-Byte_t __USARTBufferGet__(const Byte_t *buffer_, volatile HalfWord_t *tail_, const HalfWord_t size_);
-#if !defined(POSIX_ARCH_OTHER)
-  Return_t __TranslateHALToParity__(const Byte_t parity_, Word_t *halParity_);
-  Return_t __TranslateHALToStopBits__(const Byte_t stopBits_, Word_t *halStopBits_);
-  Return_t __TranslateHALToWordLength__(const Byte_t dataBits_, Word_t *halWordLength_);
-#endif
+  HalfWord_t __USARTBufferAvailable__(const HalfWord_t head_, const HalfWord_t tail_, const HalfWord_t size_);
+  void __USARTBufferPut__(Byte_t *buffer_, volatile HalfWord_t *head_, const HalfWord_t size_, const Byte_t data_);
+  Byte_t __USARTBufferGet__(const Byte_t *buffer_, volatile HalfWord_t *tail_, const HalfWord_t size_);
+  #if !defined(POSIX_ARCH_OTHER)
+    Return_t __TranslateHALToParity__(const Byte_t parity_, Word_t *halParity_);
+    Return_t __TranslateHALToStopBits__(const Byte_t stopBits_, Word_t *halStopBits_);
+    Return_t __TranslateHALToWordLength__(const Byte_t dataBits_, Word_t *halWordLength_);
+  #endif
   #if defined(POSIX_ARCH_OTHER)
     void __USARTSTMStateClear__(void);
     const Byte_t *__USARTSentBytes__(HalfWord_t *length_);
@@ -175,4 +175,4 @@ Byte_t __USARTBufferGet__(const Byte_t *buffer_, volatile HalfWord_t *tail_, con
   #ifdef __cplusplus
     }
   #endif
-#endif
+#endif /* ifndef USART_STM32_DRIVER_H_ */

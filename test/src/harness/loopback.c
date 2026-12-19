@@ -21,10 +21,9 @@ static Byte_t loopbackBuffer[LOOPBACK_BUFFER_SIZE] = {
 };
 
 
-
 /* Driver state - tracks position, availability, and statistics */
 typedef struct LoopbackState_s {
-  HalfWord_t writePosition;    /* Current write position */
+  HalfWord_t writePosition; /* Current write position */
   HalfWord_t readPosition; /* Current read position */
   HalfWord_t bytesAvailable; /* Bytes available to read */
   Word_t bytesRead; /* Total bytes read */
@@ -34,7 +33,6 @@ typedef struct LoopbackState_s {
   Byte_t mode; /* Operation mode (FIFO/ECHO) */
   Base_t initialized; /* Initialization flag */
 } LoopbackState_t;
-
 
 
 static LoopbackState_t state = {
@@ -59,7 +57,6 @@ static LoopbackState_t state = {
 /* Helper macro for parameter validation */
 #define __ValidateBufferParams__(size_, data_) \
         (__PointerIsNotNull__(size_) && __PointerIsNotNull__(data_) && (0x0u < *(size_)))
-
 
 /* Forward declarations for helper functions */
 static Return_t __ValidateAndTruncateSize__(Size_t requested_, Size_t *actual_);

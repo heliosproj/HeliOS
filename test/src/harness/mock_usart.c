@@ -17,6 +17,7 @@
 
 /* Device state */
 static MockUSARTState_t state;
+
 /* Forward declarations */
 static HalfWord_t __GetRxAvailable__(void);
 static HalfWord_t __GetTxFree__(void);
@@ -53,7 +54,6 @@ Return_t MOCKUSRT_self_register(void) {
 Return_t MOCKUSRT_init(Device_t *device_) {
   FUNCTION_ENTER;
 
-
   /* Initialize state */
   __memset__(&state, 0x00u, sizeof(MockUSARTState_t));
   state.rxHead = 0x0u;
@@ -61,7 +61,6 @@ Return_t MOCKUSRT_init(Device_t *device_) {
   state.txHead = 0x0u;
   state.txTail = 0x0u;
   state.initialized = true;
-
 
   /* Initialize current request to defaults */
   state.currentRequest.command = CHAR_IO_CMD_SET_REQUEST;
@@ -87,9 +86,7 @@ Return_t MOCKUSRT_init(Device_t *device_) {
 Return_t MOCKUSRT_config(Device_t *device_, Size_t *size_, Addr_t *config_) {
   FUNCTION_ENTER;
 
-
   Byte_t *cmd = null;
-
 
   (void) device_;
 
@@ -100,7 +97,6 @@ Return_t MOCKUSRT_config(Device_t *device_, Size_t *size_, Addr_t *config_) {
     case CHAR_IO_CMD_SET_REQUEST: {
       CharIORequest_t *request = (CharIORequest_t *) config_;
 
-
       if(*size_ >= sizeof(CharIORequest_t)) {
         /* Store request for next read/write operation */
         __memcpy__(&state.currentRequest, request, sizeof(CharIORequest_t));
@@ -110,9 +106,10 @@ Return_t MOCKUSRT_config(Device_t *device_, Size_t *size_, Addr_t *config_) {
       }
 
       break;
-    } case CHAR_IO_CMD_GET_INFO: {
-      CharIOInfo_t *info = (CharIOInfo_t *) config_;
+    }
 
+    case CHAR_IO_CMD_GET_INFO: {
+      CharIOInfo_t *info = (CharIOInfo_t *) config_;
 
       if(*size_ >= sizeof(CharIOInfo_t)) {
         /* Return device capabilities */
@@ -129,9 +126,10 @@ Return_t MOCKUSRT_config(Device_t *device_, Size_t *size_, Addr_t *config_) {
       }
 
       break;
-    } case CHAR_IO_CMD_GET_STATUS: {
-      CharIOStatus_t *status = (CharIOStatus_t *) config_;
+    }
 
+    case CHAR_IO_CMD_GET_STATUS: {
+      CharIOStatus_t *status = (CharIOStatus_t *) config_;
 
       if(*size_ >= sizeof(CharIOStatus_t)) {
         /* Return current status */
@@ -147,15 +145,21 @@ Return_t MOCKUSRT_config(Device_t *device_, Size_t *size_, Addr_t *config_) {
       }
 
       break;
-    } case CHAR_IO_CMD_SET_BAUDRATE: {
+    }
+
+    case CHAR_IO_CMD_SET_BAUDRATE: {
       /* Accept but ignore baud rate changes */
       __ReturnOk__();
       break;
-    } case CHAR_IO_CMD_SET_PARAMS: {
+    }
+
+    case CHAR_IO_CMD_SET_PARAMS: {
       /* Accept but ignore UART parameter changes */
       __ReturnOk__();
       break;
-    } default: __AssertOnElse__();
+    }
+
+    default: __AssertOnElse__();
       break;
     }
   } else {
@@ -176,13 +180,11 @@ Return_t MOCKUSRT_config(Device_t *device_, Size_t *size_, Addr_t *config_) {
 Return_t MOCKUSRT_read(Device_t *device_, Size_t *size_, Addr_t **data_) {
   FUNCTION_ENTER;
 
-
   Byte_t *buffer = null;
   HalfWord_t bytesToRead = 0x0u;
   HalfWord_t available = 0x0u;
   HalfWord_t i = 0x0u;
   Byte_t byte = 0x00u;
-
 
   (void) device_;
 
@@ -194,7 +196,6 @@ Return_t MOCKUSRT_read(Device_t *device_, Size_t *size_, Addr_t **data_) {
       /* No data available */
       *size_ = 0x0u;
       *data_ = null;
-
 
       /* Return error by default */
       FUNCTION_EXIT;
@@ -216,7 +217,6 @@ Return_t MOCKUSRT_read(Device_t *device_, Size_t *size_, Addr_t **data_) {
 
       *data_ = (Addr_t *) buffer;
       *size_ = bytesToRead;
-
 
       __ReturnOk__();
     } else {
@@ -240,12 +240,10 @@ Return_t MOCKUSRT_read(Device_t *device_, Size_t *size_, Addr_t **data_) {
 Return_t MOCKUSRT_write(Device_t *device_, Size_t *size_, Addr_t *data_) {
   FUNCTION_ENTER;
 
-
   Byte_t *buffer = null;
   HalfWord_t bytesToWrite = 0x0u;
   HalfWord_t freeSpace = 0x0u;
   HalfWord_t i = 0x0u;
-
 
   (void) device_;
 
@@ -256,7 +254,6 @@ Return_t MOCKUSRT_write(Device_t *device_, Size_t *size_, Addr_t *data_) {
     if(0x0u == freeSpace) {
       /* No space available */
       *size_ = 0x0u;
-
 
       /* Return error by default */
       FUNCTION_EXIT;
@@ -345,7 +342,6 @@ static HalfWord_t __GetRxAvailable__(void) {
 static HalfWord_t __GetTxFree__(void) {
   HalfWord_t used = 0x0u;
 
-
   if(state.txHead >= state.txTail) {
     used = state.txHead - state.txTail;
   } else {
@@ -362,7 +358,6 @@ static HalfWord_t __GetTxFree__(void) {
  */
 static void __RxWrite__(Byte_t byte_) {
   HalfWord_t nextHead = (state.rxHead + 0x1u) % MOCK_USART_RX_BUFFER_SIZE;
-
 
   if(nextHead != state.rxTail) {
     state.rxBuffer[state.rxHead] = byte_;
@@ -394,7 +389,6 @@ static Base_t __RxRead__(Byte_t *byte_) {
  */
 static void __TxWrite__(Byte_t byte_) {
   HalfWord_t nextHead = (state.txHead + 0x1u) % MOCK_USART_TX_BUFFER_SIZE;
-
 
   if(nextHead != state.txTail) {
     state.txBuffer[state.txHead] = byte_;
@@ -433,7 +427,6 @@ static Base_t __TxRead__(Byte_t *byte_) {
 void xMockUSARTInjectInput(const Byte_t *input_) {
   HalfWord_t i = 0x0u;
 
-
   if(__PointerIsNotNull__(input_)) {
     while(0x00u != input_[i]) {
       __RxWrite__(input_[i]);
@@ -452,7 +445,6 @@ void xMockUSARTInjectInput(const Byte_t *input_) {
 void xMockUSARTGetOutput(Byte_t *buffer_, HalfWord_t maxLen_, HalfWord_t *actualLen_) {
   HalfWord_t i = 0x0u;
   Byte_t byte = 0x00u;
-
 
   if(__PointerIsNotNull__(buffer_) && __PointerIsNotNull__(actualLen_)) {
     while((i < maxLen_) && __TxRead__(&byte)) {
@@ -493,7 +485,6 @@ HalfWord_t xMockUSARTGetRxAvailable(void) {
  */
 HalfWord_t xMockUSARTGetTxCount(void) {
   HalfWord_t count = 0x0u;
-
 
   if(state.txHead >= state.txTail) {
     count = state.txHead - state.txTail;

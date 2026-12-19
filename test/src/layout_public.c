@@ -13,8 +13,8 @@
  */
 /*UNCRUSTIFY-ON*/
 
-/* The layout of the public structs as an application sees them: this file includes only HeliOS.h. layout_harness.c compares these numbers with the
- * kernel's own definitions in types.h. */
+/* The layout of the public structs as an application sees them: this file includes only HeliOS.h. layout_harness.c compares these numbers with the kernel's own
+ * definitions in types.h. */
 #include <stddef.h>
 #include "HeliOS.h"
 #include "layout_fields.h"

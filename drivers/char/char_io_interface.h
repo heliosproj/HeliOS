@@ -135,4 +135,4 @@
     Base_t isReceiving;
     Byte_t errorFlags;
   } CharIOStatus_t;
-#endif
+#endif /* ifndef CHAR_IO_INTERFACE_H_ */

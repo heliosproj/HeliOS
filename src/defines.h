@@ -156,6 +156,7 @@
       #define __AssertOnElse__()
     #endif
   #endif
+
   /* File open modes for xFileOpen(), combined with bitwise OR, and seek origins for xFileSeek(). Defined here rather than in fs.h so that applications get them
    * from HeliOS.h. */
   #if defined(FS_MODE_READ)
@@ -186,4 +187,4 @@
     #undef FS_SEEK_END
   #endif
   #define FS_SEEK_END 0x02u
-#endif
+#endif /* ifndef DEFINES_H_ */

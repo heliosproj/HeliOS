@@ -36,7 +36,6 @@ static void receive(const char *text_) {
 static Base_t available(const HalfWord_t uid_) {
   Base_t res = 0x55u;
 
-
   if(ERROR(xDeviceIsAvailable(uid_, &res))) {
     res = 0x55u;
   }
@@ -51,7 +50,6 @@ static Return_t command(const HalfWord_t uid_, const void *cfg_, const Size_t si
   Size_t size = size_;
   Return_t ret = ReturnError;
 
-
   if(OK(xMemAlloc((volatile Addr_t **) &buf, size_))) {
     memcpy(buf, cfg_, size_);
     ret = xDeviceConfigDevice(uid_, &size, buf);
@@ -64,7 +62,6 @@ static Return_t command(const HalfWord_t uid_, const void *cfg_, const Size_t si
 
 static Return_t usartInit(void) {
   USARTSTMInitConfig_t cfg;
-
 
   memset(&cfg, 0x0, sizeof(cfg));
   cfg.command = USART_CMD_INIT;
@@ -79,7 +76,6 @@ static Return_t usartInit(void) {
 
 static Return_t usartMode(const Byte_t mode_) {
   CharIORequest_t req;
-
 
   memset(&req, 0x0, sizeof(req));
   req.command = CHAR_IO_CMD_SET_REQUEST;
@@ -96,7 +92,6 @@ static Return_t usartStatus(CharIOStatus_t *status_) {
   Size_t size = sizeof(CharIOStatus_t);
   Return_t ret = ReturnError;
 
-
   if(OK(xMemAlloc((volatile Addr_t **) &buf, sizeof(CharIOStatus_t)))) {
     ((CharIOStatus_t *) buf)->command = CHAR_IO_CMD_GET_STATUS;
 
@@ -112,8 +107,7 @@ static Return_t usartStatus(CharIOStatus_t *status_) {
 }
 
 
-/* Clean kernel with USART_TX registered, initialised and, if start_, started
- * with USART_CMD_INIT in interrupt mode. */
+/* Clean kernel with USART_TX registered, initialised and, if start_, started with USART_CMD_INIT in interrupt mode. */
 static Base_t usartSetup(const Base_t start_) {
   reset();
 
@@ -132,7 +126,6 @@ static Base_t usartSetup(const Base_t start_) {
 static Size_t heapUsed(void) {
   Size_t used = 0x0u;
 
-
   if(ERROR(xMemGetUsed(&used))) {
     used = (Size_t) -0x1;
   }
@@ -145,7 +138,6 @@ static HalfWord_t kernelLive(void) {
   MemoryRegionStats_t *stats = null;
   HalfWord_t live = 0xFFFFu;
 
-
   if(OK(xMemGetKernelStats(&stats)) && __PointerIsNotNull__(stats)) {
     live = (HalfWord_t) (stats->successfulAllocations - stats->successfulFrees);
     xMemFree(stats);
@@ -155,8 +147,7 @@ static HalfWord_t kernelLive(void) {
 }
 
 
-/* Writes text_ through xDeviceWrite(), which hands the driver a kernel copy
- * that it frees as soon as the driver returns. */
+/* Writes text_ through xDeviceWrite(), which hands the driver a kernel copy that it frees as soon as the driver returns. */
 static Return_t usartWrite(const char *text_, Size_t *size_) {
   *size_ = (Size_t) strlen(text_);
 
@@ -168,7 +159,6 @@ static Return_t usartWrite(const char *text_, Size_t *size_) {
 static Base_t sentIs(const Byte_t *expect_, const HalfWord_t len_) {
   HalfWord_t length = 0xFFFFu;
   const Byte_t *bytes = __USARTSentBytes__(&length);
-
 
   return(((length == len_) && ((0x0u == len_) || (0x0 == memcmp(bytes, expect_, len_)))) ? true : false);
 }
@@ -184,7 +174,6 @@ static void sectionAvailability(void) {
   Size_t size = 0x0u;
   Byte_t *data = null;
 
-
   unit_print("--- USART_TX: xDeviceIsAvailable() ---");
 
   unit_begin("usart avail: registered but not initialised is not available");
@@ -193,18 +182,15 @@ static void sectionAvailability(void) {
   unit_assert_equal(available(USART_UID), false);
   unit_end();
 
-
   unit_begin("usart avail: init alone is not available until USART_CMD_INIT");
   unit_assert_true(usartSetup(false));
   unit_assert_equal(available(USART_UID), false);
   unit_end();
 
-
   unit_begin("usart avail: USART_CMD_INIT makes it available with nothing received");
   unit_assert_true(usartSetup(true));
   unit_assert_equal(available(USART_UID), true);
   unit_end();
-
 
   unit_begin("usart avail: stays available after the last byte is read");
   unit_assert_true(usartSetup(true));
@@ -222,7 +208,6 @@ static void sectionAvailability(void) {
   unit_assert_equal(available(USART_UID), true);
   unit_end();
 
-
   unit_begin("usart avail: stays available while bytes are sent");
   unit_assert_true(usartSetup(true));
   unit_assert_ok(usartWrite("tx", &size));
@@ -231,12 +216,10 @@ static void sectionAvailability(void) {
   unit_assert_equal(available(USART_UID), true);
   unit_end();
 
-
   unit_begin("usart avail: a refused USART_CMD_INIT leaves it unavailable");
   {
     USARTSTMInitConfig_t cfg;
     Byte_t field = 0x0u;
-
 
     for(field = 0x0u; field < 0x4u; field++) {
       unit_assert_true(usartSetup(false));
@@ -265,11 +248,9 @@ static void sectionAvailability(void) {
 
   unit_end();
 
-
   unit_begin("usart avail: a refused USART_CMD_INIT keeps a started device usable");
   {
     USARTSTMInitConfig_t cfg;
-
 
     unit_assert_true(usartSetup(true));
     memset(&cfg, 0x0, sizeof(cfg));
@@ -285,7 +266,6 @@ static void sectionAvailability(void) {
 
   unit_end();
 
-
   unit_begin("usart avail: init discards waiting bytes and clears it");
   unit_assert_true(usartSetup(true));
   receive("zz");
@@ -298,12 +278,10 @@ static void sectionAvailability(void) {
   unit_assert_not_ok(xDeviceSimpleRead(USART_UID, &out));
   unit_end();
 
-
   unit_begin("usart avail: a full buffer stays available and flags an overrun");
   {
     CharIOStatus_t status;
     HalfWord_t i = 0x0u;
-
 
     memset(&status, 0x0, sizeof(status));
     unit_assert_true(usartSetup(true));
@@ -330,12 +308,10 @@ static void sectionTransmit(void) {
   HalfWord_t live = 0x0u;
   Size_t used = 0x0u;
 
-
   unit_print("--- USART_TX: transmit ring ---");
 
-  /* xDeviceWrite() frees its copy of the caller's bytes as soon as the driver
-   * returns, so a driver that starts an interrupt transfer from that copy
-   * sends freed memory. The bytes must be queued in the driver's own ring. */
+  /* xDeviceWrite() frees its copy of the caller's bytes as soon as the driver returns, so a driver that starts an interrupt transfer from that copy sends freed
+   * memory. The bytes must be queued in the driver's own ring. */
   unit_begin("usart tx: an interrupt write is held until the transfer completes");
   unit_assert_true(usartSetup(true));
   live = kernelLive();
@@ -356,7 +332,6 @@ static void sectionTransmit(void) {
   unit_assert_equal(status.txBytesFree, USART_TX_BUFFER_SIZE - 0x1u);
   unit_end();
 
-
   unit_begin("usart tx: the freed copy being reused does not change what is sent");
   unit_assert_true(usartSetup(true));
   unit_assert_ok(usartWrite("hello", &size));
@@ -366,7 +341,6 @@ static void sectionTransmit(void) {
   __USARTTransmitDone__();
   unit_assert_true(sentText("helloZZZZZ"));
   unit_end();
-
 
   unit_begin("usart tx: bytes written during a transfer follow it in order");
   unit_assert_true(usartSetup(true));
@@ -381,19 +355,16 @@ static void sectionTransmit(void) {
   unit_assert_true(sentText("abcdefg"));
   unit_end();
 
-
   unit_begin("usart tx: a completion with nothing in flight sends nothing");
   unit_assert_true(usartSetup(true));
   __USARTTransmitDone__();
   unit_assert_true(sentText(""));
   unit_end();
 
-
   unit_begin("usart tx: a write past the free space is cut to what fits");
   {
     Byte_t *big = null;
     Size_t i = 0x0u;
-
 
     unit_assert_true(usartSetup(true));
     unit_assert_ok(xMemAlloc((volatile Addr_t **) &big, USART_TX_BUFFER_SIZE + 0x10u));
@@ -422,14 +393,12 @@ static void sectionTransmit(void) {
 
   unit_end();
 
-
   unit_begin("usart tx: a write that wraps the ring is sent whole and in order");
   {
     Byte_t *first = null;
     Byte_t *second = null;
     Byte_t *both = null;
     Size_t i = 0x0u;
-
 
     unit_assert_true(usartSetup(true));
     unit_assert_ok(xMemAlloc((volatile Addr_t **) &first, 0x12Cu));
@@ -466,7 +435,6 @@ static void sectionTransmit(void) {
 
   unit_end();
 
-
   unit_begin("usart tx: DMA and non-blocking writes are queued the same way");
   unit_assert_true(usartSetup(true));
   unit_assert_ok(usartMode(CHAR_IO_MODE_DMA));
@@ -479,7 +447,6 @@ static void sectionTransmit(void) {
   unit_assert_true(sentText("dmanb"));
   unit_end();
 
-
   unit_begin("usart tx: a blocking write waits for queued bytes to go first");
   unit_assert_true(usartSetup(true));
   unit_assert_ok(usartWrite("first", &size));
@@ -491,7 +458,6 @@ static void sectionTransmit(void) {
   unit_assert_ok(xDeviceSimpleWrite(USART_UID, '!'));
   unit_assert_true(sentText("firstsecond!"));
   unit_end();
-
 
   unit_begin("usart tx: init drops queued bytes and a late completion sends nothing");
   unit_assert_true(usartSetup(true));
@@ -507,12 +473,10 @@ static void sectionTransmit(void) {
   unit_assert_equal(status.txBytesFree, USART_TX_BUFFER_SIZE - 0x1u);
   unit_end();
 
-
   unit_begin("usart tx: CHARDEV0 output reaches the wire intact");
   {
     CharDeviceConfig_t cfg;
     CharDeviceCommand_t cmd;
-
 
     memset(&cfg, 0x0, sizeof(cfg));
     memset(&cmd, 0x0, sizeof(cmd));
@@ -547,7 +511,6 @@ static void sectionConfig(void) {
   Size_t size = 0x0u;
   Byte_t *data = null;
 
-
   unit_print("--- USART_TX: configuration ---");
 
   unit_begin("usart info: DMA is not offered without a linked DMA channel");
@@ -555,7 +518,6 @@ static void sectionConfig(void) {
   {
     Addr_t *buf = null;
     Size_t infoSize = sizeof(CharIOInfo_t);
-
 
     unit_assert_ok(xMemAlloc((volatile Addr_t **) &buf, sizeof(CharIOInfo_t)));
 
@@ -573,11 +535,9 @@ static void sectionConfig(void) {
 
   unit_end();
 
-
   unit_begin("usart config: CHAR_IO_CMD_SET_PARAMS before USART_CMD_INIT is refused");
   {
     CharIOUARTParams_t params;
-
 
     memset(&params, 0x0, sizeof(params));
     params.command = CHAR_IO_CMD_SET_PARAMS;
@@ -596,7 +556,6 @@ static void sectionConfig(void) {
 
   unit_end();
 
-
   unit_begin("usart: a non-blocking read returns the bytes waiting");
   unit_assert_true(usartSetup(true));
   unit_assert_ok(usartMode(CHAR_IO_MODE_NONBLOCKING));
@@ -613,7 +572,6 @@ static void sectionConfig(void) {
   }
 
   unit_end();
-
 
   unit_begin("usart: a blocking read returns the bytes the interrupt received");
   unit_assert_true(usartSetup(true));
@@ -634,7 +592,6 @@ static void sectionConfig(void) {
   unit_assert_equal(out, 'z');
   unit_assert_not_ok(xDeviceSimpleRead(USART_UID, &out));
   unit_end();
-
 
   unit_begin("usart: an unknown transfer mode is refused for I/O");
   unit_assert_true(usartSetup(true));
@@ -657,7 +614,6 @@ static void sectionDriver(void) {
   Size_t used = 0x0u;
   HalfWord_t live = 0x0u;
 
-
   unit_print("--- USART_TX: driver contract ---");
 
   unit_begin("usart: I/O before USART_CMD_INIT is refused");
@@ -671,7 +627,6 @@ static void sectionDriver(void) {
   unit_assert_null(data);
   unit_end();
 
-
   unit_begin("usart: interrupt read with nothing received returns no data");
   unit_assert_true(usartSetup(true));
   used = heapUsed();
@@ -684,7 +639,6 @@ static void sectionDriver(void) {
   unit_assert_equal(heapUsed(), used);
   unit_assert_equal(kernelLive(), live);
   unit_end();
-
 
   unit_begin("usart: blocking read on POSIX returns no data and leaks nothing");
   unit_assert_true(usartSetup(true));
@@ -700,11 +654,9 @@ static void sectionDriver(void) {
   unit_assert_equal(kernelLive(), live);
   unit_end();
 
-
   unit_begin("usart config: CHAR_IO_CMD_GET_INFO is answered");
   {
     CharIOInfo_t info;
-
 
     memset(&info, 0x0, sizeof(info));
     info.command = CHAR_IO_CMD_GET_INFO;
@@ -714,11 +666,9 @@ static void sectionDriver(void) {
 
   unit_end();
 
-
   unit_begin("usart config: CHAR_IO_CMD_SET_PARAMS is accepted");
   {
     CharIOUARTParams_t params;
-
 
     memset(&params, 0x0, sizeof(params));
     params.command = CHAR_IO_CMD_SET_PARAMS;
@@ -730,11 +680,9 @@ static void sectionDriver(void) {
 
   unit_end();
 
-
   unit_begin("usart config: unknown command and short buffers are refused");
   {
     Byte_t bytes[0x40];
-
 
     memset(bytes, 0x0, sizeof(bytes));
     unit_assert_true(usartSetup(true));
@@ -750,14 +698,11 @@ static void sectionDriver(void) {
 
   unit_end();
 
-
-  /* CHARDEV0 over USART_TX: the two drivers link into one program, and
-   * CHARDEV0 reads what USART_TX received. */
+  /* CHARDEV0 over USART_TX: the two drivers link into one program, and CHARDEV0 reads what USART_TX received. */
   unit_begin("usart: CHARDEV0 reads bytes received by USART_TX");
   {
     CharDeviceConfig_t cfg;
     CharDeviceCommand_t cmd;
-
 
     memset(&cfg, 0x0, sizeof(cfg));
     memset(&cmd, 0x0, sizeof(cmd));

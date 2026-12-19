@@ -110,6 +110,7 @@
       Word_t bytesWritten;
       Word_t bytesRead;
       Base_t available;
+
       Return_t (*init)(struct Device_s *device_);
       Return_t (*config)(struct Device_s *device_, Size_t *size_, Addr_t *config_);
       Return_t (*read)(struct Device_s *device_, Size_t *size_, Addr_t **data_);
@@ -118,7 +119,7 @@
       Return_t (*simple_write)(struct Device_s *device_, Byte_t data_);
       struct Device_s *next;
     } Device_t;
-  #endif
+  #endif /* ifndef DEVICE_T_ */
   #ifndef TASKNOTIFICATION_T_
     #define TASKNOTIFICATION_T_
     typedef struct TaskNotification_s {
@@ -148,7 +149,7 @@
       Word_t successfulFrees;
       Word_t minimumEverFreeBytesRemaining;
     } MemoryRegionStats_t;
-  #endif
+  #endif /* ifndef MEMORYREGIONSTATS_T_ */
   #ifndef TASKINFO_T_
     #define TASKINFO_T_
     typedef struct TaskInfo_s {
@@ -179,7 +180,7 @@
       Base_t numberOfTasks;
       Base_t littleEndian;
     } SystemInfo_t;
-  #endif
+  #endif /* ifndef SYSTEMINFO_T_ */
   #ifndef TASK_T_
     #define TASK_T_
     typedef struct Task_s {
@@ -188,6 +189,7 @@
       Byte_t name[CONFIG_TASK_NAME_BYTES];
       TaskState_t state;
       TaskParm_t *taskParameter;
+
       void (*callback)(struct Task_s *task_, TaskParm_t *parm_);
       Base_t notificationBytes;
       Base_t notificationPending;
@@ -202,7 +204,7 @@
     #endif
       struct Task_s *next;
     } Task_t;
-  #endif
+  #endif /* ifndef TASK_T_ */
   #ifndef TASKLIST_T_
     #define TASKLIST_T_
     typedef struct TaskList_s {
@@ -292,7 +294,7 @@
       Base_t mounted;
       Word_t clusterCount;
     } Volume_t;
-  #endif
+  #endif /* ifndef VOLUME_T_ */
   #ifndef FILE_T_
     #define FILE_T_
     typedef struct File_s {
@@ -311,7 +313,7 @@
       Word_t entryCluster;
       Word_t entryOffset;
     } File_t;
-  #endif
+  #endif /* ifndef FILE_T_ */
   #ifndef DIRENTRY_T_
     #define DIRENTRY_T_
     typedef struct DirEntry_s {
@@ -324,7 +326,7 @@
       Base_t isHidden;
       Base_t isSystem;
     } DirEntry_t;
-  #endif
+  #endif /* ifndef DIRENTRY_T_ */
   #ifndef DIR_T_
     #define DIR_T_
     typedef struct Dir_s {
@@ -337,7 +339,7 @@
       Word_t firstCluster;
       struct Dir_s *next;
     } Dir_t;
-  #endif
+  #endif /* ifndef DIR_T_ */
   #ifndef VOLUMEINFO_T_
     #define VOLUMEINFO_T_
     typedef struct VolumeInfo_s {
@@ -350,7 +352,7 @@
       Byte_t sectorsPerCluster;
       Word_t bytesPerCluster;
     } VolumeInfo_t;
-  #endif
+  #endif /* ifndef VOLUMEINFO_T_ */
   #if defined(CONFIG_ENABLE_IO_SUBSYSTEM)
     #ifndef BLOCKDEVICECOMMAND_T_
       #define BLOCKDEVICECOMMAND_T_
@@ -362,4 +364,4 @@
       } BlockDeviceCommand_t;
     #endif
   #endif
-#endif
+#endif /* ifndef TYPES_H_ */

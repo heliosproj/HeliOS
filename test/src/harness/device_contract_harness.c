@@ -36,8 +36,7 @@
 #include "ramdisk_driver.h"
 
 
-/* ramdisk_driver.h is included last, so DEVICE_UID is RAMDISK0's UID here.
- * Capture it now so later headers cannot change it. */
+/* ramdisk_driver.h is included last, so DEVICE_UID is RAMDISK0's UID here. Capture it now so later headers cannot change it. */
 static const HalfWord_t ramdiskUid = DEVICE_UID;
 
 
@@ -50,8 +49,7 @@ static const HalfWord_t ramdiskUid = DEVICE_UID;
 #define PROBE_UID_UNKNOWN 0x0C03u
 #define PROBE_UID_HIGHEST 0xFFFFu
 #define PROBE_CAPTURE_BYTES 0x1000u
-#define PROBE_PAYLOAD_BYTES 0x25u /* 37, deliberately not a multiple of the
-                                   * memory alignment */
+#define PROBE_PAYLOAD_BYTES 0x25u /* 37, deliberately not a multiple of the memory alignment */
 #define PROBE_LARGE_BYTES 0xFA0u /* 4000 */
 #define PROBE_SMALL_BYTES 0x0Cu /* 12 */
 #define PROBE_PARTIAL_BYTES 0x05u
@@ -66,6 +64,7 @@ static const HalfWord_t ramdiskUid = DEVICE_UID;
 #define PROBE_BAD_STATE 0x7F
 #define PROBE_SIMPLE_BYTE 0x42u
 #define PROBE_BYTE_VALUES 0x100u
+
 /* What PROBE's read callback hands back to the kernel */
 #define PROBE_READ_KERNEL 0x00u /* a kernel buffer with readSize bytes */
 #define PROBE_READ_ZERO_ALLOC 0x01u /* a kernel buffer but a size of zero */
@@ -82,6 +81,7 @@ static const HalfWord_t ramdiskUid = DEVICE_UID;
 #define PROBE_CMD_READ_WRITE 'b'
 #define PROBE_CMD_AVAILABLE 'A'
 #define PROBE_CMD_UNAVAILABLE 'a'
+
 /* How PROBE's self-register function misbehaves */
 #define PROBE_LIE_NONE 0x00u
 #define PROBE_LIE_OK_NOTHING 0x01u /* returns OK, registers nothing */
@@ -96,11 +96,13 @@ static const HalfWord_t ramdiskUid = DEVICE_UID;
 #define PROBE_NULL_SIMPLE_READ 0x05u
 #define PROBE_NULL_SIMPLE_WRITE 0x06u
 #define PROBE_NULL_NAME 0x07u
+
 /* CONIO */
 #define CONIO_UID 0x0300u
 #define CONIO_IN_BYTES 0x1000u
 #define CONIO_OUT_BYTES 0x8000u
 #define CONIO_RUN_LIMIT 0x4000u
+
 /* Console */
 #define CON_FS_LABEL "HELIOS     "
 #define CON_TEXT_FILE "/hello.txt"
@@ -194,7 +196,6 @@ static ProbeSlot_t *probeSlot(const Device_t *device_) {
 static Return_t probeInit(Device_t *device_) {
   ProbeSlot_t *p = probeSlot(device_);
 
-
   p->initCalls++;
   p->lastDevice = device_;
 
@@ -210,7 +211,6 @@ static Return_t probeConfig(Device_t *device_, Size_t *size_, Addr_t *config_) {
   ProbeSlot_t *p = probeSlot(device_);
   Byte_t *cfg = (Byte_t *) config_;
   Size_t i = 0x0u;
-
 
   p->configCalls++;
   p->lastDevice = device_;
@@ -229,41 +229,40 @@ static Return_t probeConfig(Device_t *device_, Size_t *size_, Addr_t *config_) {
   if(PROBE_CFG_COMMAND == p->configMode) {
     if(__PointerIsNotNull__(device_)) {
       switch(cfg[0x0u]) {
-        case PROBE_CMD_SUSPEND:
-          device_->state = DeviceStateSuspended;
-          break;
+      case PROBE_CMD_SUSPEND:
+        device_->state = DeviceStateSuspended;
+        break;
 
-        case PROBE_CMD_RESUME:
-          device_->state = DeviceStateRunning;
-          break;
+      case PROBE_CMD_RESUME:
+        device_->state = DeviceStateRunning;
+        break;
 
-        case PROBE_CMD_READ_ONLY:
-          device_->mode = DeviceModeReadOnly;
-          break;
+      case PROBE_CMD_READ_ONLY:
+        device_->mode = DeviceModeReadOnly;
+        break;
 
-        case PROBE_CMD_WRITE_ONLY:
-          device_->mode = DeviceModeWriteOnly;
-          break;
+      case PROBE_CMD_WRITE_ONLY:
+        device_->mode = DeviceModeWriteOnly;
+        break;
 
-        case PROBE_CMD_READ_WRITE:
-          device_->mode = DeviceModeReadWrite;
-          break;
+      case PROBE_CMD_READ_WRITE:
+        device_->mode = DeviceModeReadWrite;
+        break;
 
-        case PROBE_CMD_AVAILABLE:
-          device_->available = true;
-          break;
+      case PROBE_CMD_AVAILABLE:
+        device_->available = true;
+        break;
 
-        case PROBE_CMD_UNAVAILABLE:
-          device_->available = false;
-          break;
+      case PROBE_CMD_UNAVAILABLE:
+        device_->available = false;
+        break;
 
-        default:
-          break;
+      default:
+        break;
       }
     }
   } else {
-    /* The driver answers by inverting every byte it was given, but it never
-     * writes past the size it was handed. */
+    /* The driver answers by inverting every byte it was given, but it never writes past the size it was handed. */
     for(i = 0x0u; i < *size_; i++) {
       cfg[i] = (Byte_t) ~cfg[i];
     }
@@ -282,7 +281,6 @@ static Return_t probeRead(Device_t *device_, Size_t *size_, Addr_t **data_) {
   Byte_t *buf = null;
   Size_t i = 0x0u;
 
-
   p->readCalls++;
   p->lastDevice = device_;
 
@@ -292,8 +290,7 @@ static Return_t probeRead(Device_t *device_, Size_t *size_, Addr_t **data_) {
 
   p->lastReadRequest = *size_;
 
-  /* A well behaved driver that fails allocates nothing. A careless one may
-   * still have written its size first. */
+  /* A well behaved driver that fails allocates nothing. A careless one may still have written its size first. */
   if(ERROR(p->readResult)) {
     if(0x0u < p->failSizeOut) {
       *size_ = p->failSizeOut;
@@ -303,49 +300,49 @@ static Return_t probeRead(Device_t *device_, Size_t *size_, Addr_t **data_) {
   }
 
   switch(p->readMode) {
-    case PROBE_READ_KERNEL:
+  case PROBE_READ_KERNEL:
 
-      if(ERROR(__KernelAllocateMemory__((volatile Addr_t **) &buf, p->readSize)) || __PointerIsNull__(buf)) {
-        return(ReturnError);
-      }
+    if(ERROR(__KernelAllocateMemory__((volatile Addr_t **) &buf, p->readSize)) || __PointerIsNull__(buf)) {
+      return(ReturnError);
+    }
 
-      for(i = 0x0u; i < p->readSize; i++) {
-        buf[i] = pat(i, p->readSeed);
-      }
+    for(i = 0x0u; i < p->readSize; i++) {
+      buf[i] = pat(i, p->readSeed);
+    }
 
-      *data_ = (Addr_t *) buf;
-      *size_ = p->readSize;
-      break;
+    *data_ = (Addr_t *) buf;
+    *size_ = p->readSize;
+    break;
 
-    case PROBE_READ_ZERO_ALLOC:
+  case PROBE_READ_ZERO_ALLOC:
 
-      if(ERROR(__KernelAllocateMemory__((volatile Addr_t **) &buf, PROBE_ZERO_ALLOC_BYTES)) || __PointerIsNull__(buf)) {
-        return(ReturnError);
-      }
+    if(ERROR(__KernelAllocateMemory__((volatile Addr_t **) &buf, PROBE_ZERO_ALLOC_BYTES)) || __PointerIsNull__(buf)) {
+      return(ReturnError);
+    }
 
-      *data_ = (Addr_t *) buf;
-      *size_ = 0x0u;
-      break;
+    *data_ = (Addr_t *) buf;
+    *size_ = 0x0u;
+    break;
 
-    case PROBE_READ_NULL:
-      *data_ = null;
-      *size_ = p->readSize;
-      break;
+  case PROBE_READ_NULL:
+    *data_ = null;
+    *size_ = p->readSize;
+    break;
 
-    case PROBE_READ_STATIC:
+  case PROBE_READ_STATIC:
 
-      for(i = 0x0u; (i < p->readSize) && (i < PROBE_CAPTURE_BYTES); i++) {
-        probeStatic[i] = pat(i, p->readSeed);
-      }
+    for(i = 0x0u; (i < p->readSize) && (i < PROBE_CAPTURE_BYTES); i++) {
+      probeStatic[i] = pat(i, p->readSeed);
+    }
 
-      *data_ = (Addr_t *) probeStatic;
-      *size_ = p->readSize;
-      break;
+    *data_ = (Addr_t *) probeStatic;
+    *size_ = p->readSize;
+    break;
 
-    default:
-      *data_ = null;
-      *size_ = 0x0u;
-      break;
+  default:
+    *data_ = null;
+    *size_ = 0x0u;
+    break;
   }
 
   return(ReturnOK);
@@ -356,7 +353,6 @@ static Return_t probeWrite(Device_t *device_, Size_t *size_, Addr_t *data_) {
   ProbeSlot_t *p = probeSlot(device_);
   Byte_t *bytes = (Byte_t *) data_;
   Size_t i = 0x0u;
-
 
   p->writeCalls++;
   p->lastDevice = device_;
@@ -396,7 +392,6 @@ static Return_t probeWrite(Device_t *device_, Size_t *size_, Addr_t *data_) {
 static Return_t probeSimpleRead(Device_t *device_, Byte_t *data_) {
   ProbeSlot_t *p = probeSlot(device_);
 
-
   p->simpleReadCalls++;
   p->lastDevice = device_;
 
@@ -410,7 +405,6 @@ static Return_t probeSimpleRead(Device_t *device_, Byte_t *data_) {
 
 static Return_t probeSimpleWrite(Device_t *device_, Byte_t data_) {
   ProbeSlot_t *p = probeSlot(device_);
-
 
   p->simpleWriteCalls++;
   p->lastDevice = device_;
@@ -432,42 +426,41 @@ static Return_t probeRegisterOne(const HalfWord_t uid_) {
   Return_t (*simpleWriteFn)(Device_t *, Byte_t) = probeSimpleWrite;
   const Byte_t *name = probeName;
 
-
   if(__PointerIsNotNull__(reg.nameOverride)) {
     name = reg.nameOverride;
   }
 
   switch(reg.nullItem) {
-    case PROBE_NULL_INIT:
-      initFn = 0;
-      break;
+  case PROBE_NULL_INIT:
+    initFn = 0;
+    break;
 
-    case PROBE_NULL_CONFIG:
-      configFn = 0;
-      break;
+  case PROBE_NULL_CONFIG:
+    configFn = 0;
+    break;
 
-    case PROBE_NULL_READ:
-      readFn = 0;
-      break;
+  case PROBE_NULL_READ:
+    readFn = 0;
+    break;
 
-    case PROBE_NULL_WRITE:
-      writeFn = 0;
-      break;
+  case PROBE_NULL_WRITE:
+    writeFn = 0;
+    break;
 
-    case PROBE_NULL_SIMPLE_READ:
-      simpleReadFn = 0;
-      break;
+  case PROBE_NULL_SIMPLE_READ:
+    simpleReadFn = 0;
+    break;
 
-    case PROBE_NULL_SIMPLE_WRITE:
-      simpleWriteFn = 0;
-      break;
+  case PROBE_NULL_SIMPLE_WRITE:
+    simpleWriteFn = 0;
+    break;
 
-    case PROBE_NULL_NAME:
-      name = null;
-      break;
+  case PROBE_NULL_NAME:
+    name = null;
+    break;
 
-    default:
-      break;
+  default:
+    break;
   }
 
   return(__RegisterDevice__(uid_, name, reg.state, reg.mode, initFn, configFn, readFn, writeFn, simpleReadFn, simpleWriteFn));
@@ -476,7 +469,6 @@ static Return_t probeRegisterOne(const HalfWord_t uid_) {
 
 static Return_t PROBE_self_register(void) {
   Return_t ret = ReturnError;
-
 
   reg.calls++;
 
@@ -501,7 +493,6 @@ static Return_t PROBE_self_register(void) {
 static void probeSetName(const Byte_t first_) {
   Size_t i = 0x0u;
 
-
   for(i = 0x0u; i < CONFIG_DEVICE_NAME_BYTES; i++) {
     probeName[i] = (Byte_t) (first_ + (Byte_t) i);
   }
@@ -510,7 +501,6 @@ static void probeSetName(const Byte_t first_) {
 
 static void probeClear(void) {
   Size_t i = 0x0u;
-
 
   memset(probe, 0x0, sizeof(probe));
 
@@ -539,8 +529,7 @@ static void probeClear(void) {
 }
 
 
-/* Clean kernel with PROBE registered as PROBE_UID_A in the given state and
- * mode. Returns true when the registration succeeded. */
+/* Clean kernel with PROBE registered as PROBE_UID_A in the given state and mode. Returns true when the registration succeeded. */
 static Base_t setupA(const DeviceState_t state_, const DeviceMode_t mode_) {
   reset();
   probeClear();
@@ -561,7 +550,6 @@ static Base_t setupRunningA(void) {
 static Base_t setupAB(void) {
   Base_t ok = setupRunningA();
 
-
   reg.uid = PROBE_UID_B;
   ok = (ok && OK(xDeviceRegisterDevice(PROBE_self_register))) ? true : false;
   reg.uid = PROBE_UID_A;
@@ -572,7 +560,6 @@ static Base_t setupAB(void) {
 
 static Device_t *findDevice(const HalfWord_t uid_) {
   Device_t *device = null;
-
 
   if(OK(__DeviceListFind__(uid_, &device))) {
     return(device);
@@ -587,7 +574,6 @@ static HalfWord_t kernelLive(void) {
   MemoryRegionStats_t *stats = null;
   HalfWord_t live = 0xFFFFu;
 
-
   if(OK(xMemGetKernelStats(&stats)) && __PointerIsNotNull__(stats)) {
     live = (HalfWord_t) (stats->successfulAllocations - stats->successfulFrees);
     xMemFree(stats);
@@ -601,7 +587,6 @@ static HalfWord_t kernelLive(void) {
 static Size_t heapUsed(void) {
   Size_t used = 0x0u;
 
-
   if(ERROR(xMemGetUsed(&used))) {
     used = (Size_t) -0x1;
   }
@@ -613,7 +598,6 @@ static Size_t heapUsed(void) {
 static Byte_t *heapPattern(const Size_t size_, const Byte_t seed_) {
   Byte_t *buf = null;
   Size_t i = 0x0u;
-
 
   if(OK(xMemAlloc((volatile Addr_t **) &buf, size_)) && __PointerIsNotNull__(buf)) {
     for(i = 0x0u; i < size_; i++) {
@@ -627,7 +611,6 @@ static Byte_t *heapPattern(const Size_t size_, const Byte_t seed_) {
 
 static Base_t isPattern(const Byte_t *buf_, const Size_t size_, const Byte_t seed_) {
   Size_t i = 0x0u;
-
 
   if(__PointerIsNull__(buf_)) {
     return(false);
@@ -646,7 +629,6 @@ static Base_t isPattern(const Byte_t *buf_, const Size_t size_, const Byte_t see
 static Base_t isInvertedPattern(const Byte_t *buf_, const Size_t size_, const Byte_t seed_) {
   Size_t i = 0x0u;
 
-
   if(__PointerIsNull__(buf_)) {
     return(false);
   }
@@ -663,7 +645,6 @@ static Base_t isInvertedPattern(const Byte_t *buf_, const Size_t size_, const By
 
 static Base_t isFilled(const Byte_t *buf_, const Size_t size_, const Byte_t value_) {
   Size_t i = 0x0u;
-
 
   if(__PointerIsNull__(buf_)) {
     return(false);
@@ -703,7 +684,6 @@ static Byte_t conioName[CONFIG_DEVICE_NAME_BYTES];
 static void conioAppend(const Byte_t *bytes_, const Size_t size_) {
   Size_t i = 0x0u;
 
-
   for(i = 0x0u; (i < size_) && (conio.outLen < CONIO_OUT_BYTES); i++) {
     conio.out[conio.outLen++] = bytes_[i];
   }
@@ -723,7 +703,6 @@ static Return_t conioInit(Device_t *device_) {
 
 static Return_t conioConfig(Device_t *device_, Size_t *size_, Addr_t *config_) {
   CharIOStatus_t *status = null;
-
 
   (void) device_;
   conio.configCalls++;
@@ -753,7 +732,6 @@ static Return_t conioRead(Device_t *device_, Size_t *size_, Addr_t **data_) {
   Byte_t *buf = null;
   Size_t n = 0x0u;
   Size_t i = 0x0u;
-
 
   conio.readCalls++;
 
@@ -833,19 +811,17 @@ static Return_t conioSimpleWrite(Device_t *device_, Byte_t data_) {
 static Return_t CONIO_self_register(void) {
   Size_t i = 0x0u;
 
-
   for(i = 0x0u; i < CONFIG_DEVICE_NAME_BYTES; i++) {
     conioName[i] = (Byte_t) ('c' + (Byte_t) i);
   }
 
   return(__RegisterDevice__(CONIO_UID, conioName, DeviceStateRunning, DeviceModeReadWrite, conioInit, conioConfig, conioRead, conioWrite, conioSimpleRead,
-    conioSimpleWrite));
+         conioSimpleWrite));
 }
 
 
 static void conioInput(const char *text_) {
   Size_t i = 0x0u;
-
 
   while((0x0 != text_[i]) && (conio.inLen < CONIO_IN_BYTES)) {
     conio.in[conio.inLen++] = (Byte_t) text_[i++];
@@ -855,7 +831,6 @@ static void conioInput(const char *text_) {
 
 static void conioInputBytes(const Byte_t *bytes_, const Size_t size_) {
   Size_t i = 0x0u;
-
 
   for(i = 0x0u; (i < size_) && (conio.inLen < CONIO_IN_BYTES); i++) {
     conio.in[conio.inLen++] = bytes_[i];
@@ -880,7 +855,6 @@ static Base_t charDevAttach(void) {
   Size_t size = sizeof(CharDeviceConfig_t);
   Base_t ok = false;
 
-
   if(OK(xMemAlloc((volatile Addr_t **) &cfg, sizeof(CharDeviceConfig_t))) && __PointerIsNotNull__(cfg)) {
     cfg->command = CHAR_CMD_CONFIG;
     cfg->ioDriverUID = CONIO_UID;
@@ -897,13 +871,10 @@ static Base_t charDevAttach(void) {
 }
 
 
-/* Clean kernel with CONIO and CHARDEV0 registered and initialized. CONIO is
- * registered before CHARDEV0 on purpose: console.c caches the CHARDEV0 device
- * pointer in a static that __ConsoleStateClear__() does not clear, so CHARDEV0
- * must land at the same kernel address as in console_harness.c. */
+/* Clean kernel with CONIO and CHARDEV0 registered and initialized. CONIO is registered before CHARDEV0 on purpose: console.c caches the CHARDEV0 device pointer
+ * in a static that __ConsoleStateClear__() does not clear, so CHARDEV0 must land at the same kernel address as in console_harness.c. */
 static Base_t charDevSetup(const Base_t attach_) {
   Base_t ok = true;
-
 
   reset();
   memset(&conio, 0x0, sizeof(conio));
@@ -925,7 +896,6 @@ static Base_t blockDevSetup(void) {
   BlockDeviceConfig_t *cfg = null;
   Size_t size = sizeof(BlockDeviceConfig_t);
   Base_t ok = true;
-
 
   ok = (ok && OK(xDeviceRegisterDevice(RAMDISK0_self_register))) ? true : false;
   ok = (ok && OK(xDeviceInitDevice(ramdiskUid))) ? true : false;
@@ -952,7 +922,6 @@ static Base_t fsMakeFile(Volume_t *volume_, const char *path_, const Byte_t *dat
   File_t *file = null;
   Base_t ok = false;
 
-
   if(OK(xFileOpen(&file, volume_, (const Byte_t *) path_, FS_MODE_CREATE | FS_MODE_WRITE))) {
     ok = true;
 
@@ -967,13 +936,11 @@ static Base_t fsMakeFile(Volume_t *volume_, const char *path_, const Byte_t *dat
 }
 
 
-/* Creating a file and closing it without writing does not leave a file
- * behind in this FAT implementation (see the fs tests), so an empty file is
- * made by writing one byte and truncating it away. */
+/* Creating a file and closing it without writing does not leave a file behind in this FAT implementation (see the fs tests), so an empty file is made by
+ * writing one byte and truncating it away. */
 static Base_t fsMakeEmptyFile(Volume_t *volume_, const char *path_) {
   File_t *file = null;
   Base_t ok = fsMakeFile(volume_, path_, (const Byte_t *) "x", 0x1u);
-
 
   if(ok && OK(xFileOpen(&file, volume_, (const Byte_t *) path_, FS_MODE_WRITE))) {
     ok = OK(xFileTruncate(file, 0x0u)) ? true : false;
@@ -994,7 +961,6 @@ static Base_t fsPopulate(void) {
   Volume_t *volume = null;
   Size_t i = 0x0u;
   Base_t ok = true;
-
 
   for(i = 0x0u; i < (CON_BIG_BYTES - 0x1u); i++) {
     conBigBody[i] = (Byte_t) ('A' + (i % 0x1Au));
@@ -1022,7 +988,6 @@ static Base_t fsPopulate(void) {
 static void conRun(void) {
   Word_t guard = 0x0u;
 
-
   vConsoleTask(null, null);
 
   while((conio.inPos < conio.inLen) && (guard < CONIO_RUN_LIMIT)) {
@@ -1032,12 +997,10 @@ static void conRun(void) {
 }
 
 
-/* Clean console attached to CONIO through CHARDEV0, optionally with a
- * formatted and populated FAT volume, connected (banner shown) and with the
- * captured output cleared. */
+/* Clean console attached to CONIO through CHARDEV0, optionally with a formatted and populated FAT volume, connected (banner shown) and with the captured output
+ * cleared. */
 static Base_t conSetup(const Base_t withFs_) {
   Base_t ok = charDevSetup(true);
-
 
   if(withFs_) {
     ok = (ok && blockDevSetup()) ? true : false;
@@ -1073,7 +1036,6 @@ static Word_t countOf(const char *hay_, const char *needle_) {
   const char *cursor = hay_;
   Size_t len = strlen(needle_);
 
-
   if(0x0u == len) {
     return(0x0u);
   }
@@ -1095,7 +1057,6 @@ static Base_t hasNoCase(const char *hay_, const char *needle_) {
   Size_t needleLen = strlen(needle_);
   char a = 0x0;
   char b = 0x0;
-
 
   if(needleLen > hayLen) {
     return(false);
@@ -1137,11 +1098,9 @@ static const Byte_t shortName[0x3u] = {
 };
 
 
-/* Registers PROBE_UID_A with one argument replaced by null and checks the
- * registration was refused without side effects. */
+/* Registers PROBE_UID_A with one argument replaced by null and checks the registration was refused without side effects. */
 static void regNullItem(const Byte_t item_) {
   HalfWord_t live = 0x0u;
-
 
   reset();
   probeClear();
@@ -1151,6 +1110,7 @@ static void regNullItem(const Byte_t item_) {
   unit_assert_equal(reg.calls, 0x1u);
   unit_assert_null(findDevice(PROBE_UID_A));
   unit_assert_equal(kernelLive(), live);
+
   /* A rejected registration must not block a correct one. */
   reg.nullItem = PROBE_NULL_NONE;
   unit_assert_ok(xDeviceRegisterDevice(PROBE_self_register));
@@ -1169,7 +1129,6 @@ static void sectionRegistration(void) {
   Base_t sameName = false;
   Base_t res = false;
 
-
   unit_begin("dev reg: null self-register function is rejected");
   reset();
   probeClear();
@@ -1179,7 +1138,6 @@ static void sectionRegistration(void) {
   unit_assert_null(findDevice(PROBE_UID_A));
   unit_end();
 
-
   unit_begin("dev reg: valid driver is registered once and found");
   unit_assert_true(setupRunningA());
   unit_assert_equal(reg.calls, 0x1u);
@@ -1188,7 +1146,6 @@ static void sectionRegistration(void) {
   unit_assert_equal(dev->uid, PROBE_UID_A);
   unit_assert_null(findDevice(PROBE_UID_UNKNOWN));
   unit_end();
-
 
   unit_begin("dev reg: error from self-register is propagated");
   reset();
@@ -1200,7 +1157,6 @@ static void sectionRegistration(void) {
   unit_assert_equal(kernelLive(), live);
   unit_assert_null(findDevice(PROBE_UID_A));
   unit_end();
-
 
   unit_begin("dev reg: duplicate UID is rejected, first device kept");
   unit_assert_true(setupRunningA());
@@ -1217,7 +1173,6 @@ static void sectionRegistration(void) {
   unit_assert_equal(probe[0x0u].simpleWriteCalls, 0x1u);
   unit_end();
 
-
   unit_begin("dev reg: UID zero is rejected");
   reset();
   probeClear();
@@ -1228,44 +1183,35 @@ static void sectionRegistration(void) {
   unit_assert_not_ok(xDeviceIsAvailable(0x0u, &res));
   unit_end();
 
-
   unit_begin("dev reg: null name is rejected");
   regNullItem(PROBE_NULL_NAME);
   unit_end();
-
 
   unit_begin("dev reg: null init callback is rejected");
   regNullItem(PROBE_NULL_INIT);
   unit_end();
 
-
   unit_begin("dev reg: null config callback is rejected");
   regNullItem(PROBE_NULL_CONFIG);
   unit_end();
-
 
   unit_begin("dev reg: null read callback is rejected");
   regNullItem(PROBE_NULL_READ);
   unit_end();
 
-
   unit_begin("dev reg: null write callback is rejected");
   regNullItem(PROBE_NULL_WRITE);
   unit_end();
-
 
   unit_begin("dev reg: null simple read callback is rejected");
   regNullItem(PROBE_NULL_SIMPLE_READ);
   unit_end();
 
-
   unit_begin("dev reg: null simple write callback is rejected");
   regNullItem(PROBE_NULL_SIMPLE_WRITE);
   unit_end();
 
-
-  /* probeName is exactly CONFIG_DEVICE_NAME_BYTES long with no terminator,
-   * the length config.h says names "should be exactly". */
+  /* probeName is exactly CONFIG_DEVICE_NAME_BYTES long with no terminator, the length config.h says names "should be exactly". */
   unit_begin("dev reg: full-length name is stored byte for byte");
   unit_assert_true(setupRunningA());
   dev = findDevice(PROBE_UID_A);
@@ -1281,11 +1227,8 @@ static void sectionRegistration(void) {
   unit_assert_true(sameName);
   unit_end();
 
-
-  /* config.h: CONFIG_DEVICE_NAME_BYTES "determines the maximum length of these
-   * names including the null terminator", so a shorter name is valid. The name
-   * buffer here is exactly three bytes long; reading past it is a bug that
-   * AddressSanitizer reports. */
+  /* config.h: CONFIG_DEVICE_NAME_BYTES "determines the maximum length of these names including the null terminator", so a shorter name is valid. The name
+   * buffer here is exactly three bytes long; reading past it is a bug that AddressSanitizer reports. */
   unit_begin("dev reg: short name is stored without over-reading it");
   reset();
   probeClear();
@@ -1301,7 +1244,6 @@ static void sectionRegistration(void) {
   }
 
   unit_end();
-
 
   unit_begin("dev reg: initial state and mode are stored");
   unit_assert_true(setupA(DeviceStateSuspended, DeviceModeReadOnly));
@@ -1319,7 +1261,6 @@ static void sectionRegistration(void) {
   unit_assert_equal(dev->mode, DeviceModeWriteOnly);
   unit_end();
 
-
   unit_begin("dev reg: new device has zero counters, not available");
   unit_assert_true(setupRunningA());
   dev = findDevice(PROBE_UID_A);
@@ -1331,7 +1272,6 @@ static void sectionRegistration(void) {
   unit_assert_false(res);
   unit_end();
 
-
   unit_begin("dev reg: registration calls no driver callback");
   unit_assert_true(setupRunningA());
   unit_assert_equal(probe[0x0u].initCalls, 0x0u);
@@ -1342,10 +1282,8 @@ static void sectionRegistration(void) {
   unit_assert_equal(probe[0x0u].simpleWriteCalls, 0x0u);
   unit_end();
 
-
-  /* HeliOS.h: "ReturnOK if the device was successfully registered". A
-   * self-register function that reports success without registering anything
-   * has not registered a device. */
+  /* HeliOS.h: "ReturnOK if the device was successfully registered". A self-register function that reports success without registering anything has not
+   * registered a device. */
   unit_begin("dev reg: OK from driver that registered nothing fails");
   reset();
   probeClear();
@@ -1353,7 +1291,6 @@ static void sectionRegistration(void) {
   unit_assert_not_ok(xDeviceRegisterDevice(PROBE_self_register));
   unit_assert_null(findDevice(PROBE_UID_A));
   unit_end();
-
 
   unit_begin("dev reg: highest UID 0xFFFF works end to end");
   reset();
@@ -1365,7 +1302,6 @@ static void sectionRegistration(void) {
   unit_assert_equal(probe[0x0u].simpleWrittenLen, 0x1u);
   unit_assert_equal(probe[0x0u].simpleWritten[0x0u], PROBE_SIMPLE_BYTE);
   unit_end();
-
 
   unit_begin("dev reg: calls are routed to the device with that UID");
   unit_assert_true(setupAB());
@@ -1379,7 +1315,6 @@ static void sectionRegistration(void) {
   unit_assert_true(probe[0x1u].lastDevice == findDevice(PROBE_UID_B));
   unit_end();
 
-
   unit_begin("dev reg: driver may register two devices at once");
   reset();
   probeClear();
@@ -1388,7 +1323,6 @@ static void sectionRegistration(void) {
   unit_assert_not_null(findDevice(PROBE_UID_A));
   unit_assert_not_null(findDevice(PROBE_UID_B));
   unit_end();
-
 
   unit_begin("dev reg: kernel memory exhaustion fails cleanly");
   reset();
@@ -1427,7 +1361,6 @@ static void sectionRegistration(void) {
 static Byte_t *heapBytes(const Size_t size_, const Byte_t first_) {
   Byte_t *buf = null;
 
-
   if(OK(xMemAlloc((volatile Addr_t **) &buf, size_)) && __PointerIsNotNull__(buf)) {
     buf[0x0u] = first_;
   }
@@ -1441,7 +1374,6 @@ static Return_t probeCommand(const HalfWord_t uid_, const Byte_t command_) {
   Byte_t *buf = heapBytes(0x1u, command_);
   Size_t size = 0x1u;
   Return_t ret = ReturnError;
-
 
   if(__PointerIsNotNull__(buf)) {
     ret = xDeviceConfigDevice(uid_, &size, (Addr_t *) buf);
@@ -1457,12 +1389,10 @@ static void sectionAvailable(void) {
   HalfWord_t live = 0x0u;
   Size_t used = 0x0u;
 
-
   unit_begin("dev avail: null result pointer is rejected");
   unit_assert_true(setupRunningA());
   unit_assert_not_ok(xDeviceIsAvailable(PROBE_UID_A, null));
   unit_end();
-
 
   unit_begin("dev avail: unknown UID is rejected, result untouched");
   unit_assert_true(setupRunningA());
@@ -1471,7 +1401,6 @@ static void sectionAvailable(void) {
   unit_assert_equal(res, PROBE_SENTINEL);
   unit_end();
 
-
   unit_begin("dev avail: UID zero is rejected, result untouched");
   unit_assert_true(setupRunningA());
   res = PROBE_SENTINEL;
@@ -1479,14 +1408,12 @@ static void sectionAvailable(void) {
   unit_assert_equal(res, PROBE_SENTINEL);
   unit_end();
 
-
   unit_begin("dev avail: query with no devices registered fails");
   reset();
   res = PROBE_SENTINEL;
   unit_assert_not_ok(xDeviceIsAvailable(PROBE_UID_A, &res));
   unit_assert_equal(res, PROBE_SENTINEL);
   unit_end();
-
 
   unit_begin("dev avail: reports the value the driver init sets");
   unit_assert_true(setupRunningA());
@@ -1496,7 +1423,6 @@ static void sectionAvailable(void) {
   unit_assert_ok(xDeviceIsAvailable(PROBE_UID_A, &res));
   unit_assert_true(res);
   unit_end();
-
 
   unit_begin("dev avail: follows driver changes made later");
   unit_assert_true(setupRunningA());
@@ -1511,7 +1437,6 @@ static void sectionAvailable(void) {
   unit_assert_false(res);
   unit_end();
 
-
   unit_begin("dev avail: is tracked per device");
   unit_assert_true(setupAB());
   probe[0x1u].configMode = PROBE_CFG_COMMAND;
@@ -1524,14 +1449,12 @@ static void sectionAvailable(void) {
   unit_assert_true(res);
   unit_end();
 
-
   unit_begin("dev avail: suspended device can still be queried");
   unit_assert_true(setupA(DeviceStateSuspended, DeviceModeReadWrite));
   res = true;
   unit_assert_ok(xDeviceIsAvailable(PROBE_UID_A, &res));
   unit_assert_false(res);
   unit_end();
-
 
   unit_begin("dev avail: query calls no driver code, allocates nothing");
   unit_assert_true(setupRunningA());
@@ -1555,13 +1478,11 @@ static void sectionInit(void) {
   HalfWord_t live = 0x0u;
   Size_t used = 0x0u;
 
-
   unit_begin("dev init: unknown UID is rejected");
   unit_assert_true(setupRunningA());
   unit_assert_not_ok(xDeviceInitDevice(PROBE_UID_UNKNOWN));
   unit_assert_equal(probe[0x0u].initCalls, 0x0u);
   unit_end();
-
 
   unit_begin("dev init: UID zero is rejected");
   unit_assert_true(setupRunningA());
@@ -1569,14 +1490,12 @@ static void sectionInit(void) {
   unit_assert_equal(probe[0x0u].initCalls, 0x0u);
   unit_end();
 
-
   unit_begin("dev init: with no devices registered fails");
   reset();
   probeClear();
   unit_assert_not_ok(xDeviceInitDevice(PROBE_UID_A));
   unit_assert_equal(probe[0x0u].initCalls, 0x0u);
   unit_end();
-
 
   unit_begin("dev init: driver init is called once with its device");
   unit_assert_true(setupRunningA());
@@ -1587,7 +1506,6 @@ static void sectionInit(void) {
   unit_assert_true(probe[0x0u].lastDevice == dev);
   unit_end();
 
-
   unit_begin("dev init: driver init error is propagated");
   unit_assert_true(setupRunningA());
   probe[0x0u].initResult = ReturnError;
@@ -1596,15 +1514,12 @@ static void sectionInit(void) {
   unit_assert_equal(probe[0x0u].initCalls, 0x1u);
   unit_end();
 
-
-  /* HeliOS.h: init typically sets "device to DeviceStateRunning", so it must
-   * reach a driver whose device is still suspended. */
+  /* HeliOS.h: init typically sets "device to DeviceStateRunning", so it must reach a driver whose device is still suspended. */
   unit_begin("dev init: reaches a suspended, read-only device");
   unit_assert_true(setupA(DeviceStateSuspended, DeviceModeReadOnly));
   unit_assert_ok(xDeviceInitDevice(PROBE_UID_A));
   unit_assert_equal(probe[0x0u].initCalls, 0x1u);
   unit_end();
-
 
   unit_begin("dev init: allocates nothing, touches no counters");
   unit_assert_true(setupRunningA());
@@ -1618,7 +1533,6 @@ static void sectionInit(void) {
   unit_assert_equal(dev->bytesRead, 0x0u);
   unit_assert_equal(dev->bytesWritten, 0x0u);
   unit_end();
-
 
   unit_begin("dev init: only the addressed device is initialized");
   unit_assert_true(setupAB());
@@ -1644,7 +1558,6 @@ static void sectionConfig(void) {
   Return_t r = ReturnError;
   Device_t *dev = null;
 
-
   unit_begin("dev cfg: null config pointer is rejected");
   unit_assert_true(setupRunningA());
   live = kernelLive();
@@ -1655,7 +1568,6 @@ static void sectionConfig(void) {
   unit_assert_equal(kernelLive(), live);
   unit_end();
 
-
   unit_begin("dev cfg: zero size is rejected, buffer untouched");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_SMALL_BYTES, PROBE_SEED_A);
@@ -1664,7 +1576,6 @@ static void sectionConfig(void) {
   unit_assert_equal(probe[0x0u].configCalls, 0x0u);
   unit_assert_true(isPattern(buf, PROBE_SMALL_BYTES, PROBE_SEED_A));
   unit_end();
-
 
   unit_begin("dev cfg: unknown UID is rejected, buffer untouched");
   unit_assert_true(setupRunningA());
@@ -1678,7 +1589,6 @@ static void sectionConfig(void) {
   unit_assert_equal(kernelLive(), live);
   unit_end();
 
-
   unit_begin("dev cfg: UID zero is rejected");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_SMALL_BYTES, PROBE_SEED_A);
@@ -1687,7 +1597,6 @@ static void sectionConfig(void) {
   unit_assert_equal(probe[0x0u].configCalls, 0x0u);
   unit_assert_true(isPattern(buf, PROBE_SMALL_BYTES, PROBE_SEED_A));
   unit_end();
-
 
   unit_begin("dev cfg: with no devices registered fails");
   reset();
@@ -1698,7 +1607,6 @@ static void sectionConfig(void) {
   unit_assert_equal(probe[0x0u].configCalls, 0x0u);
   unit_end();
 
-
   unit_begin("dev cfg: null size pointer is rejected");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_SMALL_BYTES, PROBE_SEED_A);
@@ -1708,7 +1616,6 @@ static void sectionConfig(void) {
   unit_assert_true(isPattern(buf, PROBE_SMALL_BYTES, PROBE_SEED_A));
   unit_assert_equal(kernelLive(), live);
   unit_end();
-
 
   unit_begin("dev cfg: driver receives the exact bytes and size");
   unit_assert_true(setupRunningA());
@@ -1721,7 +1628,6 @@ static void sectionConfig(void) {
   unit_assert_true(probe[0x0u].lastDevice == findDevice(PROBE_UID_A));
   unit_end();
 
-
   unit_begin("dev cfg: driver's answer is copied back to the caller");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_PAYLOAD_BYTES, PROBE_SEED_A);
@@ -1731,7 +1637,6 @@ static void sectionConfig(void) {
   unit_assert_true(isInvertedPattern(buf, PROBE_PAYLOAD_BYTES, PROBE_SEED_A));
   unit_end();
 
-
   unit_begin("dev cfg: one-byte configuration round trips");
   unit_assert_true(setupRunningA());
   buf = heapPattern(0x1u, PROBE_SEED_C);
@@ -1740,7 +1645,6 @@ static void sectionConfig(void) {
   unit_assert_equal(size, 0x1u);
   unit_assert_true(isInvertedPattern(buf, 0x1u, PROBE_SEED_C));
   unit_end();
-
 
   unit_begin("dev cfg: smaller size reported by driver is returned");
   unit_assert_true(setupRunningA());
@@ -1752,10 +1656,8 @@ static void sectionConfig(void) {
   unit_assert_true(isInvertedPattern(buf, PROBE_PARTIAL_BYTES, PROBE_SEED_A));
   unit_end();
 
-
-  /* The kernel copies the driver's answer back into the caller's buffer. If the
-   * driver reports a size larger than the caller's buffer, that copy must not
-   * run past the end of it: here into the heap block allocated right after. */
+  /* The kernel copies the driver's answer back into the caller's buffer. If the driver reports a size larger than the caller's buffer, that copy must not run
+   * past the end of it: here into the heap block allocated right after. */
   unit_begin("dev cfg: enlarged driver size must not overrun caller");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_SMALL_BYTES, PROBE_SEED_A);
@@ -1769,7 +1671,6 @@ static void sectionConfig(void) {
   unit_end();
   reset();
 
-
   unit_begin("dev cfg: driver error is propagated, buffer unchanged");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_PAYLOAD_BYTES, PROBE_SEED_A);
@@ -1782,7 +1683,6 @@ static void sectionConfig(void) {
   unit_assert_equal(kernelLive(), live);
   unit_end();
 
-
   unit_begin("dev cfg: successful call leaks no memory");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_PAYLOAD_BYTES, PROBE_SEED_A);
@@ -1794,10 +1694,8 @@ static void sectionConfig(void) {
   unit_assert_equal(heapUsed(), used);
   unit_end();
 
-
-  /* HeliOS.h: "devices can be placed in suspended state via
-   * xDeviceConfigDevice()", so configuration must still reach a suspended
-   * device or it could never be resumed. */
+  /* HeliOS.h: "devices can be placed in suspended state via xDeviceConfigDevice()", so configuration must still reach a suspended device or it could never be
+   * resumed. */
   unit_begin("dev cfg: reaches a suspended device");
   unit_assert_true(setupA(DeviceStateSuspended, DeviceModeReadWrite));
   buf = heapPattern(PROBE_SMALL_BYTES, PROBE_SEED_A);
@@ -1805,7 +1703,6 @@ static void sectionConfig(void) {
   unit_assert_ok(xDeviceConfigDevice(PROBE_UID_A, &size, (Addr_t *) buf));
   unit_assert_equal(probe[0x0u].configCalls, 0x1u);
   unit_end();
-
 
   unit_begin("dev cfg: reaches read-only and write-only devices");
   unit_assert_true(setupA(DeviceStateRunning, DeviceModeReadOnly));
@@ -1821,7 +1718,6 @@ static void sectionConfig(void) {
   unit_assert_equal(probe[0x1u].configCalls, 0x1u);
   unit_end();
 
-
   unit_begin("dev cfg: driver can resume a suspended device");
   unit_assert_true(setupA(DeviceStateSuspended, DeviceModeReadWrite));
   probe[0x0u].configMode = PROBE_CFG_COMMAND;
@@ -1834,7 +1730,6 @@ static void sectionConfig(void) {
   unit_assert_equal(probe[0x0u].simpleWriteCalls, 0x1u);
   unit_end();
 
-
   unit_begin("dev cfg: size beyond all kernel memory is rejected");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_SMALL_BYTES, PROBE_SEED_A);
@@ -1846,10 +1741,8 @@ static void sectionConfig(void) {
   unit_assert_true(isPattern(buf, PROBE_SMALL_BYTES, PROBE_SEED_A));
   unit_end();
 
-
-  /* The kernel copies the caller's configuration into a buffer of its own, so
-   * the caller's buffer may live anywhere: a stack buffer must work exactly
-   * like a heap one, in both directions, and leave no kernel memory behind. */
+  /* The kernel copies the caller's configuration into a buffer of its own, so the caller's buffer may live anywhere: a stack buffer must work exactly like a
+   * heap one, in both directions, and leave no kernel memory behind. */
   unit_begin("dev cfg: config buffer on the stack is accepted");
   unit_assert_true(setupRunningA());
 
@@ -1867,7 +1760,6 @@ static void sectionConfig(void) {
   unit_assert_true(isInvertedPattern(stackCfg, sizeof(stackCfg), PROBE_SEED_A));
   unit_assert_equal(kernelLive(), live);
   unit_end();
-
 
   unit_begin("dev cfg: only the addressed device is configured");
   unit_assert_true(setupAB());
@@ -1890,7 +1782,6 @@ static void writeRejected(const HalfWord_t uid_, Size_t *size_, Addr_t *data_) {
   Size_t used = heapUsed();
   Device_t *dev = findDevice(PROBE_UID_A);
 
-
   unit_assert_not_ok(xDeviceWrite(uid_, size_, data_));
   unit_assert_equal(probe[0x0u].writeCalls, 0x0u);
   unit_assert_equal(kernelLive(), live);
@@ -1911,13 +1802,11 @@ static void sectionWrite(void) {
   HalfWord_t live = 0x0u;
   Device_t *dev = null;
 
-
   unit_begin("dev write: null size pointer is rejected");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_SMALL_BYTES, PROBE_SEED_A);
   writeRejected(PROBE_UID_A, null, (Addr_t *) buf);
   unit_end();
-
 
   unit_begin("dev write: null data pointer is rejected");
   unit_assert_true(setupRunningA());
@@ -1925,7 +1814,6 @@ static void sectionWrite(void) {
   writeRejected(PROBE_UID_A, &size, null);
   unit_assert_equal(size, PROBE_SMALL_BYTES);
   unit_end();
-
 
   unit_begin("dev write: zero size is rejected");
   unit_assert_true(setupRunningA());
@@ -1935,7 +1823,6 @@ static void sectionWrite(void) {
   unit_assert_equal(size, 0x0u);
   unit_end();
 
-
   unit_begin("dev write: unknown UID is rejected");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_SMALL_BYTES, PROBE_SEED_A);
@@ -1944,14 +1831,12 @@ static void sectionWrite(void) {
   unit_assert_equal(size, PROBE_SMALL_BYTES);
   unit_end();
 
-
   unit_begin("dev write: UID zero is rejected");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_SMALL_BYTES, PROBE_SEED_A);
   size = PROBE_SMALL_BYTES;
   writeRejected(0x0u, &size, (Addr_t *) buf);
   unit_end();
-
 
   unit_begin("dev write: with no devices registered fails");
   reset();
@@ -1960,7 +1845,6 @@ static void sectionWrite(void) {
   size = PROBE_SMALL_BYTES;
   writeRejected(PROBE_UID_A, &size, (Addr_t *) buf);
   unit_end();
-
 
   unit_begin("dev write: driver receives the exact bytes and size");
   unit_assert_true(setupRunningA());
@@ -1977,7 +1861,6 @@ static void sectionWrite(void) {
   unit_assert_equal(dev->bytesWritten, PROBE_PAYLOAD_BYTES);
   unit_end();
 
-
   /* HeliOS.h data flow: "Data is copied from user heap to kernel memory" and
    * "Driver's write callback is invoked with kernel memory". */
   unit_begin("dev write: driver gets a kernel copy, caller buffer safe");
@@ -1990,7 +1873,6 @@ static void sectionWrite(void) {
   unit_assert_true(isPattern(buf, PROBE_PAYLOAD_BYTES, PROBE_SEED_A));
   unit_end();
 
-
   unit_begin("dev write: successful write leaks no memory");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_PAYLOAD_BYTES, PROBE_SEED_A);
@@ -2001,7 +1883,6 @@ static void sectionWrite(void) {
   unit_assert_equal(kernelLive(), live);
   unit_assert_equal(heapUsed(), used);
   unit_end();
-
 
   unit_begin("dev write: partial write size from driver is reported");
   unit_assert_true(setupRunningA());
@@ -2014,7 +1895,6 @@ static void sectionWrite(void) {
   unit_assert_not_null(dev);
   unit_assert_equal(dev->bytesWritten, PROBE_PARTIAL_BYTES);
   unit_end();
-
 
   unit_begin("dev write: driver error propagated, nothing counted");
   unit_assert_true(setupRunningA());
@@ -2032,14 +1912,12 @@ static void sectionWrite(void) {
   unit_assert_equal(dev->bytesWritten, 0x0u);
   unit_end();
 
-
   unit_begin("dev write: read-only device is rejected");
   unit_assert_true(setupA(DeviceStateRunning, DeviceModeReadOnly));
   buf = heapPattern(PROBE_SMALL_BYTES, PROBE_SEED_A);
   size = PROBE_SMALL_BYTES;
   writeRejected(PROBE_UID_A, &size, (Addr_t *) buf);
   unit_end();
-
 
   unit_begin("dev write: suspended device is rejected");
   unit_assert_true(setupA(DeviceStateSuspended, DeviceModeReadWrite));
@@ -2048,7 +1926,6 @@ static void sectionWrite(void) {
   writeRejected(PROBE_UID_A, &size, (Addr_t *) buf);
   unit_end();
 
-
   unit_begin("dev write: out-of-range mode value is rejected");
   unit_assert_true(setupA(DeviceStateRunning, (DeviceMode_t) PROBE_BAD_MODE));
   buf = heapPattern(PROBE_SMALL_BYTES, PROBE_SEED_A);
@@ -2056,14 +1933,12 @@ static void sectionWrite(void) {
   writeRejected(PROBE_UID_A, &size, (Addr_t *) buf);
   unit_end();
 
-
   unit_begin("dev write: out-of-range state value is rejected");
   unit_assert_true(setupA((DeviceState_t) PROBE_BAD_STATE, DeviceModeReadWrite));
   buf = heapPattern(PROBE_SMALL_BYTES, PROBE_SEED_A);
   size = PROBE_SMALL_BYTES;
   writeRejected(PROBE_UID_A, &size, (Addr_t *) buf);
   unit_end();
-
 
   unit_begin("dev write: write-only device accepts writes");
   unit_assert_true(setupA(DeviceStateRunning, DeviceModeWriteOnly));
@@ -2073,7 +1948,6 @@ static void sectionWrite(void) {
   unit_assert_true(isPattern(probe[0x0u].written, PROBE_SMALL_BYTES, PROBE_SEED_A));
   unit_end();
 
-
   unit_begin("dev write: size beyond all kernel memory is rejected");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_SMALL_BYTES, PROBE_SEED_A);
@@ -2081,10 +1955,8 @@ static void sectionWrite(void) {
   writeRejected(PROBE_UID_A, &size, (Addr_t *) buf);
   unit_end();
 
-
-  /* The kernel copies the caller's data into a buffer of its own, so the
-   * caller's buffer may live anywhere: the device must receive exactly the
-   * bytes of a stack buffer, and no kernel memory may be left behind. */
+  /* The kernel copies the caller's data into a buffer of its own, so the caller's buffer may live anywhere: the device must receive exactly the bytes of a
+   * stack buffer, and no kernel memory may be left behind. */
   unit_begin("dev write: data buffer on the stack is accepted");
   unit_assert_true(setupRunningA());
 
@@ -2110,7 +1982,6 @@ static void sectionWrite(void) {
 
   unit_end();
 
-
   unit_begin("dev write: bytesWritten accumulates across calls");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_PAYLOAD_BYTES, PROBE_SEED_A);
@@ -2126,7 +1997,6 @@ static void sectionWrite(void) {
   unit_assert_true(isPattern(&probe[0x0u].written[PROBE_PAYLOAD_BYTES], PROBE_SMALL_BYTES, PROBE_SEED_A));
   unit_end();
 
-
   unit_begin("dev write: large 4000-byte write arrives intact");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_LARGE_BYTES, PROBE_SEED_C);
@@ -2137,7 +2007,6 @@ static void sectionWrite(void) {
   unit_assert_true(isPattern(probe[0x0u].written, PROBE_LARGE_BYTES, PROBE_SEED_C));
   unit_end();
 
-
   unit_begin("dev write: one-byte write arrives intact");
   unit_assert_true(setupRunningA());
   buf = heapPattern(0x1u, PROBE_SEED_C);
@@ -2146,7 +2015,6 @@ static void sectionWrite(void) {
   unit_assert_equal(probe[0x0u].writtenLen, 0x1u);
   unit_assert_equal(probe[0x0u].written[0x0u], PROBE_SEED_C);
   unit_end();
-
 
   unit_begin("dev write: only the addressed device is written");
   unit_assert_true(setupAB());
@@ -2171,13 +2039,11 @@ static void sectionSimpleWrite(void) {
   Base_t inOrder = true;
   Base_t allOk = true;
 
-
   unit_begin("dev swrite: unknown UID is rejected");
   unit_assert_true(setupRunningA());
   unit_assert_not_ok(xDeviceSimpleWrite(PROBE_UID_UNKNOWN, PROBE_SIMPLE_BYTE));
   unit_assert_equal(probe[0x0u].simpleWriteCalls, 0x0u);
   unit_end();
-
 
   unit_begin("dev swrite: UID zero is rejected");
   unit_assert_true(setupRunningA());
@@ -2185,14 +2051,12 @@ static void sectionSimpleWrite(void) {
   unit_assert_equal(probe[0x0u].simpleWriteCalls, 0x0u);
   unit_end();
 
-
   unit_begin("dev swrite: with no devices registered fails");
   reset();
   probeClear();
   unit_assert_not_ok(xDeviceSimpleWrite(PROBE_UID_A, PROBE_SIMPLE_BYTE));
   unit_assert_equal(probe[0x0u].simpleWriteCalls, 0x0u);
   unit_end();
-
 
   unit_begin("dev swrite: byte is delivered and counted");
   unit_assert_true(setupRunningA());
@@ -2205,7 +2069,6 @@ static void sectionSimpleWrite(void) {
   unit_assert_not_null(dev);
   unit_assert_equal(dev->bytesWritten, 0x1u);
   unit_end();
-
 
   unit_begin("dev swrite: all 256 byte values arrive in order");
   unit_assert_true(setupRunningA());
@@ -2230,7 +2093,6 @@ static void sectionSimpleWrite(void) {
   unit_assert_equal(dev->bytesWritten, PROBE_BYTE_VALUES);
   unit_end();
 
-
   unit_begin("dev swrite: read-only device is rejected");
   unit_assert_true(setupA(DeviceStateRunning, DeviceModeReadOnly));
   unit_assert_not_ok(xDeviceSimpleWrite(PROBE_UID_A, PROBE_SIMPLE_BYTE));
@@ -2240,20 +2102,17 @@ static void sectionSimpleWrite(void) {
   unit_assert_equal(dev->bytesWritten, 0x0u);
   unit_end();
 
-
   unit_begin("dev swrite: suspended device is rejected");
   unit_assert_true(setupA(DeviceStateSuspended, DeviceModeReadWrite));
   unit_assert_not_ok(xDeviceSimpleWrite(PROBE_UID_A, PROBE_SIMPLE_BYTE));
   unit_assert_equal(probe[0x0u].simpleWriteCalls, 0x0u);
   unit_end();
 
-
   unit_begin("dev swrite: write-only device accepts the byte");
   unit_assert_true(setupA(DeviceStateRunning, DeviceModeWriteOnly));
   unit_assert_ok(xDeviceSimpleWrite(PROBE_UID_A, PROBE_SIMPLE_BYTE));
   unit_assert_equal(probe[0x0u].simpleWritten[0x0u], PROBE_SIMPLE_BYTE);
   unit_end();
-
 
   unit_begin("dev swrite: driver error propagated, nothing counted");
   unit_assert_true(setupRunningA());
@@ -2264,7 +2123,6 @@ static void sectionSimpleWrite(void) {
   unit_assert_not_null(dev);
   unit_assert_equal(dev->bytesWritten, 0x0u);
   unit_end();
-
 
   unit_begin("dev swrite: allocates no memory");
   unit_assert_true(setupRunningA());
@@ -2289,13 +2147,11 @@ static void sectionSimpleRead(void) {
   Size_t i = 0x0u;
   Base_t allOk = true;
 
-
   unit_begin("dev sread: null data pointer is rejected");
   unit_assert_true(setupRunningA());
   unit_assert_not_ok(xDeviceSimpleRead(PROBE_UID_A, null));
   unit_assert_equal(probe[0x0u].simpleReadCalls, 0x0u);
   unit_end();
-
 
   unit_begin("dev sread: unknown UID rejected, output untouched");
   unit_assert_true(setupRunningA());
@@ -2305,14 +2161,12 @@ static void sectionSimpleRead(void) {
   unit_assert_equal(probe[0x0u].simpleReadCalls, 0x0u);
   unit_end();
 
-
   unit_begin("dev sread: UID zero rejected, output untouched");
   unit_assert_true(setupRunningA());
   out = PROBE_SENTINEL;
   unit_assert_not_ok(xDeviceSimpleRead(0x0u, &out));
   unit_assert_equal(out, PROBE_SENTINEL);
   unit_end();
-
 
   unit_begin("dev sread: with no devices registered fails");
   reset();
@@ -2321,7 +2175,6 @@ static void sectionSimpleRead(void) {
   unit_assert_not_ok(xDeviceSimpleRead(PROBE_UID_A, &out));
   unit_assert_equal(out, PROBE_SENTINEL);
   unit_end();
-
 
   unit_begin("dev sread: byte is returned and counted");
   unit_assert_true(setupRunningA());
@@ -2334,7 +2187,6 @@ static void sectionSimpleRead(void) {
   unit_assert_not_null(dev);
   unit_assert_equal(dev->bytesRead, 0x1u);
   unit_end();
-
 
   unit_begin("dev sread: every byte value is returned exactly");
   unit_assert_true(setupRunningA());
@@ -2354,7 +2206,6 @@ static void sectionSimpleRead(void) {
   unit_assert_equal(dev->bytesRead, PROBE_BYTE_VALUES);
   unit_end();
 
-
   unit_begin("dev sread: write-only device rejected, output untouched");
   unit_assert_true(setupA(DeviceStateRunning, DeviceModeWriteOnly));
   out = PROBE_SENTINEL;
@@ -2362,7 +2213,6 @@ static void sectionSimpleRead(void) {
   unit_assert_equal(out, PROBE_SENTINEL);
   unit_assert_equal(probe[0x0u].simpleReadCalls, 0x0u);
   unit_end();
-
 
   unit_begin("dev sread: suspended device rejected, output untouched");
   unit_assert_true(setupA(DeviceStateSuspended, DeviceModeReadWrite));
@@ -2372,13 +2222,11 @@ static void sectionSimpleRead(void) {
   unit_assert_equal(probe[0x0u].simpleReadCalls, 0x0u);
   unit_end();
 
-
   unit_begin("dev sread: read-only device returns the byte");
   unit_assert_true(setupA(DeviceStateRunning, DeviceModeReadOnly));
   unit_assert_ok(xDeviceSimpleRead(PROBE_UID_A, &out));
   unit_assert_equal(out, PROBE_SIMPLE_BYTE);
   unit_end();
-
 
   unit_begin("dev sread: driver error propagated, output untouched");
   unit_assert_true(setupRunningA());
@@ -2391,7 +2239,6 @@ static void sectionSimpleRead(void) {
   unit_assert_not_null(dev);
   unit_assert_equal(dev->bytesRead, 0x0u);
   unit_end();
-
 
   unit_begin("dev sread: allocates no memory");
   unit_assert_true(setupRunningA());
@@ -2417,7 +2264,6 @@ static void heapExhaust(void) {
   Size_t n = 0x0u;
   Size_t chunk = 0x400u;
 
-
   memset(hog, 0x0, sizeof(hog));
 
   while((0x0u < chunk) && (n < HOG_SLOTS)) {
@@ -2434,7 +2280,6 @@ static void heapExhaust(void) {
 static void heapRelease(void) {
   Size_t n = 0x0u;
 
-
   for(n = 0x0u; n < HOG_SLOTS; n++) {
     if(__PointerIsNotNull__(hog[n])) {
       xMemFree(hog[n]);
@@ -2448,7 +2293,6 @@ static void readRejected(const HalfWord_t uid_, Size_t *size_, Addr_t **data_) {
   HalfWord_t live = kernelLive();
   Size_t used = heapUsed();
   Device_t *dev = findDevice(PROBE_UID_A);
-
 
   unit_assert_not_ok(xDeviceRead(uid_, size_, data_));
   unit_assert_equal(probe[0x0u].readCalls, 0x0u);
@@ -2475,13 +2319,11 @@ static void sectionRead(void) {
   Device_t *dev = null;
   Return_t r = ReturnError;
 
-
   unit_begin("dev read: null size pointer is rejected");
   unit_assert_true(setupRunningA());
   data = null;
   readRejected(PROBE_UID_A, null, (Addr_t **) &data);
   unit_end();
-
 
   unit_begin("dev read: null data pointer is rejected");
   unit_assert_true(setupRunningA());
@@ -2489,7 +2331,6 @@ static void sectionRead(void) {
   readRejected(PROBE_UID_A, &size, null);
   unit_assert_equal(size, PROBE_PAYLOAD_BYTES);
   unit_end();
-
 
   unit_begin("dev read: unknown UID rejected, outputs untouched");
   unit_assert_true(setupRunningA());
@@ -2499,14 +2340,12 @@ static void sectionRead(void) {
   unit_assert_equal(size, PROBE_PAYLOAD_BYTES);
   unit_end();
 
-
   unit_begin("dev read: UID zero is rejected");
   unit_assert_true(setupRunningA());
   data = null;
   size = PROBE_PAYLOAD_BYTES;
   readRejected(0x0u, &size, (Addr_t **) &data);
   unit_end();
-
 
   unit_begin("dev read: with no devices registered fails");
   reset();
@@ -2515,7 +2354,6 @@ static void sectionRead(void) {
   size = PROBE_PAYLOAD_BYTES;
   readRejected(PROBE_UID_A, &size, (Addr_t **) &data);
   unit_end();
-
 
   unit_begin("dev read: returns the driver's bytes in a heap buffer");
   unit_assert_true(setupRunningA());
@@ -2526,13 +2364,13 @@ static void sectionRead(void) {
   unit_assert_equal(size, PROBE_PAYLOAD_BYTES);
   unit_assert_not_null(data);
   unit_assert_true(isPattern(data, PROBE_PAYLOAD_BYTES, PROBE_SEED_A));
+
   /* HeliOS.h: the caller "MUST free this buffer with xMemFree()". */
   unit_assert_ok(xMemFree(data));
   dev = findDevice(PROBE_UID_A);
   unit_assert_not_null(dev);
   unit_assert_equal(dev->bytesRead, PROBE_PAYLOAD_BYTES);
   unit_end();
-
 
   unit_begin("dev read: kernel buffer released, heap back after free");
   unit_assert_true(setupRunningA());
@@ -2545,7 +2383,6 @@ static void sectionRead(void) {
   unit_assert_ok(xMemFree(data));
   unit_assert_equal(heapUsed(), used);
   unit_end();
-
 
   unit_begin("dev read: bytesRead accumulates across calls");
   unit_assert_true(setupRunningA());
@@ -2562,7 +2399,6 @@ static void sectionRead(void) {
   unit_assert_equal(dev->bytesRead, PROBE_PAYLOAD_BYTES + PROBE_SMALL_BYTES + 0x1u);
   unit_end();
 
-
   /* HeliOS.h: size_ is "Set to 0 if no data available" and the call returns
    * "ReturnOK if data was read successfully (size may be 0)". */
   unit_begin("dev read: no data available is OK with size 0");
@@ -2578,9 +2414,7 @@ static void sectionRead(void) {
   unit_assert_equal(heapUsed(), used);
   unit_end();
 
-
-  /* A driver that hands back a kernel buffer but reports zero bytes: whatever
-   * the kernel returns, the kernel buffer must not be lost. */
+  /* A driver that hands back a kernel buffer but reports zero bytes: whatever the kernel returns, the kernel buffer must not be lost. */
   unit_begin("dev read: zero-size kernel buffer from driver not leaked");
   unit_assert_true(setupRunningA());
   probe[0x0u].readMode = PROBE_READ_ZERO_ALLOC;
@@ -2598,9 +2432,7 @@ static void sectionRead(void) {
   unit_assert_equal(heapUsed(), used);
   unit_end();
 
-
-  /* A driver that returns memory the kernel did not allocate is broken; the
-   * kernel must refuse it without handing the caller a leaked heap copy. */
+  /* A driver that returns memory the kernel did not allocate is broken; the kernel must refuse it without handing the caller a leaked heap copy. */
   unit_begin("dev read: non-kernel driver buffer is refused, no leak");
   unit_assert_true(setupRunningA());
   probe[0x0u].readMode = PROBE_READ_STATIC;
@@ -2615,7 +2447,6 @@ static void sectionRead(void) {
   unit_assert_equal(dev->bytesRead, 0x0u);
   unit_end();
 
-
   unit_begin("dev read: driver size without buffer is refused");
   unit_assert_true(setupRunningA());
   probe[0x0u].readMode = PROBE_READ_NULL;
@@ -2626,7 +2457,6 @@ static void sectionRead(void) {
   unit_assert_null(data);
   unit_assert_equal(heapUsed(), used);
   unit_end();
-
 
   unit_begin("dev read: driver error propagated, outputs untouched");
   unit_assert_true(setupRunningA());
@@ -2645,14 +2475,12 @@ static void sectionRead(void) {
   unit_assert_equal(dev->bytesRead, 0x0u);
   unit_end();
 
-
   unit_begin("dev read: write-only device is rejected");
   unit_assert_true(setupA(DeviceStateRunning, DeviceModeWriteOnly));
   data = null;
   size = PROBE_PAYLOAD_BYTES;
   readRejected(PROBE_UID_A, &size, (Addr_t **) &data);
   unit_end();
-
 
   unit_begin("dev read: suspended device is rejected");
   unit_assert_true(setupA(DeviceStateSuspended, DeviceModeReadWrite));
@@ -2661,14 +2489,12 @@ static void sectionRead(void) {
   readRejected(PROBE_UID_A, &size, (Addr_t **) &data);
   unit_end();
 
-
   unit_begin("dev read: out-of-range mode value is rejected");
   unit_assert_true(setupA(DeviceStateRunning, (DeviceMode_t) PROBE_BAD_MODE));
   data = null;
   size = PROBE_PAYLOAD_BYTES;
   readRejected(PROBE_UID_A, &size, (Addr_t **) &data);
   unit_end();
-
 
   unit_begin("dev read: read-only device returns data");
   unit_assert_true(setupA(DeviceStateRunning, DeviceModeReadOnly));
@@ -2678,7 +2504,6 @@ static void sectionRead(void) {
   unit_assert_true(isPattern(data, PROBE_PAYLOAD_BYTES, PROBE_SEED_A));
   xMemFree(data);
   unit_end();
-
 
   unit_begin("dev read: heap exhaustion fails cleanly");
   unit_assert_true(setupRunningA());
@@ -2692,13 +2517,13 @@ static void sectionRead(void) {
   unit_assert_null(data);
   unit_assert_equal(heapUsed(), used);
   heapRelease();
+
   /* kernelLive() needs heap memory, so check the kernel once it is back. */
   unit_assert_equal(kernelLive(), live);
   dev = findDevice(PROBE_UID_A);
   unit_assert_not_null(dev);
   unit_assert_equal(dev->bytesRead, 0x0u);
   unit_end();
-
 
   unit_begin("dev read: large 4000-byte read arrives intact");
   unit_assert_true(setupRunningA());
@@ -2711,7 +2536,6 @@ static void sectionRead(void) {
   unit_assert_true(isPattern(data, PROBE_LARGE_BYTES, PROBE_SEED_C));
   xMemFree(data);
   unit_end();
-
 
   unit_begin("dev read: successive reads return independent buffers");
   unit_assert_true(setupRunningA());
@@ -2727,7 +2551,6 @@ static void sectionRead(void) {
   xMemFree(data);
   xMemFree(second);
   unit_end();
-
 
   unit_begin("dev read: only the addressed device is read");
   unit_assert_true(setupAB());
@@ -2757,7 +2580,6 @@ static void sectionStateMode(void) {
   Byte_t out = 0x0u;
   Size_t size = 0x0u;
 
-
   unit_begin("dev state: driver suspend blocks all four I/O calls");
   unit_assert_true(setupRunningA());
   probe[0x0u].configMode = PROBE_CFG_COMMAND;
@@ -2771,7 +2593,6 @@ static void sectionStateMode(void) {
   unit_assert_not_ok(xDeviceSimpleRead(PROBE_UID_A, &out));
   unit_assert_equal(probeIoCalls(&probe[0x0u]), 0x0u);
   unit_end();
-
 
   unit_begin("dev state: driver resume re-enables all four I/O calls");
   unit_assert_true(setupRunningA());
@@ -2790,7 +2611,6 @@ static void sectionStateMode(void) {
   unit_assert_equal(probeIoCalls(&probe[0x0u]), 0x4u);
   unit_end();
 
-
   unit_begin("dev mode: driver switch to read-only blocks writes only");
   unit_assert_true(setupRunningA());
   probe[0x0u].configMode = PROBE_CFG_COMMAND;
@@ -2806,7 +2626,6 @@ static void sectionStateMode(void) {
   xMemFree(data);
   unit_assert_equal(probe[0x0u].writeCalls + probe[0x0u].simpleWriteCalls, 0x0u);
   unit_end();
-
 
   unit_begin("dev mode: driver switch to write-only blocks reads only");
   unit_assert_true(setupRunningA());
@@ -2842,7 +2661,6 @@ static Return_t charSetParams(const HalfWord_t count_) {
   Size_t size = sizeof(CharDeviceCommand_t);
   Return_t ret = ReturnError;
 
-
   if(OK(xMemAlloc((volatile Addr_t **) &cmd, sizeof(CharDeviceCommand_t))) && __PointerIsNotNull__(cmd)) {
     cmd->command = CHAR_CMD_SET_PARAMS;
     cmd->byteCount = count_;
@@ -2861,7 +2679,6 @@ static Return_t charGetInfo(CharDeviceInfo_t *info_) {
   Size_t size = sizeof(CharDeviceInfo_t);
   Return_t ret = ReturnError;
 
-
   if(OK(xMemAlloc((volatile Addr_t **) &info, sizeof(CharDeviceInfo_t))) && __PointerIsNotNull__(info)) {
     info->command = CHAR_CMD_GET_INFO;
     ret = xDeviceConfigDevice(CONFIG_CHAR_DEVICE_UID, &size, (Addr_t *) info);
@@ -2877,7 +2694,6 @@ static Return_t charConfigure(const Byte_t protocol_, const Byte_t lineMode_, co
   CharDeviceConfig_t *cfg = null;
   Size_t size = size_;
   Return_t ret = ReturnError;
-
 
   if(OK(xMemAlloc((volatile Addr_t **) &cfg, sizeof(CharDeviceConfig_t))) && __PointerIsNotNull__(cfg)) {
     cfg->command = CHAR_CMD_CONFIG;
@@ -2904,9 +2720,7 @@ static void sectionCharDevice(void) {
   Size_t used = 0x0u;
   CharDeviceInfo_t info;
 
-
   memset(&info, 0x0, sizeof(info));
-
 
   /* HeliOS.h xDeviceWrite(): size_ "On input: number of bytes to write". */
   unit_begin("char: xDeviceWrite sends exactly size bytes");
@@ -2920,7 +2734,6 @@ static void sectionCharDevice(void) {
   unit_assert_equal(memcmp(conio.out, CHAR_TEXT, CHAR_TEXT_BYTES), 0x0);
   unit_end();
 
-
   unit_begin("char: xDeviceWrite ignores an earlier byte count");
   unit_assert_true(charDevSetup(true));
   unit_assert_ok(charSetParams(CHAR_STALE_COUNT));
@@ -2929,11 +2742,11 @@ static void sectionCharDevice(void) {
   memcpy(buf, CHAR_TEXT, CHAR_TEXT_BYTES);
   size = CHAR_TEXT_BYTES;
   unit_assert_ok(xDeviceWrite(CONFIG_CHAR_DEVICE_UID, &size, (Addr_t *) buf));
+
   /* Anything beyond CHAR_TEXT_BYTES was read past the caller's data. */
   unit_assert_equal(conio.outLen, CHAR_TEXT_BYTES);
   unit_assert_equal(memcmp(conio.out, CHAR_TEXT, CHAR_TEXT_BYTES), 0x0);
   unit_end();
-
 
   unit_begin("char: xDeviceSimpleWrite sends exactly one byte");
   unit_assert_true(charDevSetup(true));
@@ -2941,7 +2754,6 @@ static void sectionCharDevice(void) {
   unit_assert_equal(conio.outLen, 0x1u);
   unit_assert_equal(conio.out[0x0u], 'Z');
   unit_end();
-
 
   unit_begin("char: xDeviceSimpleRead returns the next input byte");
   unit_assert_true(charDevSetup(true));
@@ -2953,7 +2765,6 @@ static void sectionCharDevice(void) {
   unit_assert_equal(conio.inPos, 0x2u);
   unit_end();
 
-
   unit_begin("char: xDeviceSimpleRead with no input fails cleanly");
   unit_assert_true(charDevSetup(true));
   live = kernelLive();
@@ -2963,9 +2774,7 @@ static void sectionCharDevice(void) {
   unit_assert_equal(kernelLive(), live);
   unit_end();
 
-
-  /* HeliOS.h xDeviceRead(): size_ "receives the number of bytes read". With
-   * input waiting, a read must return it rather than fail. */
+  /* HeliOS.h xDeviceRead(): size_ "receives the number of bytes read". With input waiting, a read must return it rather than fail. */
   unit_begin("char: xDeviceRead returns waiting input");
   unit_assert_true(charDevSetup(true));
   conioInput(CHAR_INPUT);
@@ -2981,7 +2790,6 @@ static void sectionCharDevice(void) {
   }
 
   unit_end();
-
 
   unit_begin("char: SET_PARAMS count is honoured by xDeviceRead");
   unit_assert_true(charDevSetup(true));
@@ -3005,14 +2813,12 @@ static void sectionCharDevice(void) {
   unit_assert_equal(heapUsed(), used);
   unit_end();
 
-
   unit_begin("char: unknown config command is rejected");
   unit_assert_true(charDevSetup(true));
   buf = heapBytes(sizeof(CharDeviceCommand_t), 0x7Eu);
   size = sizeof(CharDeviceCommand_t);
   unit_assert_not_ok(xDeviceConfigDevice(CONFIG_CHAR_DEVICE_UID, &size, (Addr_t *) buf));
   unit_end();
-
 
   unit_begin("char: truncated CHAR_CMD_CONFIG is rejected");
   unit_assert_true(charDevSetup(true));
@@ -3022,7 +2828,6 @@ static void sectionCharDevice(void) {
   unit_assert_ok(xDeviceSimpleWrite(CONFIG_CHAR_DEVICE_UID, (Byte_t) 'k'));
   unit_assert_equal(conio.outLen, 0x1u);
   unit_end();
-
 
   unit_begin("char: GET_INFO reports the active configuration");
   unit_assert_true(charDevSetup(true));
@@ -3035,9 +2840,7 @@ static void sectionCharDevice(void) {
   unit_assert_equal(info.rxBytesAvailable, CHAR_INPUT_BYTES);
   unit_end();
 
-
-  /* A configuration the driver rejects must not take effect: the device must
-   * keep the configuration it had. */
+  /* A configuration the driver rejects must not take effect: the device must keep the configuration it had. */
   unit_begin("char: rejected CHAR_CMD_CONFIG keeps previous config");
   unit_assert_true(charDevSetup(true));
   unit_assert_not_ok(charConfigure(CHAR_PROTOCOL_UART, CHAR_LINE_RAW, 9600u, sizeof(CharDeviceConfig_t)));
@@ -3050,7 +2853,6 @@ static void sectionCharDevice(void) {
   unit_assert_ok(xDeviceWrite(CONFIG_CHAR_DEVICE_UID, &size, (Addr_t *) buf));
   unit_end();
 
-
   unit_begin("char: I/O before CHAR_CMD_CONFIG is refused");
   unit_assert_true(charDevSetup(false));
   conioInput(CHAR_INPUT);
@@ -3060,7 +2862,6 @@ static void sectionCharDevice(void) {
   unit_assert_equal(conio.inPos, 0x0u);
   unit_end();
 
-
   unit_begin("char: I/O driver write error is propagated");
   unit_assert_true(charDevSetup(true));
   conio.failWrite = true;
@@ -3068,7 +2869,6 @@ static void sectionCharDevice(void) {
   unit_assert_not_ok(xDeviceSimpleWrite(CONFIG_CHAR_DEVICE_UID, (Byte_t) 'k'));
   unit_assert_equal(kernelLive(), live);
   unit_end();
-
 
   unit_begin("char: simple I/O leaks no kernel memory");
   unit_assert_true(charDevSetup(true));
@@ -3081,9 +2881,7 @@ static void sectionCharDevice(void) {
   unit_assert_equal(heapUsed(), used);
   unit_end();
 
-
-  /* Re-applying a cooked-mode configuration must not lose the receive and
-   * transmit buffers allocated by the previous one. */
+  /* Re-applying a cooked-mode configuration must not lose the receive and transmit buffers allocated by the previous one. */
   unit_begin("char: reconfiguring cooked mode leaks no kernel memory");
   unit_assert_true(charDevSetup(true));
   unit_assert_ok(charConfigure(CHAR_PROTOCOL_RAW, CHAR_LINE_COOKED, 115200u, sizeof(CharDeviceConfig_t)));
@@ -3116,7 +2914,6 @@ static Return_t ramdiskSeek(const Word_t position_) {
   Size_t size = sizeof(RAMDiskPositionConfig_t);
   Return_t ret = ReturnError;
 
-
   if(OK(xMemAlloc((volatile Addr_t **) &cfg, sizeof(RAMDiskPositionConfig_t))) && __PointerIsNotNull__(cfg)) {
     cfg->command = RAMDISK_CMD_SET_POSITION;
     cfg->position = position_;
@@ -3133,7 +2930,6 @@ static Return_t ramdiskClear(const Byte_t fill_) {
   Size_t size = sizeof(RAMDiskClearConfig_t);
   Return_t ret = ReturnError;
 
-
   if(OK(xMemAlloc((volatile Addr_t **) &cfg, sizeof(RAMDiskClearConfig_t))) && __PointerIsNotNull__(cfg)) {
     cfg->command = RAMDISK_CMD_CLEAR_DISK;
     cfg->fillPattern = fill_;
@@ -3149,7 +2945,6 @@ static Return_t ramdiskStats(RAMDiskStats_t *stats_) {
   RAMDiskStats_t *stats = null;
   Size_t size = sizeof(RAMDiskStats_t);
   Return_t ret = ReturnError;
-
 
   memset(stats_, 0x0, sizeof(RAMDiskStats_t));
 
@@ -3168,7 +2963,6 @@ static Return_t ramdiskStats(RAMDiskStats_t *stats_) {
 static Return_t ramdiskWritePattern(const Size_t bytes_, const Byte_t seed_, Size_t *written_) {
   Byte_t *buf = heapPattern(bytes_, seed_);
   Return_t ret = ReturnError;
-
 
   *written_ = bytes_;
 
@@ -3191,7 +2985,6 @@ static void sectionRamDisk(void) {
   Device_t *dev = null;
   Return_t r = ReturnError;
 
-
   unit_begin("ramdisk: written bytes read back at same position");
   unit_assert_true(ramdiskSetup());
   unit_assert_ok(ramdiskSeek(DISK_OFFSET));
@@ -3205,7 +2998,6 @@ static void sectionRamDisk(void) {
   unit_assert_true(isPattern(data, PROBE_PAYLOAD_BYTES, PROBE_SEED_A));
   xMemFree(data);
   unit_end();
-
 
   unit_begin("ramdisk: I/O advances the position and stats count it");
   unit_assert_true(ramdiskSetup());
@@ -3226,7 +3018,6 @@ static void sectionRamDisk(void) {
   unit_assert_equal(stats.readOperations, 0x1u);
   unit_end();
 
-
   unit_begin("ramdisk: write at last byte is truncated to one byte");
   unit_assert_true(ramdiskSetup());
   unit_assert_ok(ramdiskSeek(CONFIG_RAMDISK_SIZE_BYTES - 0x1u));
@@ -3236,7 +3027,6 @@ static void sectionRamDisk(void) {
   unit_assert_not_null(dev);
   unit_assert_equal(dev->bytesWritten, 0x1u);
   unit_end();
-
 
   /* Nothing can be written once the position is at the end of the disk;
    * reporting success for a write of zero bytes hides lost data. */
@@ -3250,7 +3040,6 @@ static void sectionRamDisk(void) {
   unit_assert_not_null(dev);
   unit_assert_equal(dev->bytesWritten, 0x1u);
   unit_end();
-
 
   unit_begin("ramdisk: read at end of disk fails without leaking");
   unit_assert_true(ramdiskSetup());
@@ -3267,7 +3056,6 @@ static void sectionRamDisk(void) {
   unit_assert_not_ok(xDeviceSimpleRead(ramdiskUid, &out));
   unit_end();
 
-
   unit_begin("ramdisk: position beyond the disk is rejected");
   unit_assert_true(ramdiskSetup());
   unit_assert_ok(ramdiskSeek(DISK_OFFSET));
@@ -3275,7 +3063,6 @@ static void sectionRamDisk(void) {
   unit_assert_ok(ramdiskStats(&stats));
   unit_assert_equal(stats.currentPosition, DISK_OFFSET);
   unit_end();
-
 
   unit_begin("ramdisk: simple write and simple read round trip");
   unit_assert_true(ramdiskSetup());
@@ -3287,14 +3074,12 @@ static void sectionRamDisk(void) {
   unit_assert_equal(out, 0xA5u);
   unit_end();
 
-
   unit_begin("ramdisk: unknown config command is rejected");
   unit_assert_true(ramdiskSetup());
   data = heapBytes(sizeof(RAMDiskStats_t), 0x7Eu);
   size = sizeof(RAMDiskStats_t);
   unit_assert_not_ok(xDeviceConfigDevice(ramdiskUid, &size, (Addr_t *) data));
   unit_end();
-
 
   unit_begin("ramdisk: truncated position command is rejected");
   unit_assert_true(ramdiskSetup());
@@ -3305,7 +3090,6 @@ static void sectionRamDisk(void) {
   unit_assert_ok(ramdiskStats(&stats));
   unit_assert_equal(stats.currentPosition, DISK_OFFSET);
   unit_end();
-
 
   unit_begin("ramdisk: clear fills the disk and resets statistics");
   unit_assert_true(ramdiskSetup());
@@ -3322,7 +3106,6 @@ static void sectionRamDisk(void) {
   unit_assert_true(isFilled(data, PROBE_PAYLOAD_BYTES, DISK_FILL));
   xMemFree(data);
   unit_end();
-
 
   unit_begin("ramdisk: read and write leak no memory");
   unit_assert_true(ramdiskSetup());
@@ -3355,7 +3138,6 @@ static Return_t blockAddress(const Word_t block_, const HalfWord_t count_) {
   Size_t size = sizeof(BlockDeviceCommand_t);
   Return_t ret = ReturnError;
 
-
   if(OK(xMemAlloc((volatile Addr_t **) &cmd, sizeof(BlockDeviceCommand_t))) && __PointerIsNotNull__(cmd)) {
     cmd->command = BLOCK_CMD_SET_ADDRESS;
     cmd->blockNumber = block_;
@@ -3373,7 +3155,6 @@ static Return_t blockConfigure(const Byte_t protocol_, const Word_t totalBlocks_
   BlockDeviceConfig_t *cfg = null;
   Size_t size = sizeof(BlockDeviceConfig_t);
   Return_t ret = ReturnError;
-
 
   if(OK(xMemAlloc((volatile Addr_t **) &cfg, sizeof(BlockDeviceConfig_t))) && __PointerIsNotNull__(cfg)) {
     cfg->command = BLOCK_CMD_CONFIG;
@@ -3393,7 +3174,6 @@ static Return_t blockInfo(BlockDeviceInfo_t *info_) {
   BlockDeviceInfo_t *info = null;
   Size_t size = sizeof(BlockDeviceInfo_t);
   Return_t ret = ReturnError;
-
 
   memset(info_, 0x0, sizeof(BlockDeviceInfo_t));
 
@@ -3424,7 +3204,6 @@ static void sectionBlockDevice(void) {
   HalfWord_t live = 0x0u;
   BlockDeviceInfo_t info;
 
-
   unit_begin("block: I/O before BLOCK_CMD_CONFIG is refused");
   reset();
   unit_assert_ok(xDeviceRegisterDevice(RAMDISK0_self_register));
@@ -3441,7 +3220,6 @@ static void sectionBlockDevice(void) {
   unit_assert_null(data);
   unit_end();
 
-
   unit_begin("block: GET_INFO reports the configured geometry");
   unit_assert_true(blockSetup());
   unit_assert_ok(blockInfo(&info));
@@ -3451,7 +3229,6 @@ static void sectionBlockDevice(void) {
   unit_assert_equal(info.protocol, BLOCK_PROTOCOL_RAW);
   unit_assert_true(info.isInitialized);
   unit_end();
-
 
   unit_begin("block: one block round trips and lands on the disk");
   unit_assert_true(blockSetup());
@@ -3474,9 +3251,7 @@ static void sectionBlockDevice(void) {
   xMemFree(data);
   unit_end();
 
-
-  /* xDeviceWrite() is given DISK_PEEK bytes; the block driver must not write
-   * anything beyond them (it has no other data to write). */
+  /* xDeviceWrite() is given DISK_PEEK bytes; the block driver must not write anything beyond them (it has no other data to write). */
   unit_begin("block: short write never writes past the caller's data");
   unit_assert_true(blockSetup());
   unit_assert_ok(ramdiskClear(DISK_FILL));
@@ -3492,7 +3267,6 @@ static void sectionBlockDevice(void) {
   xMemFree(data);
   unit_end();
 
-
   unit_begin("block: simple read and simple write are refused");
   unit_assert_true(blockSetup());
   out = PROBE_SENTINEL;
@@ -3500,7 +3274,6 @@ static void sectionBlockDevice(void) {
   unit_assert_equal(out, PROBE_SENTINEL);
   unit_assert_not_ok(xDeviceSimpleWrite(CONFIG_FS_BLOCK_DEVICE_UID, PROBE_SIMPLE_BYTE));
   unit_end();
-
 
   unit_begin("block: rejected config keeps previous configuration");
   unit_assert_true(blockSetup());
@@ -3515,9 +3288,7 @@ static void sectionBlockDevice(void) {
   xMemFree(data);
   unit_end();
 
-
-  /* A block device configured with BLOCK_SMALL_GEOMETRY blocks has no block
-   * BLOCK_BEYOND_GEOMETRY. */
+  /* A block device configured with BLOCK_SMALL_GEOMETRY blocks has no block BLOCK_BEYOND_GEOMETRY. */
   unit_begin("block: block beyond configured totalBlocks is refused");
   unit_assert_true(blockSetup());
   unit_assert_ok(blockConfigure(BLOCK_PROTOCOL_RAW, BLOCK_SMALL_GEOMETRY));
@@ -3532,7 +3303,6 @@ static void sectionBlockDevice(void) {
 
   unit_end();
 
-
   unit_begin("block: zero block count read fails without leaking");
   unit_assert_true(blockSetup());
   unit_assert_ok(blockAddress(0x0u, 0x0u));
@@ -3545,7 +3315,6 @@ static void sectionBlockDevice(void) {
   unit_assert_equal(kernelLive(), live);
   unit_assert_equal(heapUsed(), used);
   unit_end();
-
 
   unit_begin("block: block I/O leaks no memory");
   unit_assert_true(blockSetup());
@@ -3574,7 +3343,6 @@ static void sectionBlockDevice(void) {
 static Base_t isAvailable(const HalfWord_t uid_) {
   Base_t res = PROBE_SENTINEL;
 
-
   if(ERROR(xDeviceIsAvailable(uid_, &res))) {
     res = PROBE_SENTINEL;
   }
@@ -3588,7 +3356,6 @@ static Return_t blockConfigOver(const HalfWord_t ioUid_, const Byte_t protocol_,
   BlockDeviceConfig_t *cfg = null;
   Size_t size = sizeof(BlockDeviceConfig_t);
   Return_t ret = ReturnError;
-
 
   if(OK(xMemAlloc((volatile Addr_t **) &cfg, sizeof(BlockDeviceConfig_t))) && __PointerIsNotNull__(cfg)) {
     cfg->command = BLOCK_CMD_CONFIG;
@@ -3615,7 +3382,6 @@ static Return_t charConfigOver(const HalfWord_t ioUid_, const Byte_t protocol_, 
   CharDeviceConfig_t *cfg = null;
   Size_t size = sizeof(CharDeviceConfig_t);
   Return_t ret = ReturnError;
-
 
   if(OK(xMemAlloc((volatile Addr_t **) &cfg, sizeof(CharDeviceConfig_t))) && __PointerIsNotNull__(cfg)) {
     cfg->command = CHAR_CMD_CONFIG;
@@ -3645,14 +3411,12 @@ static void sectionDriverAvailable(void) {
   Size_t size = 0x0u;
   Byte_t *data = null;
 
-
   /* RAMDISK0: available once initialised */
   unit_begin("ramdisk avail: registered but not initialised is not available");
   reset();
   unit_assert_ok(xDeviceRegisterDevice(RAMDISK0_self_register));
   unit_assert_equal(isAvailable(ramdiskUid), false);
   unit_end();
-
 
   unit_begin("ramdisk avail: available once initialised");
   unit_assert_true(ramdiskSetup());
@@ -3661,9 +3425,7 @@ static void sectionDriverAvailable(void) {
   unit_assert_equal(isAvailable(ramdiskUid), true);
   unit_end();
 
-
-  /* Available means I/O is possible, so a RAMDISK0 that has not been
-   * initialised must refuse I/O rather than serve whatever the array holds. */
+  /* Available means I/O is possible, so a RAMDISK0 that has not been initialised must refuse I/O rather than serve whatever the array holds. */
   unit_begin("ramdisk: I/O before init is refused");
   reset();
   unit_assert_ok(xDeviceRegisterDevice(RAMDISK0_self_register));
@@ -3679,7 +3441,6 @@ static void sectionDriverAvailable(void) {
   unit_assert_ok(xDeviceSimpleWrite(ramdiskUid, 0x5Au));
   unit_end();
 
-
   /* BLOCKDEV: available once BLOCK_CMD_CONFIG is accepted, until init */
   unit_begin("block avail: not available until BLOCK_CMD_CONFIG");
   unit_assert_true(ramdiskSetup());
@@ -3691,7 +3452,6 @@ static void sectionDriverAvailable(void) {
   unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), true);
   unit_end();
 
-
   unit_begin("block avail: a refused BLOCK_CMD_CONFIG leaves it unavailable");
   unit_assert_true(ramdiskSetup());
   unit_assert_ok(xDeviceRegisterDevice(BLOCKDEV_self_register));
@@ -3699,7 +3459,6 @@ static void sectionDriverAvailable(void) {
   unit_assert_not_ok(blockConfig(0x7Eu));
   unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), false);
   unit_end();
-
 
   /* BLOCKDEV can only do I/O when the device under it can. */
   unit_begin("block config: refused over a lower device that is not available");
@@ -3714,7 +3473,6 @@ static void sectionDriverAvailable(void) {
   unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), true);
   unit_end();
 
-
   unit_begin("block config: refused over an unregistered lower device");
   unit_assert_true(ramdiskSetup());
   unit_assert_ok(xDeviceRegisterDevice(BLOCKDEV_self_register));
@@ -3723,15 +3481,12 @@ static void sectionDriverAvailable(void) {
   unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), false);
   unit_end();
 
-
-  /* Once BLOCKDEV is available it would pass its own availability check, and
-   * every block read would call itself until the stack ran out. */
+  /* Once BLOCKDEV is available it would pass its own availability check, and every block read would call itself until the stack ran out. */
   unit_begin("block config: refused over itself");
   unit_assert_true(blockSetup());
   unit_assert_not_ok(blockConfigOver(CONFIG_FS_BLOCK_DEVICE_UID, BLOCK_PROTOCOL_RAW, CONFIG_DEFAULT_SECTOR_SIZE, 0x10u));
   unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), true);
   unit_end();
-
 
   unit_begin("block config: zero block size or zero block count is refused");
   unit_assert_true(ramdiskSetup());
@@ -3742,14 +3497,12 @@ static void sectionDriverAvailable(void) {
   unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), false);
   unit_end();
 
-
   unit_begin("block avail: init makes a configured device unavailable");
   unit_assert_true(blockSetup());
   unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), true);
   unit_assert_ok(xDeviceInitDevice(CONFIG_FS_BLOCK_DEVICE_UID));
   unit_assert_equal(isAvailable(CONFIG_FS_BLOCK_DEVICE_UID), false);
   unit_end();
-
 
   /* CHARDEV0: available once CHAR_CMD_CONFIG is accepted, until init */
   unit_begin("char avail: not available until CHAR_CMD_CONFIG");
@@ -3759,13 +3512,11 @@ static void sectionDriverAvailable(void) {
   unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), true);
   unit_end();
 
-
   unit_begin("char avail: a cooked configuration makes it available");
   unit_assert_true(charDevSetup(false));
   unit_assert_ok(charConfig(CHAR_PROTOCOL_RAW, CHAR_LINE_COOKED));
   unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), true);
   unit_end();
-
 
   unit_begin("char avail: a refused CHAR_CMD_CONFIG leaves it unavailable");
   unit_assert_true(charDevSetup(false));
@@ -3773,7 +3524,6 @@ static void sectionDriverAvailable(void) {
   unit_assert_not_ok(charConfig(CHAR_PROTOCOL_RAW, 0x7Eu));
   unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), false);
   unit_end();
-
 
   unit_begin("char config: refused over a lower device that is not available");
   reset();
@@ -3789,13 +3539,11 @@ static void sectionDriverAvailable(void) {
   unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), true);
   unit_end();
 
-
   unit_begin("char config: refused over an unregistered lower device");
   unit_assert_true(charDevSetup(false));
   unit_assert_not_ok(charConfigOver(0x7777u, CHAR_PROTOCOL_RAW, CHAR_LINE_RAW));
   unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), false);
   unit_end();
-
 
   unit_begin("char config: refused over itself");
   unit_assert_true(charDevSetup(true));
@@ -3805,14 +3553,12 @@ static void sectionDriverAvailable(void) {
   unit_assert_equal(conio.outLen, 0x1u);
   unit_end();
 
-
   unit_begin("char avail: init makes a configured device unavailable");
   unit_assert_true(charDevSetup(true));
   unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), true);
   unit_assert_ok(xDeviceInitDevice(CONFIG_CHAR_DEVICE_UID));
   unit_assert_equal(isAvailable(CONFIG_CHAR_DEVICE_UID), false);
   unit_end();
-
 
   unit_begin("char init: frees the buffers a cooked configuration allocated");
   unit_assert_true(charDevSetup(false));
@@ -3834,7 +3580,6 @@ static Return_t blockSetAddress(const Word_t block_, const Word_t count_) {
   Size_t size = sizeof(BlockDeviceCommand_t);
   Return_t ret = ReturnError;
 
-
   if(OK(xMemAlloc((volatile Addr_t **) &cmd, sizeof(BlockDeviceCommand_t))) && __PointerIsNotNull__(cmd)) {
     cmd->command = BLOCK_CMD_SET_ADDRESS;
     cmd->blockNumber = block_;
@@ -3855,11 +3600,9 @@ static void sectionFailedSizes(void) {
   HalfWord_t live = 0x0u;
   Size_t used = 0x0u;
 
-
   unit_print("--- Sizes after failed calls, short and empty reads ---");
 
-  /* The caller's size is an input on failure as well as on success: a driver
-   * that writes its size and then fails must not change it. */
+  /* The caller's size is an input on failure as well as on success: a driver that writes its size and then fails must not change it. */
   unit_begin("dev read: a failed read leaves the caller's size alone");
   unit_assert_true(setupRunningA());
   probe[0x0u].readResult = ReturnError;
@@ -3871,7 +3614,6 @@ static void sectionFailedSizes(void) {
   unit_assert_null(data);
   unit_end();
 
-
   unit_begin("dev write: a failed write leaves the caller's size alone");
   unit_assert_true(setupRunningA());
   buf = heapPattern(PROBE_PAYLOAD_BYTES, PROBE_SEED_A);
@@ -3881,7 +3623,6 @@ static void sectionFailedSizes(void) {
   unit_assert_not_ok(xDeviceWrite(PROBE_UID_A, &size, (Addr_t *) buf));
   unit_assert_equal(size, PROBE_PAYLOAD_BYTES);
   unit_end();
-
 
   unit_begin("dev cfg: a failed config leaves the caller's size alone");
   unit_assert_true(setupRunningA());
@@ -3893,10 +3634,8 @@ static void sectionFailedSizes(void) {
   unit_assert_equal(size, PROBE_PAYLOAD_BYTES);
   unit_end();
 
-
-  /* BLOCKDEV reports blockSize * blockCount bytes to its caller, so a lower
-   * device that answers with fewer bytes must fail the read rather than hand
-   * out a buffer shorter than the size it claims. */
+  /* BLOCKDEV reports blockSize * blockCount bytes to its caller, so a lower device that answers with fewer bytes must fail the read rather than hand out a
+   * buffer shorter than the size it claims. */
   unit_begin("block read: a short read from the lower device fails and leaks nothing");
   unit_assert_true(setupRunningA());
   probe[0x0u].initAvailable = true;
@@ -3923,7 +3662,6 @@ static void sectionFailedSizes(void) {
   xMemFree(data);
   unit_end();
 
-
   unit_begin("block read: an empty read from the lower device fails");
   unit_assert_true(setupRunningA());
   probe[0x0u].initAvailable = true;
@@ -3941,9 +3679,7 @@ static void sectionFailedSizes(void) {
   unit_assert_equal(kernelLive(), live);
   unit_end();
 
-
-  /* "Nothing received" is not an error: CHARDEV0 passes an empty read from
-   * the device under it through as size 0. */
+  /* "Nothing received" is not an error: CHARDEV0 passes an empty read from the device under it through as size 0. */
   unit_begin("char read: nothing received from the lower device is OK with size 0");
   unit_assert_true(setupRunningA());
   probe[0x0u].initAvailable = true;
@@ -3969,15 +3705,11 @@ static void sectionFailedSizes(void) {
   unit_assert_equal(heapUsed(), used);
   unit_end();
 
-
-  /* The FAT layer reads whole sectors from CONFIG_FS_BLOCK_DEVICE_UID, which
-   * can be any driver. One that answers with fewer bytes than a sector must
-   * make the mount fail instead of letting the boot sector be parsed from a
-   * buffer that is too short. */
+  /* The FAT layer reads whole sectors from CONFIG_FS_BLOCK_DEVICE_UID, which can be any driver. One that answers with fewer bytes than a sector must make the
+   * mount fail instead of letting the boot sector be parsed from a buffer that is too short. */
   unit_begin("fs mount: a block device that returns short sectors is refused");
   {
     Volume_t *volume = null;
-
 
     reset();
     probeClear();
@@ -3999,11 +3731,9 @@ static void sectionFailedSizes(void) {
 
   unit_end();
 
-
   unit_begin("char simple read: nothing received fails and leaks nothing");
   {
     Byte_t byte = 0x0u;
-
 
     unit_assert_true(setupRunningA());
     probe[0x0u].initAvailable = true;
@@ -4042,18 +3772,14 @@ static Base_t endsWith(const char *hay_, const char *tail_) {
   Size_t hayLen = strlen(hay_);
   Size_t tailLen = strlen(tail_);
 
-
   return(((hayLen >= tailLen) && (0x0 == strcmp(&hay_[hayLen - tailLen], tail_))) ? true : false);
 }
 
 
-/* Clean console attached to CONIO, connected, with nothing cleared yet. The
- * one console cycle run right after reset() lets console.c drop the CHARDEV0
- * pointer it cached before reset() (reset() zeroes kernel memory, so the
- * stale device reads as suspended). */
+/* Clean console attached to CONIO, connected, with nothing cleared yet. The one console cycle run right after reset() lets console.c drop the CHARDEV0 pointer
+ * it cached before reset() (reset() zeroes kernel memory, so the stale device reads as suspended). */
 static Base_t conStart(const Base_t withFs_) {
   Base_t ok = false;
-
 
   reset();
   vConsoleTask(null, null);
@@ -4074,7 +3800,6 @@ static Base_t conStart(const Base_t withFs_) {
 /* Fills conLine with prefix_ followed by fill_ up to total_ characters. */
 static void conBuildLine(const char *prefix_, const char fill_, const Size_t total_) {
   Size_t i = strlen(prefix_);
-
 
   memset(conLine, 0x0, sizeof(conLine));
   memcpy(conLine, prefix_, i);
@@ -4103,13 +3828,11 @@ static void sectionConsoleBasics(void) {
   Byte_t odd[0x8u];
   Size_t len = 0x0u;
 
-
   unit_begin("con: xConsoleInit returns OK and can be repeated");
   reset();
   unit_assert_ok(xConsoleInit());
   unit_assert_ok(xConsoleInit());
   unit_end();
-
 
   unit_begin("con: no character device means no output");
   reset();
@@ -4121,7 +3844,6 @@ static void sectionConsoleBasics(void) {
   unit_assert_equal(conio.outLen, 0x0u);
   unit_end();
 
-
   unit_begin("con: banner shows name and version, ends with prompt");
   unit_assert_true(conStart(false));
   out = conOut();
@@ -4130,7 +3852,6 @@ static void sectionConsoleBasics(void) {
   unit_assert_equal(countOf(out, CON_BANNER_TEXT), 0x1u);
   unit_assert_true(endsWith(out, CON_PROMPT));
   unit_end();
-
 
   unit_begin("con: banner is printed once, idle cycles print nothing");
   unit_assert_true(conStart(false));
@@ -4141,7 +3862,6 @@ static void sectionConsoleBasics(void) {
   unit_assert_equal(conio.outLen, 0x0u);
   unit_end();
 
-
   unit_begin("con: connect without a disk warns FS is unavailable");
   unit_assert_true(conStart(false));
   out = conOut();
@@ -4149,9 +3869,7 @@ static void sectionConsoleBasics(void) {
   unit_assert_false(has(out, CON_MOUNTED_TEXT));
   unit_end();
 
-
-  /* HeliOS.h: "The console automatically mounts the filesystem using
-   * CONFIG_FS_BLOCK_DEVICE_UID when the character device becomes ready." */
+  /* HeliOS.h: "The console automatically mounts the filesystem using CONFIG_FS_BLOCK_DEVICE_UID when the character device becomes ready." */
   unit_begin("con: connect with a formatted disk mounts it");
   unit_assert_true(conStart(true));
   out = conOut();
@@ -4160,7 +3878,6 @@ static void sectionConsoleBasics(void) {
   unit_assert_true(endsWith(out, CON_PROMPT));
   unit_end();
 
-
   unit_begin("con: typed characters are echoed exactly once");
   unit_assert_true(conSetup(false));
   conioInput("abc");
@@ -4168,18 +3885,15 @@ static void sectionConsoleBasics(void) {
   unit_assert_true(same(conOut(), CON_TYPED("abc")));
   unit_end();
 
-
   unit_begin("con: empty line prints only a newline and the prompt");
   unit_assert_true(conSetup(false));
   unit_assert_true(same(conCmd(""), "\r\n" CON_PROMPT));
   unit_end();
 
-
   unit_begin("con: whitespace-only line is not a command");
   unit_assert_true(conSetup(false));
   unit_assert_true(same(conCmd("   "), CON_TYPED("   ") "\r\n" CON_PROMPT));
   unit_end();
-
 
   unit_begin("con: unknown command message is exact");
   unit_assert_true(conSetup(false));
@@ -4187,13 +3901,11 @@ static void sectionConsoleBasics(void) {
   unit_assert_true(same(out, CON_TYPED("frob") "\r\nUnknown command: frob" CON_UNKNOWN_TAIL CON_PROMPT));
   unit_end();
 
-
   unit_begin("con: command names are case sensitive");
   unit_assert_true(conSetup(false));
   unit_assert_true(has(conCmd("HELP"), "Unknown command: HELP\r\n"));
   unit_assert_true(has(conCmd("Pwd"), "Unknown command: Pwd\r\n"));
   unit_end();
-
 
   unit_begin("con: prefix or extension of a command is unknown");
   unit_assert_true(conSetup(false));
@@ -4202,7 +3914,6 @@ static void sectionConsoleBasics(void) {
   unit_assert_true(has(conCmd("pwdd"), "Unknown command: pwdd\r\n"));
   unit_end();
 
-
   unit_begin("con: spaces around a command are ignored");
   unit_assert_true(conSetup(false));
   out = conCmd("   pwd   ");
@@ -4210,12 +3921,10 @@ static void sectionConsoleBasics(void) {
   unit_assert_false(has(out, "Unknown"));
   unit_end();
 
-
   unit_begin("con: CR alone ends a line");
   unit_assert_true(conSetup(false));
   unit_assert_true(same(conCmd("pwd"), CON_TYPED("pwd") "\r\n/\r\n" CON_PROMPT));
   unit_end();
-
 
   unit_begin("con: LF alone ends a line");
   unit_assert_true(conSetup(false));
@@ -4225,9 +3934,7 @@ static void sectionConsoleBasics(void) {
   unit_assert_true(same(conOut(), CON_TYPED("pwd") "\r\n/\r\n" CON_PROMPT));
   unit_end();
 
-
-  /* CR LF is the usual end of line from a terminal; it is one line end, so it
-   * must produce one prompt, not a second empty command. */
+  /* CR LF is the usual end of line from a terminal; it is one line end, so it must produce one prompt, not a second empty command. */
   unit_begin("con: CR LF ends one line with one prompt");
   unit_assert_true(conSetup(false));
   conioClearOutput();
@@ -4235,7 +3942,6 @@ static void sectionConsoleBasics(void) {
   conRun();
   unit_assert_true(same(conOut(), CON_TYPED("pwd") "\r\n/\r\n" CON_PROMPT));
   unit_end();
-
 
   unit_begin("con: several lines in one burst all run in order");
   unit_assert_true(conSetup(false));
@@ -4249,7 +3955,6 @@ static void sectionConsoleBasics(void) {
   unit_assert_true(__PointerIsNotNull__(strstr(out, "Version: ")) && (strstr(out, "/\r\n") < strstr(out, "Version: ")));
   unit_end();
 
-
   unit_begin("con: backspace at an empty line prints nothing");
   unit_assert_true(conSetup(false));
   conioInput("\b\b");
@@ -4259,20 +3964,17 @@ static void sectionConsoleBasics(void) {
   unit_assert_true(same(conCmd("pwd"), CON_TYPED("pwd") "\r\n/\r\n" CON_PROMPT));
   unit_end();
 
-
   unit_begin("con: backspace removes the last typed character");
   unit_assert_true(conSetup(false));
   out = conCmd("echo abc\b\bX");
   unit_assert_true(has(out, "\r\naX\r\n"));
   unit_end();
 
-
   unit_begin("con: DEL removes the last typed character");
   unit_assert_true(conSetup(false));
   out = conCmd("echo abc\x7f\x7fY");
   unit_assert_true(has(out, "\r\naY\r\n"));
   unit_end();
-
 
   unit_begin("con: backspace is echoed as BS space BS");
   unit_assert_true(conSetup(false));
@@ -4281,17 +3983,15 @@ static void sectionConsoleBasics(void) {
   unit_assert_true(same(conOut(), CON_TYPED("ab" CON_BS_ECHO)));
   unit_end();
 
-
   unit_begin("con: extra backspaces stop at the start of the line");
   unit_assert_true(conSetup(false));
   out = conCmd("ab\b\b\b\b\bpwd");
   unit_assert_true(has(out, "\r\n/\r\n"));
   unit_assert_false(has(out, "Unknown"));
 #if defined(CONFIG_CONSOLE_ECHO_ENABLED)
-  unit_assert_equal(countOf(out, CON_BS_ECHO), 0x2u);
+    unit_assert_equal(countOf(out, CON_BS_ECHO), 0x2u);
 #endif /* if defined(CONFIG_CONSOLE_ECHO_ENABLED) */
   unit_end();
-
 
   unit_begin("con: control characters are ignored, not echoed");
   unit_assert_true(conSetup(false));
@@ -4310,7 +4010,6 @@ static void sectionConsoleBasics(void) {
   unit_assert_true(same(conOut(), CON_TYPED("pwd") "\r\n/\r\n" CON_PROMPT));
   unit_end();
 
-
   unit_begin("con: bytes with the high bit set are ignored");
   unit_assert_true(conSetup(false));
   conioClearOutput();
@@ -4325,63 +4024,55 @@ static void sectionConsoleBasics(void) {
   unit_assert_true(same(conOut(), CON_TYPED("pwd") "\r\n/\r\n" CON_PROMPT));
   unit_end();
 
-
   unit_begin("con: printable boundary characters are accepted");
   unit_assert_true(conSetup(false));
   unit_assert_true(has(conCmd("echo ~ !"), "\r\n~ !\r\n"));
   unit_end();
 
-
 #if CONFIG_CONSOLE_MAX_COMMAND_LENGTH > 0x8u
 
+    /* config.h: CONFIG_CONSOLE_MAX_COMMAND_LENGTH "specifies the maximum number of characters that can be entered in a single command line". A line of exactly
+     * that many characters must be kept whole. */
+    unit_begin("con: line of exactly MAX characters is kept whole");
+    unit_assert_true(conSetup(false));
+    conBuildLine("echo ", 'x', CONFIG_CONSOLE_MAX_COMMAND_LENGTH);
+    memset(conExpect, 0x0, sizeof(conExpect));
+    strcpy(conExpect, "\r\n");
+    strcat(conExpect, &conLine[0x5u]);
+    strcat(conExpect, "\r\n");
+    out = conCmd(conLine);
+    unit_assert_true(has(out, conExpect));
+    unit_end();
 
-  /* config.h: CONFIG_CONSOLE_MAX_COMMAND_LENGTH "specifies the maximum number
-   * of characters that can be entered in a single command line". A line of
-   * exactly that many characters must be kept whole. */
-  unit_begin("con: line of exactly MAX characters is kept whole");
-  unit_assert_true(conSetup(false));
-  conBuildLine("echo ", 'x', CONFIG_CONSOLE_MAX_COMMAND_LENGTH);
-  memset(conExpect, 0x0, sizeof(conExpect));
-  strcpy(conExpect, "\r\n");
-  strcat(conExpect, &conLine[0x5u]);
-  strcat(conExpect, "\r\n");
-  out = conCmd(conLine);
-  unit_assert_true(has(out, conExpect));
-  unit_end();
+    unit_begin("con: line of MAX-1 characters is kept whole");
+    unit_assert_true(conSetup(false));
+    conBuildLine("echo ", 'x', CONFIG_CONSOLE_MAX_COMMAND_LENGTH - 0x1u);
+    memset(conExpect, 0x0, sizeof(conExpect));
+    strcpy(conExpect, "\r\n");
+    strcat(conExpect, &conLine[0x5u]);
+    strcat(conExpect, "\r\n");
+    out = conCmd(conLine);
+    unit_assert_true(has(out, conExpect));
+    unit_end();
 
-
-  unit_begin("con: line of MAX-1 characters is kept whole");
-  unit_assert_true(conSetup(false));
-  conBuildLine("echo ", 'x', CONFIG_CONSOLE_MAX_COMMAND_LENGTH - 0x1u);
-  memset(conExpect, 0x0, sizeof(conExpect));
-  strcpy(conExpect, "\r\n");
-  strcat(conExpect, &conLine[0x5u]);
-  strcat(conExpect, "\r\n");
-  out = conCmd(conLine);
-  unit_assert_true(has(out, conExpect));
-  unit_end();
-
-
-  /* config.h: "Commands exceeding this length will be rejected or truncated."
-   * Either way the over-long text must not reach the command, and the console
-   * must be fine afterwards. */
-  unit_begin("con: over-long line is cut off and the next line works");
-  unit_assert_true(conSetup(false));
-  conBuildLine("echo ", 'y', CONFIG_CONSOLE_MAX_COMMAND_LENGTH + 0x1u);
-  memset(conExpect, 0x0, sizeof(conExpect));
-  strcpy(conExpect, "\r\n");
-  strcat(conExpect, &conLine[0x5u]);
-  strcat(conExpect, "\r\n");
-  out = conCmd(conLine);
-  unit_assert_false(has(out, conExpect));
-  unit_assert_true(same(conCmd("pwd"), CON_TYPED("pwd") "\r\n/\r\n" CON_PROMPT));
-  conBuildLine("echo ", 'z', CON_LINE_BYTES);
-  len = strlen(conCmd(conLine));
-  unit_assert_true(0x0u < len);
-  unit_assert_true(same(conCmd("pwd"), CON_TYPED("pwd") "\r\n/\r\n" CON_PROMPT));
-  unit_end();
+    /* config.h: "Commands exceeding this length will be rejected or truncated."
+     * Either way the over-long text must not reach the command, and the console must be fine afterwards. */
+    unit_begin("con: over-long line is cut off and the next line works");
+    unit_assert_true(conSetup(false));
+    conBuildLine("echo ", 'y', CONFIG_CONSOLE_MAX_COMMAND_LENGTH + 0x1u);
+    memset(conExpect, 0x0, sizeof(conExpect));
+    strcpy(conExpect, "\r\n");
+    strcat(conExpect, &conLine[0x5u]);
+    strcat(conExpect, "\r\n");
+    out = conCmd(conLine);
+    unit_assert_false(has(out, conExpect));
+    unit_assert_true(same(conCmd("pwd"), CON_TYPED("pwd") "\r\n/\r\n" CON_PROMPT));
+    conBuildLine("echo ", 'z', CON_LINE_BYTES);
+    len = strlen(conCmd(conLine));
+    unit_assert_true(0x0u < len);
+    unit_assert_true(same(conCmd("pwd"), CON_TYPED("pwd") "\r\n/\r\n" CON_PROMPT));
+    unit_end();
 #endif /* if CONFIG_CONSOLE_MAX_COMMAND_LENGTH > 0x8u */
-
 
   unit_begin("con: arguments do not leak into the next command");
   unit_assert_true(conSetup(false));
@@ -4390,9 +4081,9 @@ static void sectionConsoleBasics(void) {
   out = conCmd("echo");
   unit_assert_false(has(out, "first"));
 #if defined(CONFIG_CONSOLE_ECHO_ENABLED)
-  unit_assert_true(has(out, "Echo disabled.\r\n"));
+    unit_assert_true(has(out, "Echo disabled.\r\n"));
 #else /* if defined(CONFIG_CONSOLE_ECHO_ENABLED) */
-  unit_assert_true(has(out, "Echo enabled.\r\n"));
+    unit_assert_true(has(out, "Echo enabled.\r\n"));
 #endif /* if defined(CONFIG_CONSOLE_ECHO_ENABLED) */
   unit_end();
 }
@@ -4405,7 +4096,6 @@ static void sectionConsoleCommands(void) {
   Size_t used = 0x0u;
   HalfWord_t live = 0x0u;
   Word_t round = 0x0u;
-
 
   unit_begin("con: help lists all thirteen commands");
   unit_assert_true(conSetup(false));
@@ -4428,14 +4118,12 @@ static void sectionConsoleCommands(void) {
   unit_assert_true(endsWith(out, CON_PROMPT));
   unit_end();
 
-
   unit_begin("con: help ignores arguments");
   unit_assert_true(conSetup(false));
   out = conCmd("help me");
   unit_assert_true(has(out, "\r\nAvailable commands:\r\n"));
   unit_assert_equal(countOf(out, " - "), 0xDu);
   unit_end();
-
 
   unit_begin("con: version prints the OS version string");
   unit_assert_true(conSetup(false));
@@ -4445,53 +4133,47 @@ static void sectionConsoleCommands(void) {
   unit_assert_true(endsWith(out, CON_PROMPT));
   unit_end();
 
-
   unit_begin("con: clear sends exactly the clear-screen sequence");
   unit_assert_true(conSetup(false));
   unit_assert_true(same(conCmd("clear"), CON_TYPED("clear") "\r\n\x1b[2J\x1b[H" CON_PROMPT));
   unit_end();
-
 
   unit_begin("con: echo prints its arguments exactly");
   unit_assert_true(conSetup(false));
   unit_assert_true(same(conCmd("echo hello world"), CON_TYPED("echo hello world") "\r\nhello world\r\n" CON_PROMPT));
   unit_end();
 
-
   unit_begin("con: echo keeps spacing inside its arguments");
   unit_assert_true(conSetup(false));
   unit_assert_true(has(conCmd("echo a  b   c"), "\r\na  b   c\r\n"));
   unit_end();
 
-
   unit_begin("con: echo with no arguments toggles typed-character echo");
   unit_assert_true(conSetup(false));
 #if defined(CONFIG_CONSOLE_ECHO_ENABLED)
-  unit_assert_true(same(conCmd("echo"), "echo\r\nEcho disabled.\r\n" CON_PROMPT));
-  conioClearOutput();
-  conioInput("xyz");
-  conRun();
-  unit_assert_equal(conio.outLen, 0x0u);
-  conioInput("\b\b\b");
-  conRun();
-  unit_assert_equal(conio.outLen, 0x0u);
-  unit_assert_true(same(conCmd("echo"), "\r\nEcho enabled.\r\n" CON_PROMPT));
-  conioClearOutput();
-  conioInput("xyz");
-  conRun();
-  unit_assert_true(same(conOut(), "xyz"));
+    unit_assert_true(same(conCmd("echo"), "echo\r\nEcho disabled.\r\n" CON_PROMPT));
+    conioClearOutput();
+    conioInput("xyz");
+    conRun();
+    unit_assert_equal(conio.outLen, 0x0u);
+    conioInput("\b\b\b");
+    conRun();
+    unit_assert_equal(conio.outLen, 0x0u);
+    unit_assert_true(same(conCmd("echo"), "\r\nEcho enabled.\r\n" CON_PROMPT));
+    conioClearOutput();
+    conioInput("xyz");
+    conRun();
+    unit_assert_true(same(conOut(), "xyz"));
 #else /* if defined(CONFIG_CONSOLE_ECHO_ENABLED) */
-  unit_assert_true(same(conCmd("echo"), "\r\nEcho enabled.\r\n" CON_PROMPT));
-  unit_assert_true(same(conCmd("echo"), "echo\r\nEcho disabled.\r\n" CON_PROMPT));
+    unit_assert_true(same(conCmd("echo"), "\r\nEcho enabled.\r\n" CON_PROMPT));
+    unit_assert_true(same(conCmd("echo"), "echo\r\nEcho disabled.\r\n" CON_PROMPT));
 #endif /* if defined(CONFIG_CONSOLE_ECHO_ENABLED) */
   unit_end();
-
 
   unit_begin("con: pwd prints the root directory at start");
   unit_assert_true(conSetup(false));
   unit_assert_true(same(conCmd("pwd"), CON_TYPED("pwd") "\r\n/\r\n" CON_PROMPT));
   unit_end();
-
 
   unit_begin("con: mem prints every statistic and leaks nothing");
   unit_assert_true(conSetup(false));
@@ -4508,7 +4190,6 @@ static void sectionConsoleCommands(void) {
   unit_assert_equal(kernelLive(), live);
   unit_end();
 
-
   unit_begin("con: tasks lists each task with its state");
   unit_assert_true(conSetup(false));
   unit_assert_ok(xTaskCreate(&taskA, (const Byte_t *) "CONTASKA", conTaskMain, null));
@@ -4523,7 +4204,6 @@ static void sectionConsoleCommands(void) {
   unit_assert_equal(heapUsed(), used);
   unit_end();
 
-
   unit_begin("con: commands without a filesystem report it");
   unit_assert_true(conSetup(false));
   unit_assert_true(has(conCmd("ls"), CON_NOT_MOUNTED_TEXT "\r\n"));
@@ -4535,7 +4215,6 @@ static void sectionConsoleCommands(void) {
   unit_assert_true(has(conCmd("mkdir /d"), CON_NOT_MOUNTED_TEXT "\r\n"));
   unit_assert_true(same(conCmd("pwd"), CON_TYPED("pwd") "\r\n/\r\n" CON_PROMPT));
   unit_end();
-
 
   unit_begin("con: repeated commands leak no memory");
   unit_assert_true(conSetup(false));
@@ -4569,13 +4248,11 @@ static void sectionConsoleFs(void) {
   Size_t i = 0x0u;
   static char bigShown[CON_BIG_BYTES + 0x4u];
 
-
   unit_begin("con: cd to an absolute directory changes pwd");
   unit_assert_true(conSetup(true));
   unit_assert_true(same(conCmd("cd " CON_SUB_DIR), CON_TYPED("cd " CON_SUB_DIR) "\r\n" CON_PROMPT));
   unit_assert_true(has(conCmd("pwd"), "\r\n" CON_SUB_DIR "\r\n"));
   unit_end();
-
 
   unit_begin("con: cd relative then cd .. returns to the parent");
   unit_assert_true(conSetup(true));
@@ -4585,14 +4262,12 @@ static void sectionConsoleFs(void) {
   unit_assert_true(has(conCmd("pwd"), "\r\n/\r\n"));
   unit_end();
 
-
   unit_begin("con: cd to a missing directory fails, pwd unchanged");
   unit_assert_true(conSetup(true));
   out = conCmd("cd /nowhere");
   unit_assert_true(has(out, "Error: Directory not found.\r\n"));
   unit_assert_true(has(conCmd("pwd"), "\r\n/\r\n"));
   unit_end();
-
 
   /* cd is "Change directory": a regular file is not a directory. */
   unit_begin("con: cd into a regular file is refused");
@@ -4602,14 +4277,12 @@ static void sectionConsoleFs(void) {
   unit_assert_true(has(conCmd("pwd"), "\r\n/\r\n"));
   unit_end();
 
-
   unit_begin("con: cd with no argument returns to root");
   unit_assert_true(conSetup(true));
   (void) conCmd("cd /sub");
   (void) conCmd("cd");
   unit_assert_true(has(conCmd("pwd"), "\r\n/\r\n"));
   unit_end();
-
 
   unit_begin("con: cd .. at root stays at root");
   unit_assert_true(conSetup(true));
@@ -4618,14 +4291,12 @@ static void sectionConsoleFs(void) {
   unit_assert_true(has(conCmd("pwd"), "\r\n/\r\n"));
   unit_end();
 
-
   unit_begin("con: mkdir creates a directory cd can enter");
   unit_assert_true(conSetup(true));
   unit_assert_true(same(conCmd("mkdir /newdir"), CON_TYPED("mkdir /newdir") "\r\n" CON_PROMPT));
   (void) conCmd("cd /newdir");
   unit_assert_true(has(conCmd("pwd"), "\r\n/newdir\r\n"));
   unit_end();
-
 
   unit_begin("con: mkdir with a relative path uses the cwd");
   unit_assert_true(conSetup(true));
@@ -4637,25 +4308,21 @@ static void sectionConsoleFs(void) {
   unit_assert_true(has(conCmd("pwd"), "\r\n/sub/deep\r\n"));
   unit_end();
 
-
   unit_begin("con: mkdir without a name reports it");
   unit_assert_true(conSetup(true));
   unit_assert_true(has(conCmd("mkdir"), "Error: No directory specified.\r\n"));
   unit_end();
-
 
   unit_begin("con: mkdir of an existing name fails");
   unit_assert_true(conSetup(true));
   unit_assert_true(has(conCmd("mkdir " CON_SUB_DIR), "Error: Unable to create directory.\r\n"));
   unit_end();
 
-
   unit_begin("con: cat prints a file with LF turned into CR LF");
   unit_assert_true(conSetup(true));
   out = conCmd("cat " CON_TEXT_FILE);
   unit_assert_true(same(out, CON_TYPED("cat " CON_TEXT_FILE) "\r\n" CON_TEXT_SHOWN CON_PROMPT));
   unit_end();
-
 
   unit_begin("con: cat with a relative path uses the cwd");
   unit_assert_true(conSetup(true));
@@ -4664,7 +4331,6 @@ static void sectionConsoleFs(void) {
   unit_assert_true(has(out, "\r\n" CON_INNER_BODY "\r\n"));
   unit_assert_false(has(out, "Error"));
   unit_end();
-
 
   /* The console frees what it allocates; a cat must not use up heap. */
   unit_begin("con: cat leaks no heap memory");
@@ -4675,7 +4341,6 @@ static void sectionConsoleFs(void) {
   (void) conCmd("cat " CON_BIG_FILE);
   unit_assert_equal(heapUsed(), used);
   unit_end();
-
 
   unit_begin("con: cat prints every byte of a multi-chunk file");
   unit_assert_true(conSetup(true));
@@ -4692,37 +4357,31 @@ static void sectionConsoleFs(void) {
   unit_assert_true(endsWith(out, CON_PROMPT));
   unit_end();
 
-
   unit_begin("con: cat of an empty file says so");
   unit_assert_true(conSetup(true));
   unit_assert_true(has(conCmd("cat " CON_EMPTY_FILE), "\r\n(empty file)\r\n"));
   unit_end();
-
 
   unit_begin("con: cat without a file name reports it");
   unit_assert_true(conSetup(true));
   unit_assert_true(has(conCmd("cat"), "Error: No file specified.\r\n"));
   unit_end();
 
-
   unit_begin("con: cat of a missing file reports it");
   unit_assert_true(conSetup(true));
   unit_assert_true(has(conCmd("cat /missing.txt"), "Error: Unable to open file.\r\n"));
   unit_end();
-
 
   unit_begin("con: cat of a directory reports an error");
   unit_assert_true(conSetup(true));
   unit_assert_true(has(conCmd("cat " CON_SUB_DIR), "Error: "));
   unit_end();
 
-
   unit_begin("con: rm deletes a file");
   unit_assert_true(conSetup(true));
   unit_assert_true(same(conCmd("rm " CON_TEXT_FILE), CON_TYPED("rm " CON_TEXT_FILE) "\r\n" CON_PROMPT));
   unit_assert_true(has(conCmd("cat " CON_TEXT_FILE), "Error: Unable to open file.\r\n"));
   unit_end();
-
 
   unit_begin("con: rm with a relative path uses the cwd");
   unit_assert_true(conSetup(true));
@@ -4731,9 +4390,7 @@ static void sectionConsoleFs(void) {
   unit_assert_true(has(conCmd("cat " CON_INNER_FILE), "Error: Unable to open file.\r\n"));
   unit_end();
 
-
-  /* cat, rm and mkdir resolve "." and ".." against the working directory,
-   * as cd, ls and mv do */
+  /* cat, rm and mkdir resolve "." and ".." against the working directory, as cd, ls and mv do */
   unit_begin("con: cat resolves .. against the cwd");
   unit_assert_true(conSetup(true));
   (void) conCmd("cd sub");
@@ -4742,14 +4399,12 @@ static void sectionConsoleFs(void) {
   unit_assert_false(has(out, "Error"));
   unit_end();
 
-
   unit_begin("con: rm resolves . against the cwd");
   unit_assert_true(conSetup(true));
   (void) conCmd("cd sub");
   unit_assert_false(has(conCmd("rm ./inner.txt"), "Error"));
   unit_assert_true(has(conCmd("cat " CON_INNER_FILE), "Error: Unable to open file.\r\n"));
   unit_end();
-
 
   unit_begin("con: mkdir resolves .. against the cwd");
   unit_assert_true(conSetup(true));
@@ -4759,18 +4414,15 @@ static void sectionConsoleFs(void) {
   unit_assert_true(has(conCmd("pwd"), "\r\n/top\r\n"));
   unit_end();
 
-
   unit_begin("con: rm without a file name reports it");
   unit_assert_true(conSetup(true));
   unit_assert_true(has(conCmd("rm"), "Error: No file specified.\r\n"));
   unit_end();
 
-
   unit_begin("con: rm of a missing file reports it");
   unit_assert_true(conSetup(true));
   unit_assert_true(has(conCmd("rm /missing.txt"), "Error: Unable to remove file.\r\n"));
   unit_end();
-
 
   unit_begin("con: mv renames a file");
   unit_assert_true(conSetup(true));
@@ -4779,13 +4431,11 @@ static void sectionConsoleFs(void) {
   unit_assert_true(has(conCmd("cat " CON_TEXT_FILE), "Error: Unable to open file.\r\n"));
   unit_end();
 
-
   unit_begin("con: mv with one argument prints usage");
   unit_assert_true(conSetup(true));
   unit_assert_true(has(conCmd("mv " CON_TEXT_FILE), "Error: Usage: mv <source> <destination>\r\n"));
   unit_assert_true(has(conCmd("mv"), "Error: Usage: mv <source> <destination>\r\n"));
   unit_end();
-
 
   /* cat, rm and mkdir resolve relative paths against the working directory;
    * mv must do the same. */
@@ -4796,12 +4446,10 @@ static void sectionConsoleFs(void) {
   unit_assert_true(has(conCmd("cat /sub/moved.txt"), "\r\n" CON_INNER_BODY "\r\n"));
   unit_end();
 
-
   unit_begin("con: mv of a missing file reports it");
   unit_assert_true(conSetup(true));
   unit_assert_true(has(conCmd("mv /missing.txt /other.txt"), "Error: Unable to rename/move file.\r\n"));
   unit_end();
-
 
   unit_begin("con: ls lists the root directory");
   unit_assert_true(conSetup(true));
@@ -4813,14 +4461,12 @@ static void sectionConsoleFs(void) {
   unit_assert_true(endsWith(out, CON_PROMPT));
   unit_end();
 
-
   unit_begin("con: ls of an absolute directory lists it");
   unit_assert_true(conSetup(true));
   out = conCmd("ls " CON_SUB_DIR);
   unit_assert_true(hasNoCase(out, "[FILE] inner.txt"));
   unit_assert_false(hasNoCase(out, "hello.txt"));
   unit_end();
-
 
   unit_begin("con: ls with no argument lists the cwd");
   unit_assert_true(conSetup(true));
@@ -4830,9 +4476,7 @@ static void sectionConsoleFs(void) {
   unit_assert_true(hasNoCase(out, "[FILE] inner.txt"));
   unit_end();
 
-
-  /* Like cd, cat, rm and mkdir, a relative ls argument is relative to the
-   * working directory: "." in /sub is /sub, not the root directory. */
+  /* Like cd, cat, rm and mkdir, a relative ls argument is relative to the working directory: "." in /sub is /sub, not the root directory. */
   unit_begin("con: ls with a relative path uses the cwd");
   unit_assert_true(conSetup(true));
   (void) conCmd("cd sub");
@@ -4842,12 +4486,10 @@ static void sectionConsoleFs(void) {
   unit_assert_false(hasNoCase(out, "hello.txt"));
   unit_end();
 
-
   unit_begin("con: ls of a missing directory reports it");
   unit_assert_true(conSetup(true));
   unit_assert_true(has(conCmd("ls /nowhere"), "Error: Unable to open directory.\r\n"));
   unit_end();
-
 
   unit_begin("con: ls leaks no heap memory");
   unit_assert_true(conSetup(true));
@@ -4865,7 +4507,6 @@ static void sectionConsoleLifecycle(void) {
   Size_t used = 0x0u;
   HalfWord_t live = 0x0u;
 
-
   unit_begin("con: xConsoleInit restores the default echo mode");
   unit_assert_true(conSetup(false));
   (void) conCmd("echo");
@@ -4877,7 +4518,6 @@ static void sectionConsoleLifecycle(void) {
   unit_assert_true(same(conOut(), CON_TYPED("ab")));
   unit_end();
 
-
   unit_begin("con: xConsoleInit discards a partly typed line");
   unit_assert_true(conSetup(false));
   conioInput("ec");
@@ -4888,7 +4528,6 @@ static void sectionConsoleLifecycle(void) {
   unit_assert_true(has(out, "Unknown command: ho\r\n"));
   unit_end();
 
-
   unit_begin("con: xConsoleInit resets the working directory");
   unit_assert_true(conSetup(true));
   (void) conCmd("cd /sub");
@@ -4897,10 +4536,8 @@ static void sectionConsoleLifecycle(void) {
   unit_assert_true(has(conCmd("pwd"), "\r\n/\r\n"));
   unit_end();
 
-
-  /* HeliOS.h: the console mounts the filesystem "when the character device
-   * becomes ready". Re-initializing while a volume is mounted must not leave
-   * the console without one. */
+  /* HeliOS.h: the console mounts the filesystem "when the character device becomes ready". Re-initializing while a volume is mounted must not leave the console
+   * without one. */
   unit_begin("con: xConsoleInit while mounted keeps the FS usable");
   unit_assert_true(conSetup(true));
   unit_assert_ok(xConsoleInit());
@@ -4910,7 +4547,6 @@ static void sectionConsoleLifecycle(void) {
   unit_assert_true(has(out, CON_MOUNTED_TEXT));
   unit_assert_true(has(conCmd("cat " CON_TEXT_FILE), "\r\n" CON_TEXT_SHOWN));
   unit_end();
-
 
   unit_begin("con: no output while the character device is suspended");
   unit_assert_true(conSetup(false));
@@ -4927,10 +4563,8 @@ static void sectionConsoleLifecycle(void) {
 
   unit_end();
 
-
-  /* The console connects only to a CHARDEV0 that can do I/O: until
-   * CHAR_CMD_CONFIG succeeds nothing is printed, and the banner then appears
-   * on the next pass instead of being lost. */
+  /* The console connects only to a CHARDEV0 that can do I/O: until CHAR_CMD_CONFIG succeeds nothing is printed, and the banner then appears on the next pass
+   * instead of being lost. */
   unit_begin("con: waits for CHARDEV0 to be available before the banner");
   unit_assert_true(charDevSetup(false));
   unit_assert_ok(xConsoleInit());
@@ -4946,7 +4580,6 @@ static void sectionConsoleLifecycle(void) {
   vConsoleTask(null, null);
   unit_assert_equal(conio.outLen, 0x0u);
   unit_end();
-
 
   unit_begin("con: an unavailable CHARDEV0 disconnects and reconnects the console");
   unit_assert_true(conSetup(false));
@@ -4966,7 +4599,6 @@ static void sectionConsoleLifecycle(void) {
 
   unit_end();
 
-
   unit_begin("con: disconnect discards a partly typed line");
   unit_assert_true(conSetup(false));
   conioInput("ec");
@@ -4984,7 +4616,6 @@ static void sectionConsoleLifecycle(void) {
   out = conCmd("ho hi");
   unit_assert_true(has(out, "Unknown command: ho\r\n"));
   unit_end();
-
 
   unit_begin("con: reconnect shows the banner and remounts the FS");
   unit_assert_true(conSetup(true));
@@ -5005,7 +4636,6 @@ static void sectionConsoleLifecycle(void) {
   unit_assert_true(has(out, CON_MOUNTED_TEXT));
   unit_assert_true(has(conCmd("cat " CON_TEXT_FILE), "\r\n" CON_TEXT_SHOWN));
   unit_end();
-
 
   unit_begin("con: disconnect and reconnect leak no memory");
   unit_assert_true(conSetup(true));
