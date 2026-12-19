@@ -16,7 +16,7 @@
     #include "task.h"
     #include "timer.h"
     #if !defined(CONFIG_FS_MAX_PATH_LENGTH)
-      #define CONFIG_FS_MAX_PATH_LENGTH 0x100u
+      #define CONFIG_FS_MAX_PATH_LENGTH 0xFFu
     #endif
     #ifdef __cplusplus
       extern "C" {

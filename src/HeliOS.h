@@ -3767,10 +3767,10 @@
    * task, so call xTaskResumeAll() first. xTaskCreate() and xTaskDelete() return
    * ReturnError while the scheduler runs and work again once it has returned.
    *
-   * If CONFIG_ENABLE_CONSOLE is defined, every call that does not return
-   * ReturnError first creates a task named "Console" that runs the console
-   * (see CONFIG_CONSOLE_TASK_MODE), so restarting the scheduler creates another
-   * console task.
+   * If CONFIG_ENABLE_CONSOLE is defined, the first call that does not return
+   * ReturnError first calls xConsoleInit() and creates a task named "Console"
+   * that runs the console (see CONFIG_CONSOLE_TASK_MODE). Later calls create
+   * no other console task; if creating it failed, the next call tries again.
    *
    * @code
    * unsigned long workDone = 0;

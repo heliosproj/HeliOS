@@ -641,9 +641,9 @@
  *
  * The console provides a minimal shell with the commands help, version,
  * tasks, mem, clear, echo, ls, cd, pwd, cat, mv, rm and mkdir. When it finds
- * its character device running (at first, and again after the device stopped
- * running), it prints a banner, tries to mount the filesystem with xFSMount(),
- * and prints the prompt.
+ * its character device running (at first, again after the device stopped
+ * running, and again after a call to xConsoleInit()), it prints a banner,
+ * tries to mount the filesystem with xFSMount(), and prints the prompt.
  *
  * @note Enabling the console requires CONFIG_ENABLE_IO_SUBSYSTEM to be defined
  * as the console is part of the I/O subsystem; without it the build fails.
@@ -690,9 +690,13 @@
  * (e.g., 0x2000u).
  *
  * @note The character device must be registered, initialized and configured
- * (for CHARDEV0, with a CHAR_CMD_CONFIG request through xDeviceConfigDevice()).
- * The console task looks the device up each time it runs and does nothing
- * until it finds it in DeviceStateRunning.
+ * (for CHARDEV0, with a CHAR_CMD_CONFIG request through xDeviceConfigDevice()
+ * whose protocol is CHAR_PROTOCOL_RAW; CHARDEV0 refuses to read or write in
+ * any other protocol). The console task looks the device up each time it runs
+ * and does nothing until it finds it in DeviceStateRunning. CHARDEV0 is in
+ * DeviceStateRunning from the moment it is registered, so configure it before
+ * xTaskStartScheduler(): otherwise the console prints its banner before
+ * CHARDEV0 can send it, and the banner is lost.
  *
  * @note This setting only has effect when CONFIG_ENABLE_CONSOLE is defined.
  *
@@ -1199,8 +1203,8 @@
  * - The block device driver BLOCKDEV (drivers/block) uses it as its block size
  *   after xDeviceInitDevice(), until a BLOCK_CMD_CONFIG request sets the real
  *   block size.
- * - xFSMount() refuses a volume whose boot sector gives fewer bytes per sector
- *   than this value.
+ * - xFSMount() uses it as the volume's sector size until it has read the boot
+ *   sector, which then gives the sector size.
  *
  * While 512 bytes is the traditional standard, modern storage devices (SD
  * cards, SSDs, eMMC) often use 4096-byte sectors.
