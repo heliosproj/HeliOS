@@ -4469,3342 +4469,1261 @@
 
 
   /**
-   * @brief Create a new task for cooperative multitasking
+   * @brief Create a task
    *
-   * Creates a new task and registers it with the HeliOS scheduler. Tasks are
-   * the fundamental unit of execution in HeliOS and represent functions that
-   * execute cooperatively under scheduler control. Each task has a name,
-   * callback function, optional parameters, and scheduling properties.
+   * Creates a task and appends it to the task list. The new task is in
+   * TaskStateSuspended, so it does not run until xTaskResume() or xTaskWait()
+   * changes its state. Its timer period and watchdog period are 0 and it has
+   * no pending notification.
    *
-   * When created, tasks begin in TaskStateSuspended state and will not execute
-   * until xTaskResume() is called. Tasks can have an associated period that
-   * controls how frequently they are scheduled for execution.
+   * Each time the scheduler runs the task, it calls callback_ with the task's
+   * own handle and taskParameter_. HeliOS does not preempt tasks: the callback
+   * must return before any other task can run.
    *
-   * Task Lifecycle:
-   * 1. Create task with xTaskCreate() (starts in TaskStateSuspended)
-   * 2. Optionally set task period with xTaskChangePeriod()
-   * 3. Resume task with xTaskResume() (transitions to TaskStateRunning)
-   * 4. Task executes when scheduler runs
-   * 5. Delete task with xTaskDelete() when no longer needed
+   * The task gets the next id: the first task created after boot gets id 1,
+   * the next gets id 2, and so on. Ids are never reused, even after a task is
+   * deleted. Ids are Base_t (8 bits), so at most 255 tasks can be created in
+   * one boot, counting tasks that have since been deleted. After that,
+   * xTaskCreate() returns ReturnError. With CONFIG_ENABLE_CONSOLE defined,
+   * xTaskStartScheduler() also creates a task each time it starts.
    *
-   * @warning This function must be called BEFORE xTaskStartScheduler() is
-   * invoked. It cannot be called from within a task while the scheduler is
-   * running. Creating or deleting tasks during scheduler execution will result
-   * in undefined behavior.
+   * The name is copied into the task. It ends at its first NUL byte or after
+   * CONFIG_TASK_NAME_BYTES (default 8) bytes, whichever comes first, and the
+   * kernel never reads past the first NUL. It is stored padded with zero
+   * bytes: "LED" is stored as 'L', 'E', 'D' and five zero bytes, and a name of
+   * 8 or more characters is stored as its first 8 characters with no NUL.
+   * Spaces are ordinary characters, not padding, so "LED" and "LED     " are
+   * different names. Names need not be unique.
    *
-   * @note Task names are used for identification and debugging. They must be
-   * exactly CONFIG_TASK_NAME_BYTES characters (default 8). Shorter names should
-   * be space-padded; longer names will be truncated.
+   * A task handle stays valid until the task is deleted. Every syscall that
+   * takes a Task_t handle returns ReturnError for a null pointer, the handle of
+   * a deleted task (but see xTaskDelete()), or any pointer that is not a task
+   * handle.
    *
-   * @note The taskParameter_ allows passing data to the task. This is commonly
-   * used to pass pointers to configuration structures or shared data. The
-   * memory management of this parameter is the responsibility of the caller.
+   * @warning xTaskCreate() returns ReturnError while the scheduler is running,
+   * that is, when it is called from a task or from anything else that
+   * xTaskStartScheduler() calls. Create tasks before calling
+   * xTaskStartScheduler() or after it has returned.
    *
-   * Example Usage:
+   * This example creates a task that runs every 500 ticks and passes it a pin
+   * number:
    * @code
-   * void blinkLED(Task_t *task, TaskParm_t *parm) {
-   *   // Access parameter if needed
-   *   int *ledPin = (int*)parm;
-   *
-   *   // Task logic here
-   *   toggleLED(*ledPin);
-   *
-   *   // Task yields when function returns
+   * void blinkTask(Task_t *task_, TaskParm_t *parm_) {
+   *   (void) task_;
+   *   printf("toggle pin %d\n", DEREF_TASKPARM(int, parm_));
    * }
    *
    * int main(void) {
-   *   Task_t *ledTask;
-   *   static int pin = 13;  // Must persist beyond task creation
+   *   static int pin = 13;
+   *   Task_t *blink = null;
    *
-   *   // Create task (starts in suspended state)
-   *   if (OK(xTaskCreate(&ledTask, "LED ", blinkLED, (TaskParm_t *)&pin))) {
-   *     // Set task to run every 100ms
-   *     xTaskChangePeriod(ledTask, 100);
+   *   if (ERROR(xSystemInit())) {
+   *     return 1;
+   *   }
    *
-   *     // Activate the task
-   *     xTaskResume(ledTask);
-   *
-   *     // Start scheduler
+   *   if (OK(xTaskCreate(&blink, (const Byte_t *) "Blink", blinkTask, (TaskParm_t *) &pin)) &&
+   *       OK(xTaskWait(blink)) && OK(xTaskChangePeriod(blink, 500)) && OK(xTaskResetTimer(blink))) {
    *     xTaskStartScheduler();
    *   }
-   * }
-   * @endcode
-   *
-   * @param[out] task_          Pointer to Task_t *variable that will receive
-   *                            the task handle. This handle is used in
-   *                            subsequent operations on the task.
-   * @param[in]  name_          Task name string, exactly CONFIG_TASK_NAME_BYTES
-   *                            bytes. Common pattern: "TaskName" (8 bytes with
-   *                            space padding).
-   * @param[in]  callback_      Pointer to the task function that will be
-   *                            executed. Function signature: void func(Task_t *
-   *                            task, TaskParm_t *parm).
-   * @param[in]  taskParameter_ Optional parameter passed to the task function.
-   *                            Use null if no parameter is needed. Can be a
-   *                            pointer to any data type.
-   *
-   * @return                    ReturnOK if task was successfully created,
-   *                            ReturnError if creation failed (e.g., out of
-   *                            memory, invalid parameters, or scheduler is
-   *                            already running).
-   *
-   * @sa xTaskDelete() - Remove a task from the scheduler
-   * @sa xTaskResume() - Activate a task for scheduling
-   * @sa xTaskSuspend() - Deactivate a task
-   * @sa xTaskChangePeriod() - Set task execution frequency
-   * @sa xTaskStartScheduler() - Begin executing tasks
-   * @sa CONFIG_TASK_NAME_BYTES - Configuration for task name length
-   */
-  Return_t xTaskCreate(Task_t **task_, const Byte_t *name_, void (*callback_)(Task_t *task_, TaskParm_t *parm_), TaskParm_t *taskParameter_);
-
-
-  /**
-   * @brief Delete a task and free its resources
-   *
-   * Removes a task from the HeliOS scheduler and frees all memory associated
-   * with the task. Once deleted, the task will no longer be scheduled for
-   * execution and its task handle becomes invalid.
-   *
-   * This function performs cleanup including:
-   * - Removing the task from the scheduler's task list
-   * - Freeing internal task control structures
-   * - Invalidating the task handle
-   *
-   * @warning This function must be called BEFORE xTaskStartScheduler() starts
-   * or AFTER the scheduler has been suspended with xTaskSuspendAll(). It cannot
-   * be called from within a running task while the scheduler is active.
-   * Attempting to delete a task during scheduler execution will result in
-   * undefined behavior.
-   *
-   * @warning After deleting a task, the task handle becomes invalid and must
-   * not be used in any subsequent HeliOS function calls. Using a deleted task
-   * handle will result in undefined behavior.
-   *
-   * @note If a task needs to be temporarily deactivated rather than permanently
-   * removed, use xTaskSuspend() instead. Suspended tasks can be resumed later
-   * without recreating them.
-   *
-   * @note Memory allocated by the task (via xMemAlloc()) is NOT automatically
-   * freed when the task is deleted. The application is responsible for managing
-   * any dynamically allocated memory used by the task.
-   *
-   * Example Usage:
-   * @code
-   * Task_t *temporaryTask;
-   *
-   * // Create a task for one-time initialization
-   * if (OK(xTaskCreate(&temporaryTask, "InitTask", initFunction, null))) {
-   *   xTaskResume(temporaryTask);
-   *   xTaskStartScheduler();
-   *
-   *   // Later, after initialization is complete (scheduler suspended)
-   *   xTaskSuspendAll();
-   *
-   *   // Delete the task as it's no longer needed
-   *   if (OK(xTaskDelete(temporaryTask))) {
-   *     // Task successfully deleted
-   *   }
-   *
-   *   xTaskResumeAll();
-   *   xTaskStartScheduler();
-   * }
-   * @endcode
-   *
-   * @param[in] task_ Handle of the task to delete. Must be a valid task handle
-   *                  previously returned by xTaskCreate().
-   *
-   * @return          ReturnOK if the task was successfully deleted, ReturnError
-   *                  if deletion failed (invalid task handle, scheduler is
-   *                  running, or system error).
-   *
-   * @sa xTaskCreate() - Create a new task
-   * @sa xTaskSuspend() - Temporarily deactivate a task (without deleting it)
-   * @sa xTaskSuspendAll() - Suspend scheduler to allow task deletion
-   * @sa xTaskStartScheduler() - Start the scheduler
-   */
-  Return_t xTaskDelete(const Task_t *task_);
-
-
-  /**
-   * @brief Retrieve a task handle by its name
-   *
-   * Searches for a task by its string name and returns the corresponding task
-   * handle. This enables runtime task lookup when you know the task name but
-   * don't have a direct reference to its handle, useful for inter-task
-   * communication, dynamic task management, and debugging scenarios.
-   *
-   * Task names are assigned during task creation via xTaskCreate() and must be
-   * exactly CONFIG_TASK_NAME_BYTES (default 8) bytes in length. Names shorter
-   * than this must be null-padded. The search is case-sensitive and performs an
-   * exact byte-for-byte comparison.
-   *
-   * Common use cases:
-   * - **Inter-task communication**: Finding a target task to send notifications
-   * - **Dynamic task control**: Suspending/resuming tasks by name at runtime
-   * - **Debugging and diagnostics**: Inspecting task state by name
-   * - **Configuration-driven systems**: Task names from config files or
-   * commands
-   * - **Task coordination**: One task finding and controlling related tasks
-   *
-   * Example 1: Find and notify a task by name
-   * @code
-   * Return_t notifyTaskByName(const char *taskName) {
-   *   Task_t *targetTask;
-   *   Byte_t paddedName[CONFIG_TASK_NAME_BYTES];
-   *
-   *   // Prepare padded name (CONFIG_TASK_NAME_BYTES = 8)
-   *   memset(paddedName, 0, sizeof(paddedName));
-   *   strncpy((char*)paddedName, taskName, sizeof(paddedName));
-   *
-   *   // Find the task
-   *   if (OK(xTaskGetHandleByName(&targetTask, paddedName))) {
-   *     // Notify the task
-   *     if (OK(xTaskNotifyGive(targetTask, 0x1u, (const Byte_t *)"1"))) {
-   *       return ReturnOK;
-   *     }
-   *   }
-   *
-   *   logError("Failed to find or notify task: %s", taskName);
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * Example 2: Suspend task by name from command handler
-   * @code
-   * void handleCommand(const char *cmd) {
-   *   if (strncmp(cmd, "suspend ", 8) == 0) {
-   *     Task_t *task;
-   *     Byte_t taskName[CONFIG_TASK_NAME_BYTES];
-   *
-   *     // Extract and pad task name
-   *     memset(taskName, 0, sizeof(taskName));
-   *     strncpy((char*)taskName, cmd + 8, sizeof(taskName));
-   *
-   *     // Find and suspend the task
-   *     if (OK(xTaskGetHandleByName(&task, taskName))) {
-   *       if (OK(xTaskSuspend(task))) {
-   *         printf("Task '%s' suspended\n", taskName);
-   *       }
-   *     } else {
-   *       printf("Task '%s' not found\n", taskName);
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Check if specific tasks are running
-   * @code
-   * Base_t areSystemTasksRunning(void) {
-   *   const char *requiredTasks[] = {
-   *     "Monitor",
-   *     "Logger",
-   *     "Network",
-   *     "Storage"
-   *   };
-   *   Base_t numTasks = 4;
-   *
-   *   for (Base_t i = 0; i < numTasks; i++) {
-   *     Task_t *task;
-   *     Byte_t paddedName[CONFIG_TASK_NAME_BYTES];
-   *     TaskState_t state;
-   *
-   *     // Prepare name
-   *     memset(paddedName, 0, sizeof(paddedName));
-   *     strncpy((char*)paddedName, requiredTasks[i], sizeof(paddedName));
-   *
-   *     // Check if task exists and is running
-   *     if (ERROR(xTaskGetHandleByName(&task, paddedName))) {
-   *       logError("Required task not found: %s", requiredTasks[i]);
-   *       return 0;
-   *     }
-   *
-   *     if (OK(xTaskGetTaskState(task, &state))) {
-   *       if (state != TaskStateRunning) {
-   *         logWarning("Task not running: %s", requiredTasks[i]);
-   *         return 0;
-   *       }
-   *     }
-   *   }
-   *
-   *   return 1;  // All required tasks running
-   * }
-   * @endcode
-   *
-   * Example 4: Build task name from pattern
-   * @code
-   * Return_t getSensorTask(Base_t sensorId, Task_t **task) {
-   *   Byte_t taskName[CONFIG_TASK_NAME_BYTES];
-   *
-   *   // Build task name: "Sensor0", "Sensor1", etc.
-   *   memset(taskName, 0, sizeof(taskName));
-   *   snprintf((char*)taskName, sizeof(taskName), "Sensor%u", sensorId);
-   *
-   *   // Find the sensor task
-   *   if (OK(xTaskGetHandleByName(task, taskName))) {
-   *     return ReturnOK;
-   *   }
-   *
-   *   logError("Sensor task %u not found", sensorId);
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * @param[out] task_ Pointer to Task_t *variable that will receive the task
-   *                   handle if found.
-   * @param[in]  name_ Pointer to task name buffer. Must be exactly
-   *                   CONFIG_TASK_NAME_BYTES bytes long (default 8). Names
-   *                   shorter than this must be null-padded to the full length.
-   *
-   * @return           ReturnOK if task found, ReturnError if task not found or
-   *                   invalid parameters.
-   *
-   * @warning Task names must be exactly CONFIG_TASK_NAME_BYTES bytes. Shorter
-   * names must be null-padded. Use memset() or strncpy() to ensure proper
-   * padding.
-   *
-   * @warning The search is case-sensitive. "MyTask" and "mytask" are different
-   * names.
-   *
-   * @warning If multiple tasks have identical names (which shouldn't happen but
-   * is technically possible), this function returns the first match found. Use
-   * unique task names to avoid ambiguity.
-   *
-   * @note Task names are assigned during xTaskCreate(). Ensure tasks are
-   * created with meaningful, unique names for reliable lookup.
-   *
-   * @note This function searches through all tasks, which may take time if many
-   * tasks exist. Consider caching task handles if lookups are frequent.
-   *
-   * @note Task names cannot be changed after creation. If you need dynamic task
-   * identification, consider using task IDs with xTaskGetHandleById() instead.
-   *
-   * @sa xTaskGetHandleById() - Get task handle by numeric ID
-   * @sa xTaskCreate() - Create task with name
-   * @sa xTaskGetTaskInfo() - Get task information including name
-   * @sa xTaskGetId() - Get numeric ID from task handle
-   * @sa CONFIG_TASK_NAME_BYTES - Task name length configuration
-   */
-  Return_t xTaskGetHandleByName(Task_t **task_, const Byte_t *name_);
-
-
-  /**
-   * @brief Retrieve a task handle by its numeric ID
-   *
-   * Searches for a task by its unique numeric identifier and returns the
-   * corresponding task handle. Each task is automatically assigned a sequential
-   * ID starting from 0 when created, providing a lightweight alternative to
-   * name-based lookup. This is faster than xTaskGetHandleByName() and useful
-   * when working with task arrays or numeric references.
-   *
-   * Task IDs are assigned sequentially in the order tasks are created: the
-   * first task gets ID 0, the second gets ID 1, and so on. IDs are never reused
-   * even after a task is deleted, so they remain unique throughout system
-   * lifetime.
-   *
-   * Common use cases:
-   * - **Task arrays**: Managing tasks indexed by ID for efficient lookup
-   * - **Numeric configuration**: Task references stored as numbers in config
-   * - **Performance-critical code**: Faster lookup than string-based search
-   * - **Task iteration**: Enumerating all tasks by ID from 0 to N-1
-   * - **Compact references**: Storing task references as small integers
-   *
-   * Example 1: Iterate through all tasks
-   * @code
-   * void inspectAllTasks(void) {
-   *   Base_t numTasks;
-   *   Task_t *task;
-   *
-   *   // Get total task count
-   *   if (ERROR(xTaskGetNumberOfTasks(&numTasks))) {
-   *     return;
-   *   }
-   *
-   *   printf("Inspecting %u tasks:\n", numTasks);
-   *
-   *   // Iterate through each task by ID
-   *   for (Base_t id = 0; id < numTasks; id++) {
-   *     if (OK(xTaskGetHandleById(&task, id))) {
-   *       TaskInfo_t *info = null;
-   *
-   *       if (OK(xTaskGetTaskInfo(task, &info))) {
-   *         printf("  Task %u: %s (state: %d)\n",
-   *                id, info->name, info->state);
-   *         xMemFree((Addr_t *)info);
-   *       }
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Task array management
-   * @code
-   * #define MAX_WORKER_TASKS 8
-   * Task_t *workerTasks[MAX_WORKER_TASKS];
-   * Base_t workerTaskIds[MAX_WORKER_TASKS];
-   * Base_t workerCount = 0;
-   *
-   * void createWorkerTask(const char *name) {
-   *   Task_t *newTask;
-   *   Base_t taskId;
-   *
-   *   // Create the task
-   *   if (OK(xTaskCreate(&newTask, name, workerFunction, null))) {
-   *     // Get its ID
-   *     if (OK(xTaskGetId(newTask, &taskId))) {
-   *       workerTasks[workerCount] = newTask;
-   *       workerTaskIds[workerCount] = taskId;
-   *       workerCount++;
-   *     }
-   *   }
-   * }
-   *
-   * void notifyWorker(Base_t workerIndex) {
-   *   Task_t *task;
-   *
-   *   // Look up task by stored ID
-   *   if (OK(xTaskGetHandleById(&task, workerTaskIds[workerIndex]))) {
-   *     xTaskNotifyGive(task, 0x1u, (const Byte_t *)"1");
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Configuration-driven task control
-   * @code
-   * // Configuration might specify task IDs to enable/disable
-   * typedef struct {
-   *   Base_t taskId;
-   *   Base_t enabled;
-   * } TaskConfig_t;
-   *
-   * void applyTaskConfiguration(TaskConfig_t *config, Base_t count) {
-   *   for (Base_t i = 0; i < count; i++) {
-   *     Task_t *task;
-   *
-   *     if (OK(xTaskGetHandleById(&task, config[i].taskId))) {
-   *       if (config[i].enabled) {
-   *         xTaskResume(task);
-   *         logInfo("Enabled task ID %u", config[i].taskId);
-   *       } else {
-   *         xTaskSuspend(task);
-   *         logInfo("Disabled task ID %u", config[i].taskId);
-   *       }
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Find task by ID with error handling
-   * @code
-   * Return_t processTaskById(Base_t taskId) {
-   *   Task_t *task;
-   *   TaskState_t state;
-   *
-   *   // Verify task exists
-   *   if (ERROR(xTaskGetHandleById(&task, taskId))) {
-   *     logError("Task ID %u not found or deleted", taskId);
-   *     return ReturnError;
-   *   }
-   *
-   *   // Check task is in valid state
-   *   if (OK(xTaskGetTaskState(task, &state))) {
-   *     if (state == TaskStateRunning) {
-   *       // Perform operation on running task
-   *       return performTaskOperation(task);
-   *     } else {
-   *       logWarning("Task ID %u not running (state: %d)", taskId, state);
-   *     }
-   *   }
-   *
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * @param[out] task_ Pointer to Task_t *variable that will receive the task
-   *                   handle if found.
-   * @param[in]  id_   Numeric task ID to search for. Valid IDs range from 0 to
-   *                   (number of tasks - 1).
-   *
-   * @return           ReturnOK if task found, ReturnError if task ID invalid,
-   *                   task deleted, or invalid parameters.
-   *
-   * @warning Task IDs are never reused after task deletion. If a task is
-   * deleted, its ID becomes permanently invalid even if new tasks are created.
-   *
-   * @warning Valid task IDs range from 0 to N-1 where N is the number of tasks
-   * ever created. However, some IDs in this range may be invalid if those tasks
-   * were deleted.
-   *
-   * @note This function is faster than xTaskGetHandleByName() because it uses
-   * direct numeric comparison instead of string comparison.
-   *
-   * @note Task IDs are assigned sequentially based on creation order, starting
-   * from 0. The first task created has ID 0, second has ID 1, etc.
-   *
-   * @note To enumerate all valid tasks, use xTaskGetNumberOfTasks() to get the
-   * count, then iterate through IDs checking for ReturnOK.
-   *
-   * @note Task IDs are stable for the lifetime of the task but become invalid
-   * permanently after xTaskDelete() is called on that task.
-   *
-   * @sa xTaskGetHandleByName() - Get task handle by name (slower but more
-   * readable)
-   * @sa xTaskGetId() - Get numeric ID from task handle
-   * @sa xTaskGetNumberOfTasks() - Get total task count for iteration
-   * @sa xTaskGetTaskInfo() - Get comprehensive task information
-   * @sa xTaskCreate() - Create task (assigns automatic ID)
-   */
-  Return_t xTaskGetHandleById(Task_t **task_, const Base_t id_);
-
-
-  /**
-   * @brief Retrieve runtime execution statistics for all tasks in the system
-   *
-   * Collects and returns runtime performance statistics for every task
-   * currently registered with the HeliOS scheduler. This function provides
-   * comprehensive visibility into task execution patterns, CPU utilization, and
-   * system workload distribution. The statistics are essential for performance
-   * analysis, optimization, and debugging.
-   *
-   * The function allocates an array of TaskRunTimeStats_t *structures, one
-   * entry for each task in the system. Each structure contains detailed timing
-   * and execution metrics:
-   * - **totalRunTime**: Total accumulated execution time in system ticks
-   * - **lastRunTime**: Duration of the most recent execution in ticks
-   * - **taskId**: Unique identifier for the task
-   * - Additional port-specific timing information
-   *
-   * The statistics array is dynamically allocated from the user heap and must
-   * be freed by the caller using xMemFree() to prevent memory leaks. The number
-   * of entries in the array is returned through the tasks_ parameter, allowing
-   * the caller to iterate through all task statistics.
-   *
-   * Runtime statistics tracking must be enabled at compile time with
-   * CONFIG_ENABLE_RUNTIME_STATS for this function to return meaningful data. If
-   * runtime stats are disabled, the function may return empty or zero-valued
-   * statistics.
-   *
-   * The statistics represent a snapshot of task execution at the moment of the
-   * call. In a running system, these values continuously change as tasks
-   * execute. For accurate profiling, consider calling this function
-   * periodically and analyzing trends over time.
-   *
-   * **Common use cases:**
-   * - Performance profiling: Identify CPU-intensive tasks consuming excessive
-   * time
-   * - Load balancing: Analyze workload distribution across tasks
-   * - Optimization targets: Find tasks that are candidates for optimization
-   * - System monitoring: Track overall system execution patterns
-   * - Debug analysis: Investigate scheduling anomalies or starvation issues
-   * - Capacity planning: Determine if system can handle additional tasks
-   *
-   * Example 1: Basic runtime statistics display
-   * @code
-   * void displayTaskStats(void) {
-   *   TaskRunTimeStats_t *stats = null;
-   *   Base_t taskCount = 0;
-   *
-   *   if (OK(xTaskGetAllRunTimeStats(&stats, &taskCount))) {
-   *     printf("Runtime Statistics for %d tasks:\n", taskCount);
-   *
-   *     for (Base_t i = 0; i < taskCount; i++) {
-   *       printf("  Task ID %d: Total=%lu ticks, Last=%lu ticks\n",
-   *              stats[i].id,
-   *              stats[i].totalRunTime,
-   *              stats[i].lastRunTime);
-   *     }
-   *
-   *     xMemFree(stats);
-   *   } else {
-   *     printf("Failed to get runtime statistics\n");
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: CPU utilization percentage calculation
-   * @code
-   * void showCPUUtilization(void) {
-   *   TaskRunTimeStats_t *stats = null;
-   *   Base_t taskCount = 0;
-   *
-   *   if (OK(xTaskGetAllRunTimeStats(&stats, &taskCount))) {
-   *     // Calculate total system runtime
-   *     unsigned long totalTime = 0;
-   *     for (Base_t i = 0; i < taskCount; i++) {
-   *       totalTime += stats[i].totalRunTime;
-   *     }
-   *
-   *     // Display percentage utilization per task
-   *     printf("CPU Utilization:\n");
-   *     for (Base_t i = 0; i < taskCount; i++) {
-   *       float percent = (stats[i].totalRunTime * 100.0f) / totalTime;
-   *       printf("  Task %d: %.2f%%\n", stats[i].id, percent);
-   *     }
-   *
-   *     xMemFree(stats);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Identifying overloaded tasks
-   * @code
-   * #define CPU_THRESHOLD_PERCENT 30.0f
-   *
-   * void detectOverloadedTasks(void) {
-   *   TaskRunTimeStats_t *stats = null;
-   *   Base_t taskCount = 0;
-   *
-   *   if (ERROR(xTaskGetAllRunTimeStats(&stats, &taskCount))) {
-   *     return;
-   *   }
-   *
-   *   // Calculate total runtime
-   *   unsigned long totalTime = 0;
-   *   for (Base_t i = 0; i < taskCount; i++) {
-   *     totalTime += stats[i].totalRunTime;
-   *   }
-   *
-   *   // Identify tasks exceeding threshold
-   *   printf("Tasks exceeding %0.f%% CPU:\n", CPU_THRESHOLD_PERCENT);
-   *   for (Base_t i = 0; i < taskCount; i++) {
-   *     float percent = (stats[i].totalRunTime * 100.0f) / totalTime;
-   *     if (percent > CPU_THRESHOLD_PERCENT) {
-   *       printf("  WARNING: Task %d using %.2f%% CPU\n",
-   *              stats[i].id, percent);
-   *     }
-   *   }
-   *
-   *   xMemFree(stats);
-   * }
-   * @endcode
-   *
-   * Example 4: Periodic monitoring with trend detection
-   * @code
-   * void monitoringTask(Task_t *task, TaskParm_t *parm) {
-   *   static unsigned long lastTotalRuntime[32] = {0};
-   *   TaskRunTimeStats_t *stats = null;
-   *   Base_t taskCount = 0;
-   *
-   *   if (OK(xTaskGetAllRunTimeStats(&stats, &taskCount))) {
-   *     for (Base_t i = 0; i < taskCount && i < 32; i++) {
-   *       unsigned long delta = stats[i].totalRunTime - lastTotalRuntime[i];
-   *
-   *       if (delta > 10000) {  // More than 10000 ticks since last check
-   *         printf("Task %d execution increased significantly: +%lu ticks\n",
-   *                stats[i].id, delta);
-   *       }
-   *
-   *       lastTotalRuntime[i] = stats[i].totalRunTime;
-   *     }
-   *
-   *     xMemFree(stats);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[out] stats_ Pointer to TaskRunTimeStats_t *pointer that will receive
-   *                    the allocated array of runtime statistics. One entry per
-   *                    task. Must not be null. On success, points to allocated
-   *                    array that must be freed with xMemFree(). On failure,
-   *                    remains unchanged.
-   * @param[out] tasks_ Pointer to Base_t variable that will receive the number
-   *                    of tasks (and array elements) in stats_. Must not be
-   *                    null. On success, contains the task count. On failure,
-   *                    remains unchanged.
-   *
-   * @return            ReturnOK if statistics were successfully retrieved and
-   *                    allocated. ReturnError if the operation failed (e.g.,
-   *                    stats_ or tasks_ is null, memory allocation failed, no
-   *                    tasks exist, runtime stats not enabled).
-   *
-   * @warning The caller MUST free the returned array using xMemFree(). Failure
-   * to do so will leak memory from the user heap.
-   *
-   * @warning Runtime statistics tracking must be enabled with
-   * CONFIG_ENABLE_RUNTIME_STATS at compile time. If disabled, this function may
-   * return zero values or return an error.
-   *
-   * @warning The statistics are a snapshot in time. Values change continuously
-   * as tasks execute. Do not rely on absolute values remaining constant between
-   * calls.
-   *
-   * @warning Large systems with many tasks may allocate significant memory for
-   * the statistics array. Ensure adequate heap space is available, especially
-   * if calling frequently.
-   *
-   * @note The array is allocated using xMemAlloc() from the user heap. Each
-   * element corresponds to one task in the system.
-   *
-   * @note The order of tasks in the array is not guaranteed and may change
-   * between calls. Use the taskId field to identify specific tasks.
-   *
-   * @note Runtime values are typically in system tick units. The exact time
-   * resolution depends on the port configuration and system tick frequency.
-   *
-   * @note For single-task statistics, use xTaskGetTaskRunTimeStats() to avoid
-   * allocating memory for all tasks.
-   *
-   * @sa TaskRunTimeStats_t * - Structure containing runtime statistics
-   * @sa xTaskGetTaskRunTimeStats() - Get statistics for a single task
-   * @sa xMemFree() - Must be used to free the returned array
-   * @sa xTaskGetNumberOfTasks() - Get task count without statistics
-   * @sa CONFIG_ENABLE_RUNTIME_STATS - Must be enabled for statistics tracking
-   */
-  Return_t xTaskGetAllRunTimeStats(TaskRunTimeStats_t **stats_, Base_t *tasks_);
-
-
-  /**
-   * @brief Retrieve runtime execution statistics for a specific task
-   *
-   * Obtains detailed runtime performance statistics for a single task
-   * identified by its task handle. This function provides targeted performance
-   * data for individual task analysis without the overhead of retrieving
-   * statistics for all tasks in the system. It's ideal for monitoring specific
-   * critical tasks or profiling individual task behavior.
-   *
-   * The function allocates and populates a TaskRunTimeStats_t *structure
-   * containing comprehensive timing metrics for the specified task:
-   * - **totalRunTime**: Cumulative execution time since task creation, measured
-   * in system ticks
-   * - **lastRunTime**: Duration of the most recent task execution in ticks
-   * - **taskId**: Unique numeric identifier for the task
-   * - Additional port-specific timing information that may include execution
-   * counts, context switch counts, or other performance metrics
-   *
-   * The statistics structure is allocated from the user heap and must be freed
-   * by the caller using xMemFree() to prevent memory leaks. This allocation is
-   * significantly smaller than xTaskGetAllRunTimeStats() which allocates an
-   * array for all tasks.
-   *
-   * Runtime statistics tracking must be enabled at compile time using
-   * CONFIG_ENABLE_RUNTIME_STATS. If disabled, this function may return
-   * zero-valued statistics or an error depending on the configuration.
-   *
-   * The returned statistics are a point-in-time snapshot. For a running task,
-   * the totalRunTime value increases continuously as the task executes. The
-   * lastRunTime value reflects the duration of the most recent complete
-   * execution cycle.
-   *
-   * **Common use cases:**
-   * - Critical task monitoring: Track execution time of safety-critical or
-   * high-priority tasks
-   * - Performance debugging: Profile specific tasks suspected of performance
-   * issues
-   * - Periodic sampling: Monitor individual task behavior over time
-   * - Watchdog implementation: Verify tasks are executing within expected time
-   * bounds
-   * - Resource optimization: Identify if specific tasks need optimization
-   * - SLA verification: Ensure tasks meet service level agreements for
-   * execution time
-   *
-   * Example 1: Monitor specific critical task
-   * @code
-   * void checkSensorTaskPerformance(Task_t *sensorTask) {
-   *   TaskRunTimeStats_t *stats = null;
-   *
-   *   if (OK(xTaskGetTaskRunTimeStats(sensorTask, &stats))) {
-   *     printf("Sensor Task (ID %d):\n", stats->id);
-   *     printf("  Total runtime: %lu ticks\n", stats->totalRunTime);
-   *     printf("  Last execution: %lu ticks\n", stats->lastRunTime);
-   *
-   *     xMemFree(stats);
-   *   } else {
-   *     printf("ERROR: Failed to get sensor task stats\n");
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Watchdog for task execution time
-   * @code
-   * #define MAX_EXECUTION_TIME_TICKS 1000
-   *
-   * Return_t validateTaskExecution(Task_t *task) {
-   *   TaskRunTimeStats_t *stats = null;
-   *
-   *   if (ERROR(xTaskGetTaskRunTimeStats(task, &stats))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   Return_t result = ReturnOK;
-   *   if (stats->lastRunTime > MAX_EXECUTION_TIME_TICKS) {
-   *     printf("WARNING: Task %d exceeded max execution time: %lu > %d\n",
-   *            stats->id,
-   *            stats->lastRunTime,
-   *            MAX_EXECUTION_TIME_TICKS);
-   *     result = ReturnError;
-   *   }
-   *
-   *   xMemFree(stats);
-   *   return result;
-   * }
-   * @endcode
-   *
-   * Example 3: Periodic task profiling
-   * @code
-   * void profileTask(Task_t *task, TaskParm_t *parm) {
-   *   static unsigned long lastTotalRuntime = 0;
-   *   static unsigned long callCount = 0;
-   *   TaskRunTimeStats_t *stats = null;
-   *
-   *   // Get stats for the monitored task (passed as parameter)
-   *   Task_t *monitoredTask = (Task_t *)parm;
-   *
-   *   if (OK(xTaskGetTaskRunTimeStats(monitoredTask, &stats))) {
-   *     unsigned long delta = stats->totalRunTime - lastTotalRuntime;
-   *     callCount++;
-   *
-   *     if (callCount % 100 == 0) {  // Report every 100 samples
-   *       printf("Task %d: Average execution per sample: %lu ticks\n",
-   *              stats->id,
-   *              delta / 100);
-   *       lastTotalRuntime = stats->totalRunTime;
-   *     }
-   *
-   *     xMemFree(stats);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Compare task execution before and after optimization
-   * @code
-   * typedef struct {
-   *   unsigned long totalBefore;
-   *   unsigned long totalAfter;
-   * } OptimizationResults;
-   *
-   * void measureOptimizationImpact(Task_t *task, OptimizationResults *results) {
-   *   TaskRunTimeStats_t *stats = null;
-   *
-   *   // Measure before optimization
-   *   if (OK(xTaskGetTaskRunTimeStats(task, &stats))) {
-   *     results->totalBefore = stats->totalRunTime;
-   *     xMemFree(stats);
-   *   }
-   *
-   *   // ... perform optimization ...
-   *   // ... let task run for measurement period ...
-   *
-   *   // Measure after optimization
-   *   if (OK(xTaskGetTaskRunTimeStats(task, &stats))) {
-   *     results->totalAfter = stats->totalRunTime;
-   *     xMemFree(stats);
-   *
-   *     unsigned long improvement = results->totalBefore - results->totalAfter;
-   *     float percent = (improvement * 100.0f) / results->totalBefore;
-   *     printf("Optimization reduced runtime by %.2f%%\n", percent);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in]  task_  Task handle for the task to query. Must be a valid task
-   *                    handle obtained from xTaskCreate() or
-   *                    xTaskGetHandleByName(). Must not be null or refer to a
-   *                    deleted task.
-   * @param[out] stats_ Pointer to TaskRunTimeStats_t *pointer that will receive
-   *                    the allocated statistics structure. Must not be null. On
-   *                    success, points to allocated structure that must be
-   *                    freed with xMemFree(). On failure, remains unchanged.
-   *
-   * @return            ReturnOK if statistics were successfully retrieved and
-   *                    allocated. ReturnError if the operation failed (e.g.,
-   *                    task_ is null or invalid, stats_ is null, memory
-   *                    allocation failed, task no longer exists, runtime stats
-   *                    not enabled).
-   *
-   * @warning The caller MUST free the returned structure using xMemFree().
-   * Failure to do so will leak memory from the user heap.
-   *
-   * @warning The task handle must be valid. If the task has been deleted or the
-   * handle is corrupted, this function returns ReturnError. Always verify task
-   * existence before calling.
-   *
-   * @warning Runtime statistics tracking must be enabled with
-   * CONFIG_ENABLE_RUNTIME_STATS at compile time. If disabled, this function may
-   * return zero values or an error.
-   *
-   * @warning The statistics are a snapshot. For a currently executing task, the
-   * values may be outdated immediately after return. Use for trend analysis
-   * rather than instant-precise measurements.
-   *
-   * @note This function is more efficient than xTaskGetAllRunTimeStats() when
-   * you only need information about a single task, as it allocates less memory
-   * and performs less processing.
-   *
-   * @note The structure is allocated using xMemAlloc() from the user heap.
-   * Ensure adequate heap space is available.
-   *
-   * @note Runtime values are in system tick units. Convert to real time using
-   * the system tick frequency (typically configured in port layer).
-   *
-   * @note The taskId in the returned structure matches the ID returned by
-   * xTaskGetId() for the same task.
-   *
-   * @sa TaskRunTimeStats_t * - Structure containing runtime statistics
-   * @sa xTaskGetAllRunTimeStats() - Get statistics for all tasks at once
-   * @sa xMemFree() - Must be used to free the returned structure
-   * @sa xTaskGetId() - Get task ID for comparison
-   * @sa CONFIG_ENABLE_RUNTIME_STATS - Must be enabled for statistics tracking
-   */
-  Return_t xTaskGetTaskRunTimeStats(const Task_t *task_, TaskRunTimeStats_t **stats_);
-
-
-  /**
-   * @brief Query the total number of tasks in the system
-   *
-   * Returns the total count of all tasks currently managed by HeliOS,
-   * regardless of their state (running, suspended, or waiting). This count
-   * includes tasks in all states and is useful for system monitoring, task
-   * enumeration, and diagnostic reporting.
-   *
-   * The returned count reflects the current number of active task control
-   * blocks in the system. This number changes dynamically as tasks are created
-   * with xTaskCreate() and deleted with xTaskDelete(). The count includes tasks
-   * in all states: running, waiting, and suspended.
-   *
-   * Common use cases:
-   * - **Task iteration**: Determining loop bounds for enumerating all tasks
-   * - **System monitoring**: Tracking task count for capacity management
-   * - **Diagnostics**: Reporting system resource utilization
-   * - **Validation**: Verifying expected number of tasks are active
-   * - **Dynamic arrays**: Allocating arrays sized to hold all task data
-   *
-   * Example 1: Enumerate and display all tasks
-   * @code
-   * void listAllTasks(void) {
-   *   Base_t taskCount;
-   *
-   *   if (OK(xTaskGetNumberOfTasks(&taskCount))) {
-   *     printf("System has %u tasks:\n", taskCount);
-   *
-   *     for (Base_t id = 0; id < taskCount; id++) {
-   *       Task_t *task;
-   *       TaskInfo_t *info = null;
-   *
-   *       if (OK(xTaskGetHandleById(&task, id))) {
-   *         if (OK(xTaskGetTaskInfo(task, &info))) {
-   *           printf("  %u: %s [%s]\n", id, info->name,
-   *                  info->state == TaskStateRunning ? "Running" :
-   *                  info->state == TaskStateSuspended ? "Suspended" :
-   *                  "Waiting");
-   *           xMemFree((Addr_t *)info);
-   *         }
-   *       }
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Monitor task count for system health
-   * @code
-   * #define EXPECTED_TASK_COUNT 10
-   * #define MAX_TASK_COUNT 15
-   *
-   * void monitorSystemHealth(void) {
-   *   Base_t taskCount;
-   *
-   *   if (OK(xTaskGetNumberOfTasks(&taskCount))) {
-   *     if (taskCount < EXPECTED_TASK_COUNT) {
-   *       logWarning("Task count below expected: %u (expected %u)",
-   *                  taskCount, EXPECTED_TASK_COUNT);
-   *     } else if (taskCount > MAX_TASK_COUNT) {
-   *       logError("Task count exceeds maximum: %u (max %u)",
-   *                taskCount, MAX_TASK_COUNT);
-   *     } else {
-   *       logInfo("Task count normal: %u tasks", taskCount);
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Allocate array for all task info
-   * @code
-   * Return_t analyzeAllTasks(void) {
-   *   Base_t taskCount;
-   *   TaskInfo_t *allInfo = null;
-   *
-   *   // Get task count
-   *   if (ERROR(xTaskGetNumberOfTasks(&taskCount))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Allocate array to hold all task info
-   *   Size_t arraySize = sizeof(TaskInfo_t) * taskCount;
-   *   if (ERROR(xMemAlloc((volatile Addr_t **)&allInfo, arraySize))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Collect info for each task
-   *   for (Base_t i = 0; i < taskCount; i++) {
-   *     Task_t *task;
-   *     TaskInfo_t *info = null;
-   *
-   *     if (OK(xTaskGetHandleById(&task, i))) {
-   *       if (OK(xTaskGetTaskInfo(task, &info))) {
-   *         allInfo[i] = *info;  // Copy to array
-   *         xMemFree((Addr_t *)info);
-   *       }
-   *     }
-   *   }
-   *
-   *   // Analyze tasks...
-   *   analyzeTaskArray(allInfo, taskCount);
-   *
-   *   xMemFree((Addr_t *)allInfo);
-   *   return ReturnOK;
-   * }
-   * @endcode
-   *
-   * Example 4: Wait for all worker tasks to be created
-   * @code
-   * #define EXPECTED_WORKERS 5
-   *
-   * Return_t waitForWorkersReady(void) {
-   *   Base_t retries = 0;
-   *   Base_t maxRetries = 100;
-   *
-   *   while (retries < maxRetries) {
-   *     Base_t taskCount;
-   *
-   *     if (OK(xTaskGetNumberOfTasks(&taskCount))) {
-   *       // Assuming 1 main task + EXPECTED_WORKERS
-   *       if (taskCount >= (1 + EXPECTED_WORKERS)) {
-   *         logInfo("All worker tasks ready");
-   *         return ReturnOK;
-   *       }
-   *     }
-   *
-   *     // Wait a bit for tasks to be created
-   *     xTaskDelayUntil(10);  // 10 ticks
-   *     retries++;
-   *   }
-   *
-   *   logError("Timeout waiting for worker tasks");
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * @param[out] tasks_ Pointer to variable that receives the total number of
-   *                    tasks currently in the system.
-   *
-   * @return            ReturnOK if count retrieved successfully, ReturnError if
-   *                    operation failed (invalid parameter).
-   *
-   * @note The count includes ALL tasks regardless of state: running, suspended,
-   * and waiting. It does not distinguish between active and inactive tasks.
-   *
-   * @note The returned count is a snapshot at the time of the call. Other tasks
-   * may create or delete tasks immediately after this function returns,
-   * changing the count.
-   *
-   * @note This function is very lightweight and can be called frequently for
-   * monitoring without performance concerns.
-   *
-   * @note Task IDs range from 0 to N-1, but if tasks have been deleted, some
-   * IDs in this range may be invalid. Use xTaskGetHandleById() and check its
-   * return value when iterating.
-   *
-   * @sa xTaskGetHandleById() - Get task handle for iteration (use with task
-   * count)
-   * @sa xTaskGetAllTaskInfo() - Get comprehensive info for all tasks at once
-   * @sa xTaskCreate() - Create task (increases task count)
-   * @sa xTaskDelete() - Delete task (decreases task count)
-   * @sa xTaskGetTaskInfo() - Get info about individual task
-   */
-  Return_t xTaskGetNumberOfTasks(Base_t *tasks_);
-
-
-  /**
-   * @brief Retrieve comprehensive information about a task
-   *
-   * Returns detailed information about a specific task including its name,
-   * state, and runtime statistics. This provides a complete snapshot of a
-   * task's identity and performance in a single call, allocating and returning
-   * a TaskInfo_t *structure that must be freed by the caller.
-   *
-   * The returned TaskInfo_t *structure contains:
-   * - **name**: Task name (CONFIG_TASK_NAME_BYTES bytes)
-   * - **state**: Current task state (TaskStateRunning, TaskStateSuspended,
-   * TaskStateWaiting)
-   * - **Runtime statistics**: Execution time, run count, and performance
-   * metrics
-   *
-   * This function allocates memory from the user heap for the info structure
-   * and returns it to the caller. The caller MUST free this memory with
-   * xMemFree() after use to prevent memory leaks.
-   *
-   * Common use cases:
-   * - **Task monitoring**: Inspecting individual task state and performance
-   * - **Debugging**: Examining specific task behavior during development
-   * - **Health checks**: Verifying critical tasks are in expected states
-   * - **Performance profiling**: Analyzing task execution patterns
-   * - **Diagnostic logging**: Recording task status for troubleshooting
-   *
-   * Example 1: Check task state and log status
-   * @code
-   * void checkTaskHealth(Task_t *task, const char *expectedName) {
-   *   TaskInfo_t *info = null;
-   *
-   *   if (OK(xTaskGetTaskInfo(task, &info))) {
-   *     logInfo("Task: %s", info->name);
-   *     logInfo("  State: %s",
-   *             info->state == TaskStateRunning ? "Running" :
-   *             info->state == TaskStateSuspended ? "Suspended" : "Waiting");
-   *
-   *     // Verify task is as expected
-   *     if (strncmp((char*)info->name, expectedName,
-   *                 CONFIG_TASK_NAME_BYTES) != 0) {
-   *       logWarning("Task name mismatch!");
-   *     }
-   *
-   *     if (info->state != TaskStateRunning) {
-   *       logWarning("Task not running!");
-   *     }
-   *
-   *     // Always free the allocated info structure
-   *     xMemFree((Addr_t *)info);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Monitor task runtime statistics
-   * @code
-   * void profileTask(Task_t *task) {
-   *   TaskInfo_t *info = null;
-   *
-   *   if (OK(xTaskGetTaskInfo(task, &info))) {
-   *     printf("Task Profile: %s\n", info->name);
-   *     printf("  Total Runtime: %lu ticks\n", info->totalRunTime);
-   *     printf("  Last Runtime: %lu ticks\n", info->lastRunTime);
-   *
-   *     xMemFree((Addr_t *)info);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Find and inspect task by name
-   * @code
-   * Return_t inspectTaskByName(const char *taskName) {
-   *   Task_t *task;
-   *   TaskInfo_t *info = null;
-   *   Byte_t paddedName[CONFIG_TASK_NAME_BYTES];
-   *
-   *   // Prepare padded name
-   *   memset(paddedName, 0, sizeof(paddedName));
-   *   strncpy((char*)paddedName, taskName, sizeof(paddedName));
-   *
-   *   // Find task
-   *   if (ERROR(xTaskGetHandleByName(&task, paddedName))) {
-   *     logError("Task '%s' not found", taskName);
-   *     return ReturnError;
-   *   }
-   *
-   *   // Get detailed info
-   *   if (OK(xTaskGetTaskInfo(task, &info))) {
-   *     printf("Task Information:\n");
-   *     printf("  Name: %s\n", info->name);
-   *     printf("  State: %d\n", info->state);
-   *     printf("  Statistics available\n");
-   *
-   *     xMemFree((Addr_t *)info);
-   *     return ReturnOK;
-   *   }
-   *
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * Example 4: Periodic task health monitoring
-   * @code
-   * void monitorCriticalTasks(void) {
-   *   Task_t *watchdogTask;
-   *   Byte_t taskName[CONFIG_TASK_NAME_BYTES] = "Watchdog";
-   *
-   *   if (OK(xTaskGetHandleByName(&watchdogTask, taskName))) {
-   *     TaskInfo_t *info = null;
-   *
-   *     if (OK(xTaskGetTaskInfo(watchdogTask, &info))) {
-   *       // Check if watchdog is running
-   *       if (info->state != TaskStateRunning) {
-   *         logCritical("Watchdog task not running! State: %d",
-   *                     info->state);
-   *         // Attempt to resume
-   *         xTaskResume(watchdogTask);
-   *       }
-   *
-   *       // Check if watchdog is executing regularly (its total runtime grows each run)
-   *       static Ticks_t lastTotalRunTime = 0;
-   *       if (info->totalRunTime == lastTotalRunTime) {
-   *         logWarning("Watchdog task may be stuck");
-   *       }
-   *       lastTotalRunTime = info->totalRunTime;
-   *
-   *       xMemFree((Addr_t *)info);
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in]  task_ Task handle to query. Must be a valid task handle from
-   *                   xTaskCreate(), xTaskGetHandleByName(), or
-   *                   xTaskGetHandleById().
-   * @param[out] info_ Pointer to TaskInfo_t *pointer that will receive the
-   *                   allocated task information structure. Caller MUST free
-   *                   this with xMemFree() after use.
-   *
-   * @return           ReturnOK if information retrieved successfully,
-   *                   ReturnError if operation failed (invalid task handle,
-   *                   task deleted, or memory allocation failed).
-   *
-   * @warning The caller MUST free the returned info structure using xMemFree().
-   * Failing to do so will cause memory leaks. The structure is allocated by
-   * this function specifically for the caller.
-   *
-   * @warning Do not access the info structure after freeing it with xMemFree().
-   * Set the pointer to null after freeing to prevent accidental use.
-   *
-   * @warning The returned information is a snapshot at the time of the call.
-   * Task state and statistics may change immediately after this function
-   * returns.
-   *
-   * @note This function combines task identity (name, state) with runtime
-   * statistics in a single structure, making it more convenient than calling
-   * multiple separate functions.
-   *
-   * @note For bulk operations on all tasks, use xTaskGetAllTaskInfo() instead,
-   * which is more efficient than calling this function in a loop.
-   *
-   * @note The TaskInfo_t *structure size depends on configuration. The function
-   * allocates the exact size needed from the heap.
-   *
-   * @sa xTaskGetAllTaskInfo() - Get info for all tasks at once
-   * @sa xTaskGetTaskRunTimeStats() - Get runtime stats only (without
-   * name/state)
-   * @sa xTaskGetTaskState() - Get just the task state
-   * @sa xTaskGetName() - Get just the task name
-   * @sa xMemFree() - Free the allocated info structure
-   * @sa xTaskGetHandleByName() - Find task by name before getting info
-   * @sa xTaskGetHandleById() - Find task by ID before getting info
-   */
-  Return_t xTaskGetTaskInfo(const Task_t *task_, TaskInfo_t **info_);
-
-
-  /**
-   * @brief Retrieve comprehensive information about all tasks
-   *
-   * Returns detailed information for all tasks in the system in a single
-   * efficient call. Allocates an array of TaskInfo_t *structures containing
-   * name, state, and runtime statistics for every task, providing a complete
-   * system snapshot for monitoring, diagnostics, or reporting.
-   *
-   * This function allocates a single contiguous array from the user heap
-   * containing one TaskInfo_t *structure per task. The array is indexed by task
-   * ID (0 to N-1), making it easy to access information for any specific task.
-   * The caller MUST free this array with xMemFree() after use.
-   *
-   * Each TaskInfo_t *in the array contains:
-   * - **name**: Task name (CONFIG_TASK_NAME_BYTES bytes)
-   * - **state**: Current state (Running, Suspended, or Waiting)
-   * - **Runtime statistics**: Execution time, run counts, performance metrics
-   *
-   * Common use cases:
-   * - **System dashboards**: Display all task statuses and performance
-   * - **Performance analysis**: Compare execution times across all tasks
-   * - **System health checks**: Verify all expected tasks are present and
-   * running
-   * - **Diagnostic dumps**: Capture complete system state for troubleshooting
-   * - **Load balancing**: Analyze task distribution and CPU utilization
-   *
-   * Example 1: Display complete system task status
-   * @code
-   * void displaySystemStatus(void) {
-   *   TaskInfo_t *allInfo = null;
-   *   Base_t taskCount;
-   *
-   *   if (OK(xTaskGetAllTaskInfo(&allInfo, &taskCount))) {
-   *     printf("System Tasks (%u total):\n", taskCount);
-   *     printf("%-10s %-12s %-10s %-15s\n",
-   *            "ID", "Name", "State", "Runtime");
-   *     printf("----------------------------------------------------\n");
-   *
-   *     for (Base_t i = 0; i < taskCount; i++) {
-   *       const char *stateStr =
-   *         allInfo[i].state == TaskStateRunning ? "Running" :
-   *         allInfo[i].state == TaskStateSuspended ? "Suspended" : "Waiting";
-   *
-   *       printf("%-10u %-12s %-12s %-15lu\n",
-   *              i, allInfo[i].name, stateStr, allInfo[i].totalRunTime);
-   *     }
-   *
-   *     // Always free the array
-   *     xMemFree((Addr_t *)allInfo);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Find tasks in specific states
-   * @code
-   * void findSuspendedTasks(void) {
-   *   TaskInfo_t *allInfo = null;
-   *   Base_t taskCount;
-   *   Base_t suspendedCount = 0;
-   *
-   *   if (OK(xTaskGetAllTaskInfo(&allInfo, &taskCount))) {
-   *     printf("Suspended tasks:\n");
-   *
-   *     for (Base_t i = 0; i < taskCount; i++) {
-   *       if (allInfo[i].state == TaskStateSuspended) {
-   *         printf("  %s (ID: %u)\n", allInfo[i].name, i);
-   *         suspendedCount++;
-   *       }
-   *     }
-   *
-   *     if (suspendedCount == 0) {
-   *       printf("  (none)\n");
-   *     }
-   *
-   *     xMemFree((Addr_t *)allInfo);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Analyze CPU utilization across tasks
-   * @code
-   * void analyzeCPUUsage(void) {
-   *   TaskInfo_t *allInfo = null;
-   *   Base_t taskCount;
-   *
-   *   if (OK(xTaskGetAllTaskInfo(&allInfo, &taskCount))) {
-   *     Word_t totalRuntime = 0;
-   *
-   *     // Calculate total runtime
-   *     for (Base_t i = 0; i < taskCount; i++) {
-   *       totalRuntime += allInfo[i].totalRunTime;
-   *     }
-   *
-   *     if (totalRuntime > 0) {
-   *       printf("CPU Usage by Task:\n");
-   *
-   *       // Calculate and display percentage for each task
-   *       for (Base_t i = 0; i < taskCount; i++) {
-   *         Byte_t percentage = (Byte_t)((allInfo[i].totalRunTime * 100) /
-   *                                     totalRuntime);
-   *         printf("  %-12s: %3u%%\n", allInfo[i].name, percentage);
-   *       }
-   *     }
-   *
-   *     xMemFree((Addr_t *)allInfo);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Periodic system health check
-   * @code
-   * #define EXPECTED_TASKS 8
-   *
-   * Return_t performHealthCheck(void) {
-   *   TaskInfo_t *allInfo = null;
-   *   Base_t taskCount;
-   *   Base_t runningCount = 0;
-   *   Base_t suspendedCount = 0;
-   *
-   *   if (ERROR(xTaskGetAllTaskInfo(&allInfo, &taskCount))) {
-   *     logError("Failed to get task info");
-   *     return ReturnError;
-   *   }
-   *
-   *   // Verify expected task count
-   *   if (taskCount != EXPECTED_TASKS) {
-   *     logWarning("Task count mismatch: expected %u, got %u",
-   *                EXPECTED_TASKS, taskCount);
-   *   }
-   *
-   *   // Count tasks by state
-   *   for (Base_t i = 0; i < taskCount; i++) {
-   *     if (allInfo[i].state == TaskStateRunning) {
-   *       runningCount++;
-   *     } else if (allInfo[i].state == TaskStateSuspended) {
-   *       suspendedCount++;
-   *       logWarning("Task %s is suspended", allInfo[i].name);
-   *     }
-   *   }
-   *
-   *   logInfo("Health check: %u running, %u suspended",
-   *           runningCount, suspendedCount);
-   *
-   *   xMemFree((Addr_t *)allInfo);
-   *   return ReturnOK;
-   * }
-   * @endcode
-   *
-   * @param[out] info_  Pointer to TaskInfo_t *pointer that will receive the
-   *                    allocated array of task information structures. Array
-   *                    contains taskCount elements indexed by task ID. Caller
-   *                    MUST free with xMemFree() after use.
-   * @param[out] tasks_ Pointer to variable that receives the number of tasks
-   *                    (and array elements) returned.
-   *
-   * @return            ReturnOK if information retrieved successfully,
-   *                    ReturnError if operation failed (memory allocation error
-   *                    or invalid parameters).
-   *
-   * @warning The caller MUST free the returned array using xMemFree(). Failing
-   * to do so will cause significant memory leaks since the array size is
-   * proportional to the number of tasks.
-   *
-   * @warning Do not access the array after freeing it. Set the pointer to null
-   * after calling xMemFree() to prevent accidental use.
-   *
-   * @warning The returned information is a snapshot at the time of the call.
-   * Task states and statistics change continuously, so the data may be stale
-   * immediately after return.
-   *
-   * @note This function is more efficient than calling xTaskGetTaskInfo() in a
-   * loop, as it allocates memory once and captures all task data atomically.
-   *
-   * @note The array is indexed by task ID (0 to taskCount-1), providing direct
-   * access to any task's information.
-   *
-   * @note For systems with many tasks, this function allocates significant
-   * memory. Ensure sufficient heap space is available before calling.
-   *
-   * @note The array size is (sizeof(TaskInfo_t *) * taskCount) bytes. On
-   * memory-constrained systems, consider iterating through tasks individually
-   * with xTaskGetTaskInfo() instead.
-   *
-   * @sa xTaskGetTaskInfo() - Get info for single task (uses less memory)
-   * @sa xTaskGetNumberOfTasks() - Get task count (for array sizing)
-   * @sa xTaskGetAllRunTimeStats() - Get runtime stats only (smaller structures)
-   * @sa xMemFree() - Free the allocated array
-   * @sa xTaskGetHandleById() - Access individual tasks by ID
-   */
-  Return_t xTaskGetAllTaskInfo(TaskInfo_t **info_, Base_t *tasks_);
-
-
-  /**
-   * @brief Query the current execution state of a task
-   *
-   * Retrieves the current state of a task, which indicates whether the task is
-   * actively running, suspended awaiting resume, or waiting for a notification.
-   * Understanding task state is essential for debugging scheduling behavior,
-   * implementing state machines, and monitoring system health.
-   *
-   * HeliOS tasks exist in one of three states at any given time:
-   * - **TaskStateRunning**: Task is actively scheduled and will execute when
-   * the scheduler selects it. This is the normal operational state for tasks
-   * that should be executing their callback functions periodically.
-   * - **TaskStateSuspended**: Task has been suspended via xTaskSuspend() and
-   * will not execute until explicitly resumed with xTaskResume(). Newly created
-   * tasks start in this state.
-   * - **TaskStateWaiting**: Task is blocked waiting for a direct-to-task
-   * notification. It will not execute until a notification is sent via
-   * xTaskNotify() or xTaskNotifyGive(). This state is used for event-driven
-   * task synchronization.
-   *
-   * The state query is instantaneous and reflects the task state at the moment
-   * of the call. In a running system, states can change rapidly as tasks are
-   * suspended, resumed, and notified. This function does not affect the task's
-   * state - it is purely a query operation.
-   *
-   * State information is useful for debugging race conditions, verifying that
-   * tasks transition properly through state machines, and ensuring that
-   * synchronization mechanisms are working correctly. It's also valuable for
-   * system health monitoring and diagnostic reporting.
-   *
-   * **Common use cases:**
-   * - State verification: Confirm task is in expected state before performing
-   * operations
-   * - Debug output: Include task state in diagnostic messages
-   * - Health monitoring: Detect tasks stuck in unexpected states
-   * - State machine implementation: Query state to determine next action
-   * - Synchronization debugging: Verify tasks are waiting as expected
-   * - System visualization: Display task states in monitoring tools
-   *
-   * Example 1: Verify task state before operation
-   * @code
-   * Return_t safeTaskOperation(Task_t *task) {
-   *   TaskState_t state;
-   *
-   *   if (ERROR(xTaskGetTaskState(task, &state))) {
-   *     return ReturnError;  // Invalid task handle
-   *   }
-   *
-   *   if (state != TaskStateRunning) {
-   *     printf("WARNING: Task not in running state (state=%d)\n", state);
-   *     return ReturnError;
-   *   }
-   *
-   *   // Task is running - safe to proceed
-   *   return ReturnOK;
-   * }
-   * @endcode
-   *
-   * Example 2: Debug output with state information
-   * @code
-   * void debugPrintTaskState(Task_t *task, const char *taskName) {
-   *   TaskState_t state;
-   *
-   *   if (OK(xTaskGetTaskState(task, &state))) {
-   *     const char *stateName;
-   *     switch (state) {
-   *       case TaskStateRunning:
-   *         stateName = "Running";
-   *         break;
-   *       case TaskStateSuspended:
-   *         stateName = "Suspended";
-   *         break;
-   *       case TaskStateWaiting:
-   *         stateName = "Waiting";
-   *         break;
-   *       default:
-   *         stateName = "Unknown";
-   *     }
-   *     printf("%s: %s\n", taskName, stateName);
-   *   } else {
-   *     printf("%s: Error querying state\n", taskName);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Monitoring task for stuck state
-   * @code
-   * void monitorTask(Task_t *task, TaskParm_t *parm) {
-   *   static TaskState_t lastState = TaskStateRunning;
-   *   static int sameStateCount = 0;
-   *   Task_t *monitoredTask = (Task_t *)parm;
-   *   TaskState_t currentState;
-   *
-   *   if (OK(xTaskGetTaskState(monitoredTask, &currentState))) {
-   *     if (currentState == lastState) {
-   *       sameStateCount++;
-   *       if (sameStateCount > 1000 && currentState == TaskStateWaiting) {
-   *         printf("WARNING: Task stuck in Waiting state for %d checks\n",
-   *                sameStateCount);
-   *       }
-   *     } else {
-   *       sameStateCount = 0;
-   *       lastState = currentState;
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Conditional task resume based on state
-   * @code
-   * Return_t ensureTaskRunning(Task_t *task) {
-   *   TaskState_t state;
-   *
-   *   if (ERROR(xTaskGetTaskState(task, &state))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // If suspended, resume it
-   *   if (state == TaskStateSuspended) {
-   *     printf("Task was suspended - resuming\n");
-   *     return xTaskResume(task);
-   *   }
-   *
-   *   // If waiting, send notification to unblock
-   *   if (state == TaskStateWaiting) {
-   *     printf("Task was waiting - sending notification\n");
-   *     return xTaskNotifyGive(task, 0x1u, (const Byte_t *)"1");
-   *   }
-   *
-   *   // Already running
-   *   return ReturnOK;
-   * }
-   * @endcode
-   *
-   * @param[in]  task_  Task handle for the task to query. Must be a valid task
-   *                    handle obtained from xTaskCreate() or
-   *                    xTaskGetHandleByName(). Must not be null or refer to a
-   *                    deleted task.
-   * @param[out] state_ Pointer to TaskState_t variable that will receive the
-   *                    task's current state. Must not be null. On success,
-   *                    contains one of: TaskStateRunning, TaskStateSuspended,
-   *                    or TaskStateWaiting. On failure, remains unchanged.
-   *
-   * @return            ReturnOK if state was successfully retrieved.
-   *                    ReturnError if the operation failed (e.g., task_ is null
-   *                    or invalid, state_ is null, task has been deleted).
-   *
-   * @warning The task handle must be valid. If the task has been deleted or the
-   * handle is corrupted, this function returns ReturnError.
-   *
-   * @warning The returned state is a snapshot and may change immediately after
-   * return, especially in systems with multiple tasks or interrupt handlers
-   * that modify task states.
-   *
-   * @warning Do not assume state persistence across function calls. Always
-   * re-query state if making decisions based on it, as another task or
-   * interrupt may have changed it.
-   *
-   * @warning Repeatedly polling task state in a tight loop wastes CPU cycles.
-   * Use notifications or timers for event-driven task coordination instead.
-   *
-   * @note This function does not change the task's state - it only queries it.
-   * To change state, use xTaskSuspend(), xTaskResume(), or notification
-   * functions.
-   *
-   * @note The state query is very lightweight and can be called frequently
-   * without significant performance impact.
-   *
-   * @note Newly created tasks start in TaskStateSuspended state until
-   * xTaskResume() is called.
-   *
-   * @note Tasks transition to TaskStateWaiting only when explicitly waiting for
-   * notifications via xTaskNotifyTake() or xTaskNotifyWait().
-   *
-   * @sa TaskState_t - Enumeration of possible task states
-   * @sa xTaskSuspend() - Transition task to suspended state
-   * @sa xTaskResume() - Transition task to running state
-   * @sa xTaskNotifyTake() - Wait for notification (transitions to waiting
-   * state)
-   * @sa xTaskNotifyGive() - Send notification (may exit waiting state)
-   * @sa xTaskGetTaskInfo() - Get comprehensive task information including state
-   */
-  Return_t xTaskGetTaskState(const Task_t *task_, TaskState_t *state_);
-
-
-  /**
-   * @brief Retrieve the ASCII name string of a task
-   *
-   * Obtains the human-readable ASCII name assigned to a task when it was
-   * created with xTaskCreate(). Task names are essential for debugging,
-   * logging, and identifying tasks in system diagnostics. This function
-   * allocates and returns a copy of the task's name string.
-   *
-   * Task names in HeliOS have a fixed length defined by CONFIG_TASK_NAME_BYTES
-   * (default is 8 bytes). When tasks are created, names shorter than this
-   * length should be space-padded, and names longer than this length are
-   * truncated. The returned name buffer is exactly CONFIG_TASK_NAME_BYTES in
-   * size.
-   *
-   * The name buffer is allocated from the user heap using xMemAlloc() and must
-   * be freed by the caller using xMemFree() to prevent memory leaks. This is a
-   * common pattern in HeliOS for returning variable-length or dynamically
-   * allocated data to the caller.
-   *
-   * Task names are particularly useful for:
-   * - **Debug output**: Including readable task names in printf/logging
-   * statements
-   * - **Task identification**: Finding specific tasks without hard-coding task
-   * IDs
-   * - **Error reporting**: Identifying which task encountered an error
-   * - **System monitoring**: Displaying human-readable task information in
-   * monitoring interfaces
-   * - **Reverse lookup**: Verifying you have the correct task handle
-   *
-   * The name string is a direct copy of what was provided to xTaskCreate(), so
-   * any padding or truncation that occurred during creation is preserved in the
-   * returned string.
-   *
-   * **Common use cases:**
-   * - Debug logging: Include task names in diagnostic output
-   * - Error reporting: Identify tasks in error messages
-   * - Task verification: Confirm you have the correct task handle
-   * - System monitoring: Display task names in status reports
-   * - Task enumeration: Build lists of task names for user interfaces
-   * - Reverse lookup: Verify task handle corresponds to expected name
-   *
-   * Example 1: Basic task name retrieval for debugging
-   * @code
-   * void debugTask(Task_t *task) {
-   *   Byte_t *name = null;
-   *
-   *   if (OK(xTaskGetName(task, &name))) {
-   *     printf("Task name: %.*s\n", CONFIG_TASK_NAME_BYTES, name);
-   *     xMemFree(name);
-   *   } else {
-   *     printf("ERROR: Failed to get task name\n");
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Error reporting with task name
-   * @code
-   * void reportTaskError(Task_t *task, const char *errorMsg) {
-   *   Byte_t *taskName = null;
-   *
-   *   if (OK(xTaskGetName(task, &taskName))) {
-   *     printf("ERROR in task '%.*s': %s\n",
-   *            CONFIG_TASK_NAME_BYTES,
-   *            taskName,
-   *            errorMsg);
-   *     xMemFree(taskName);
-   *   } else {
-   *     printf("ERROR in unknown task: %s\n", errorMsg);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Verify task handle corresponds to expected name
-   * @code
-   * Return_t verifyTaskHandle(Task_t *task, const char *expectedName) {
-   *   Byte_t *actualName = null;
-   *
-   *   if (ERROR(xTaskGetName(task, &actualName))) {
-   *     return ReturnError;  // Invalid handle
-   *   }
-   *
-   *   // Compare names (using strncmp for safety)
-   *   Return_t result = ReturnOK;
-   *   if (strncmp((char*)actualName, expectedName, CONFIG_TASK_NAME_BYTES) != 0) {
-   *     printf("WARNING: Expected task '%s' but got '%.8s'\n",
-   *            expectedName,
-   *            actualName);
-   *     result = ReturnError;
-   *   }
-   *
-   *   xMemFree(actualName);
-   *   return result;
-   * }
-   * @endcode
-   *
-   * Example 4: Build list of all task names
-   * @code
-   * void listAllTaskNames(void) {
-   *   Base_t taskCount = 0;
-   *
-   *   if (ERROR(xTaskGetNumberOfTasks(&taskCount))) {
-   *     return;
-   *   }
-   *
-   *   printf("System Tasks (%d total):\n", taskCount);
-   *
-   *   // Get all task info
-   *   TaskInfo_t *taskInfo = null;
-   *   if (OK(xTaskGetAllTaskInfo(&taskInfo, &taskCount))) {
-   *     for (Base_t i = 0; i < taskCount; i++) {
-   *       printf("  %d. %.*s (ID: %d)\n",
-   *              i + 1,
-   *              CONFIG_TASK_NAME_BYTES,
-   *              taskInfo[i].name,
-   *              taskInfo[i].id);
-   *     }
-   *     xMemFree(taskInfo);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in]  task_ Task handle for the task to query. Must be a valid task
-   *                   handle obtained from xTaskCreate() or
-   *                   xTaskGetHandleByName(). Must not be null or refer to a
-   *                   deleted task.
-   * @param[out] name_ Pointer to Byte_t pointer that will receive the allocated
-   *                   name buffer. Must not be null. On success, points to
-   *                   allocated buffer of exactly CONFIG_TASK_NAME_BYTES size
-   *                   that must be freed with xMemFree(). On failure, remains
-   *                   unchanged.
-   *
-   * @return           ReturnOK if name was successfully retrieved and
-   *                   allocated. ReturnError if the operation failed (e.g.,
-   *                   task_ is null or invalid, name_ is null, memory
-   *                   allocation failed, task has been deleted).
-   *
-   * @warning The caller MUST free the returned name buffer using xMemFree().
-   * Failure to do so will leak memory from the user heap.
-   *
-   * @warning The returned name is exactly CONFIG_TASK_NAME_BYTES in length. It
-   * may NOT be null-terminated if the original name was exactly that length.
-   * Always use length-limited string functions (strncmp, snprintf with width)
-   * when working with task names.
-   *
-   * @warning The task handle must be valid. If the task has been deleted or the
-   * handle is corrupted, this function returns ReturnError.
-   *
-   * @warning Do not modify the task's name after creation. Task names are
-   * immutable in HeliOS. This function returns a copy - modifying the copy does
-   * not affect the task's actual name.
-   *
-   * @note The name buffer is allocated using xMemAlloc() from the user heap.
-   * Ensure adequate heap space is available.
-   *
-   * @note Task names are set during xTaskCreate() and cannot be changed
-   * afterward. This function only retrieves the existing name.
-   *
-   * @note The CONFIG_TASK_NAME_BYTES configuration (default 8) determines the
-   * exact size of all task names. This is a compile-time constant.
-   *
-   * @note For efficient lookup by name without allocating memory, use
-   * xTaskGetHandleByName() which searches for tasks by name string.
-   *
-   * @note The returned name may contain spaces if the original name was shorter
-   * than CONFIG_TASK_NAME_BYTES and was space-padded during creation.
-   *
-   * @sa xTaskCreate() - Assigns the task name during creation
-   * @sa xTaskGetHandleByName() - Find task by name (reverse operation)
-   * @sa xMemFree() - Must be used to free the returned buffer
-   * @sa xTaskGetTaskInfo() - Get comprehensive info including name
-   * @sa CONFIG_TASK_NAME_BYTES - Defines task name length
-   */
-  Return_t xTaskGetName(const Task_t *task_, Byte_t **name_);
-
-
-  /**
-   * @brief Retrieve the unique numeric identifier of a task
-   *
-   * Obtains the unique integer ID assigned to a task when it was created by
-   * xTaskCreate(). Each task in HeliOS has a unique numeric identifier that
-   * remains constant throughout the task's lifetime. Task IDs are useful for
-   * compact task identification, array indexing, and logging where numeric
-   * values are more efficient than name strings.
-   *
-   * Task IDs are automatically assigned by HeliOS during task creation and
-   * cannot be changed. The ID assignment is typically sequential, starting from
-   * 1 (or 0 depending on implementation), but the exact assignment mechanism
-   * should be treated as opaque. Task IDs are never reused during a single boot
-   * cycle, even if tasks are deleted.
-   *
-   * Unlike task names (which are strings of fixed length
-   * CONFIG_TASK_NAME_BYTES), task IDs are simple integers (Base_t type) that
-   * require minimal storage and can be efficiently compared, logged, or used as
-   * array indices. This makes IDs ideal for performance-critical code or
-   * space-constrained logging.
-   *
-   * Task IDs complement task names and handles:
-   * - **Task Handle (Task_t *)**: Opaque pointer used for all task operations
-   * - **Task Name (string)**: Human-readable identifier for debugging
-   * - **Task ID (integer)**: Compact numeric identifier for efficient
-   * processing
-   *
-   * The ID can be used with xTaskGetHandleById() to perform reverse lookup,
-   * converting from numeric ID back to task handle. This is useful when task
-   * IDs are stored in data structures or received over communication channels.
-   *
-   * **Common use cases:**
-   * - Compact logging: Store task IDs in logs instead of full names
-   * - Array indexing: Use task IDs as indices into task-specific data arrays
-   * - Efficient comparison: Compare integers instead of string names
-   * - Cross-reference: Store task IDs in data structures for later lookup
-   * - Performance tracking: Associate numeric IDs with performance metrics
-   * - Communication protocols: Send task IDs over serial/network interfaces
-   *
-   * Example 1: Basic task ID retrieval
-   * @code
-   * void printTaskId(Task_t *task) {
-   *   Base_t taskId;
-   *
-   *   if (OK(xTaskGetId(task, &taskId))) {
-   *     printf("Task ID: %d\n", taskId);
-   *   } else {
-   *     printf("ERROR: Invalid task handle\n");
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Task-specific data array using IDs as indices
-   * @code
-   * #define MAX_TASKS 16
-   * typedef struct {
-   *   unsigned long executionCount;
-   *   unsigned long errorCount;
-   * } TaskMetrics;
-   *
-   * TaskMetrics taskMetrics[MAX_TASKS] = {0};
-   *
-   * void recordTaskExecution(Task_t *task) {
-   *   Base_t taskId;
-   *
-   *   if (OK(xTaskGetId(task, &taskId)) && taskId < MAX_TASKS) {
-   *     taskMetrics[taskId].executionCount++;
-   *   }
-   * }
-   *
-   * void recordTaskError(Task_t *task) {
-   *   Base_t taskId;
-   *
-   *   if (OK(xTaskGetId(task, &taskId)) && taskId < MAX_TASKS) {
-   *     taskMetrics[taskId].errorCount++;
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Compact logging with task IDs
-   * @code
-   * typedef struct {
-   *   Base_t taskId;
-   *   unsigned long timestamp;
-   *   Byte_t eventCode;
-   * } LogEntry;
-   *
-   * #define LOG_SIZE 128
-   * LogEntry eventLog[LOG_SIZE];
-   * int logIndex = 0;
-   *
-   * void logEvent(Task_t *task, Byte_t eventCode) {
-   *   Base_t taskId;
-   *
-   *   if (OK(xTaskGetId(task, &taskId))) {
-   *     eventLog[logIndex % LOG_SIZE].taskId = taskId;
-   *     eventLog[logIndex % LOG_SIZE].timestamp = getSystemTime();
-   *     eventLog[logIndex % LOG_SIZE].eventCode = eventCode;
-   *     logIndex++;
-   *   }
-   * }
-   *
-   * void printLog(void) {
-   *   for (int i = 0; i < LOG_SIZE; i++) {
-   *     printf("Task %d: Event 0x%02X at %lu\n",
-   *            eventLog[i].taskId,
-   *            eventLog[i].eventCode,
-   *            eventLog[i].timestamp);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: ID-based task lookup and verification
-   * @code
-   * Return_t verifyTaskById(Base_t expectedId) {
-   *   // Get handle by ID
-   *   Task_t *task = null;
-   *   if (ERROR(xTaskGetHandleById(&task, expectedId))) {
-   *     printf("ERROR: No task with ID %d\n", expectedId);
-   *     return ReturnError;
-   *   }
-   *
-   *   // Verify ID matches (round-trip test)
-   *   Base_t retrievedId;
-   *   if (OK(xTaskGetId(task, &retrievedId))) {
-   *     if (retrievedId == expectedId) {
-   *       printf("Task ID %d verified\n", expectedId);
-   *       return ReturnOK;
-   *     }
-   *   }
-   *
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * @param[in]  task_ Task handle for the task to query. Must be a valid task
-   *                   handle obtained from xTaskCreate() or
-   *                   xTaskGetHandleByName(). Must not be null or refer to a
-   *                   deleted task.
-   * @param[out] id_   Pointer to Base_t variable that will receive the task's
-   *                   unique numeric identifier. Must not be null. On success,
-   *                   contains the task ID. On failure, remains unchanged.
-   *
-   * @return           ReturnOK if ID was successfully retrieved. ReturnError if
-   *                   the operation failed (e.g., task_ is null or invalid, id_
-   *                   is null, task has been deleted).
-   *
-   * @warning The task handle must be valid. If the task has been deleted or the
-   * handle is corrupted, this function returns ReturnError.
-   *
-   * @warning Task IDs should not be assumed to be sequential or start from any
-   * specific value. Always treat IDs as opaque identifiers.
-   *
-   * @warning Task IDs are not reused within a single boot cycle, but may be
-   * reused after a system reset. Do not persist task IDs across reboots.
-   *
-   * @warning When using task IDs as array indices, always validate the ID is
-   * within array bounds before indexing. IDs may be larger than expected.
-   *
-   * @note Task IDs are assigned automatically during xTaskCreate() and cannot
-   * be changed. They remain constant for the task's lifetime.
-   *
-   * @note Task IDs are lightweight integers (Base_t type) that require minimal
-   * storage compared to name strings or handles.
-   *
-   * @note The ID is particularly useful in logging and telemetry where
-   * bandwidth or storage is limited.
-   *
-   * @note For reverse lookup (ID to handle), use xTaskGetHandleById(). For name
-   * lookup, use xTaskGetHandleByName().
-   *
-   * @note The Base_t type is typically a 16-bit or 32-bit integer depending on
-   * platform. Check your platform's type definitions.
-   *
-   * @sa xTaskGetHandleById() - Get task handle from ID (reverse operation)
-   * @sa xTaskGetName() - Get task name string
-   * @sa xTaskGetTaskInfo() - Get comprehensive info including ID
-   * @sa xTaskCreate() - Assigns task ID during creation
-   */
-  Return_t xTaskGetId(const Task_t *task_, Base_t *id_);
-
-
-  /**
-   * @brief Clear any pending direct-to-task notification for a task
-   *
-   * Clears (discards) any pending direct-to-task notification that is waiting
-   * for the specified task. If a notification is waiting, it is removed and its
-   * value is discarded. The task's notification state transitions from
-   * "waiting"
-   * to "no notification pending". This function is useful for resetting
-   * notification state or discarding stale notifications.
-   *
-   * HeliOS implements a lightweight direct-to-task notification mechanism that
-   * allows one task to signal another with an optional data payload. Each task
-   * has a single notification "slot" that can hold one pending notification at
-   * a time. When a notification is sent via xTaskNotifyGive(), it remains
-   * pending until consumed via xTaskNotifyTake() or cleared with this function.
-   *
-   * Clearing notifications is useful in several scenarios:
-   * - **State reset**: Clearing stale notifications before starting a new
-   * operation
-   * - **Error recovery**: Discarding notifications that arrived during error
-   * conditions
-   * - **Synchronization reset**: Clearing notifications to ensure clean
-   * starting state
-   * - **Spurious notification handling**: Discarding unexpected notifications
-   *
-   * If no notification is pending when this function is called, it has no
-   * effect and still returns ReturnOK. The operation is idempotent - calling it
-   * multiple times produces the same result as calling it once.
-   *
-   * The cleared notification's value (if any) is discarded and cannot be
-   * retrieved. If you need the notification value, use xTaskNotifyTake()
-   * instead.
-   *
-   * **Common use cases:**
-   * - Initialization: Clear any stale notifications before task begins
-   * operation
-   * - Error recovery: Discard notifications from failed operations
-   * - State machine reset: Clear notifications when resetting to initial state
-   * - Timeout handling: Clear notifications after waiting period expires
-   * - Synchronization cleanup: Remove notifications during shutdown sequences
-   * - Protocol reset: Clear notifications when restarting communication
-   * protocol
-   *
-   * Example 1: Clear notification before starting operation
-   * @code
-   * void processData(Task_t *task, TaskParm_t *parm) {
-   *   // Clear any stale notifications from previous iterations
-   *   xTaskNotifyStateClear(task);
-   *
-   *   // Perform data processing
-   *   doWork();
-   *
-   *   // Now wait for fresh notification
-   *   TaskNotification_t *notification;
-   *   if (OK(xTaskNotifyTake(task, &notification))) {
-   *     // Process notification value
-   *     xMemFree((Addr_t *)notification);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Error recovery with notification cleanup
-   * @code
-   * Return_t recoverFromError(Task_t *task) {
-   *   // Clear any notifications that arrived during error state
-   *   if (ERROR(xTaskNotifyStateClear(task))) {
-   *     return ReturnError;
-   *   }
-   *
-   *   // Reset task state
-   *   resetTaskState();
-   *
-   *   // Task ready for fresh operation
-   *   return ReturnOK;
-   * }
-   * @endcode
-   *
-   * Example 3: State machine reset
-   * @code
-   * typedef enum {
-   *   STATE_IDLE,
-   *   STATE_PROCESSING,
-   *   STATE_ERROR
-   * } TaskState;
-   *
-   * TaskState currentState = STATE_IDLE;
-   *
-   * void resetStateMachine(Task_t *task) {
-   *   // Clear any pending notifications
-   *   xTaskNotifyStateClear(task);
-   *
-   *   // Reset state to idle
-   *   currentState = STATE_IDLE;
-   *
-   *   printf("State machine reset to IDLE\n");
-   * }
-   * @endcode
-   *
-   * Example 4: Timeout with notification discard
-   * @code
-   * void taskWithTimeout(Task_t *task, TaskParm_t *parm) {
-   *   static int waitCounter = 0;
-   *   TaskNotification_t *notification;
-   *   Base_t isWaiting;
-   *
-   *   // Check if notification is pending
-   *   if (OK(xTaskNotificationIsWaiting(task, &isWaiting)) && isWaiting) {
-   *     // Notification available - process it
-   *     if (OK(xTaskNotifyTake(task, &notification))) {
-   *       processNotification(notification);
-   *       waitCounter = 0;
-   *       xMemFree((Addr_t *)notification);
-   *     }
-   *   } else {
-   *     // No notification - increment timeout counter
-   *     waitCounter++;
-   *     if (waitCounter > 100) {
-   *       printf("Timeout waiting for notification\n");
-   *       // Clear any notifications and reset
-   *       xTaskNotifyStateClear(task);
-   *       waitCounter = 0;
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] task_ Task handle for the task whose notification state should
-   *                  be cleared. Must be a valid task handle obtained from
-   *                  xTaskCreate() or xTaskGetHandleByName(). Must not be null
-   *                  or refer to a deleted task.
-   *
-   * @return          ReturnOK if the notification state was successfully
-   *                  cleared (or if no notification was pending). ReturnError
-   *                  if the operation failed (e.g., task_ is null or invalid,
-   *                  task has been deleted).
-   *
-   * @warning The task handle must be valid. If the task has been deleted or the
-   * handle is corrupted, this function returns ReturnError.
-   *
-   * @warning Any pending notification value is permanently discarded and cannot
-   * be retrieved. Use xTaskNotifyTake() if you need to access the notification
-   * value before clearing it.
-   *
-   * @warning This function only clears the notification state. It does NOT
-   * change the task's execution state (running/suspended/waiting). A task in
-   * TaskStateWaiting remains in that state after clearing notifications.
-   *
-   * @warning Calling this on a task that is currently blocked in
-   * xTaskNotifyTake() does not unblock the task. It only clears pending
-   * notifications, not the waiting state itself.
-   *
-   * @note This function is idempotent - calling it multiple times has the same
-   * effect as calling it once. It always returns ReturnOK for valid tasks,
-   * whether or not a notification was actually pending.
-   *
-   * @note Each task has only one notification slot. There is no queue - only
-   * the most recent notification is stored. Clearing removes this single
-   * pending notification.
-   *
-   * @note This is a lightweight operation with minimal overhead. It can be
-   * called frequently without performance concerns.
-   *
-   * @note To check if a notification is pending before clearing, use
-   * xTaskNotificationIsWaiting().
-   *
-   * @sa xTaskNotifyGive() - Send a notification to a task
-   * @sa xTaskNotifyTake() - Receive and consume a notification
-   * @sa xTaskNotificationIsWaiting() - Check if notification is pending
-   * @sa TaskNotification_t * - Structure containing notification data
-   */
-  Return_t xTaskNotifyStateClear(Task_t *task_);
-
-
-  /**
-   * @brief Check if a direct-to-task notification is pending for a task
-   *
-   * Queries whether a task has a pending direct-to-task notification waiting to
-   * be consumed. Returns a boolean result indicating notification presence
-   * without actually consuming the notification. This non-destructive query is
-   * useful for polling notification status or implementing conditional logic
-   * based on notification availability.
-   *
-   * HeliOS's direct-to-task notification system provides a lightweight
-   * mechanism for task-to-task signaling. Each task has a single notification
-   * slot that can hold one pending notification sent via xTaskNotifyGive().
-   * This function checks whether that slot currently contains a pending
-   * notification without removing it or accessing its value.
-   *
-   * The result is a simple boolean indicator (non-zero = notification waiting,
-   * zero = no notification). Unlike xTaskNotifyTake() which blocks or returns
-   * the notification value, this function only queries the notification state
-   * and always returns immediately.
-   *
-   * Common scenarios for checking notification status:
-   * - **Polling patterns**: Periodically check for notifications without
-   * blocking
-   * - **Conditional processing**: Execute different code paths based on
-   * notification presence
-   * - **Non-blocking checks**: Determine if notification is available before
-   * calling xTaskNotifyTake()
-   * - **Diagnostic monitoring**: Track notification patterns for debugging
-   * - **Priority handling**: Process notifications only when available
-   *
-   * **Common use cases:**
-   * - Poll for notifications: Check periodically without blocking
-   * - Conditional logic: Branch based on notification availability
-   * - Diagnostic monitoring: Log notification arrival patterns
-   * - Performance optimization: Avoid blocking on xTaskNotifyTake() when no
-   * notification exists
-   * - Multi-source handling: Check multiple tasks for pending notifications
-   * - Timeout implementation: Combine with counters for custom timeout behavior
-   *
-   * Example 1: Poll for notification without blocking
-   * @code
-   * void pollingTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t hasNotification;
-   *
-   *   // Check if notification is waiting
-   *   if (OK(xTaskNotificationIsWaiting(task, &hasNotification))) {
-   *     if (hasNotification) {
-   *       // Notification present - process it
-   *       TaskNotification_t *notification = null;
-   *       if (OK(xTaskNotifyTake(task, &notification))) {
-   *         processNotification(notification);
-   *         xMemFree((Addr_t *)notification);
-   *       }
-   *     } else {
-   *       // No notification - do other work
-   *       performBackgroundTasks();
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Conditional processing based on notification
-   * @code
-   * void smartTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t hasWork;
-   *
-   *   if (OK(xTaskNotificationIsWaiting(task, &hasWork)) && hasWork) {
-   *     // High-priority: Process notification first
-   *     TaskNotification_t *notif = null;
-   *     if (OK(xTaskNotifyTake(task, &notif))) {
-   *       handleUrgentWork(notif);
-   *       xMemFree((Addr_t *)notif);
-   *     }
-   *   } else {
-   *     // Low-priority: Do regular housekeeping
-   *     performMaintenanceTasks();
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Multi-task notification monitoring
-   * @code
-   * // Global task handles
-   * Task_t *sensorTask, *commTask, *storageTask;
-   *
-   * void monitorNotifications(void) {
-   *   Base_t pending;
-   *   int totalPending = 0;
-   *
-   *   if (OK(xTaskNotificationIsWaiting(sensorTask, &pending)) && pending) {
-   *     printf("Sensor task has pending notification\n");
-   *     totalPending++;
-   *   }
-   *
-   *   if (OK(xTaskNotificationIsWaiting(commTask, &pending)) && pending) {
-   *     printf("Comm task has pending notification\n");
-   *     totalPending++;
-   *   }
-   *
-   *   if (OK(xTaskNotificationIsWaiting(storageTask, &pending)) && pending) {
-   *     printf("Storage task has pending notification\n");
-   *     totalPending++;
-   *   }
-   *
-   *   printf("Total pending notifications: %d\n", totalPending);
-   * }
-   * @endcode
-   *
-   * Example 4: Custom timeout with notification check
-   * @code
-   * #define NOTIFICATION_TIMEOUT 1000  // 1000 task iterations
-   *
-   * void taskWithCustomTimeout(Task_t *task, TaskParm_t *parm) {
-   *   static int waitCount = 0;
-   *   Base_t hasNotification;
-   *
-   *   if (OK(xTaskNotificationIsWaiting(task, &hasNotification))) {
-   *     if (hasNotification) {
-   *       // Notification arrived - process it
-   *       TaskNotification_t *notif = null;
-   *       if (OK(xTaskNotifyTake(task, &notif))) {
-   *         handleNotification(notif);
-   *         xMemFree((Addr_t *)notif);
-   *       }
-   *       waitCount = 0;  // Reset timeout
-   *     } else {
-   *       // No notification yet - check timeout
-   *       waitCount++;
-   *       if (waitCount >= NOTIFICATION_TIMEOUT) {
-   *         printf("Timeout: No notification received in %d cycles\n", waitCount);
-   *         handleTimeout();
-   *         waitCount = 0;
-   *       }
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in]  task_ Task handle for the task to query. Must be a valid task
-   *                   handle obtained from xTaskCreate() or
-   *                   xTaskGetHandleByName(). Must not be null or refer to a
-   *                   deleted task.
-   * @param[out] res_  Pointer to Base_t variable that will receive the result.
-   *                   Must not be null. On success, set to non-zero if a
-   *                   notification is pending, or zero if no notification is
-   *                   pending. On failure, remains unchanged.
-   *
-   * @return           ReturnOK if the query was successful and res_ was
-   *                   updated. ReturnError if the operation failed (e.g., task_
-   *                   is null or invalid, res_ is null, task has been deleted).
-   *
-   * @warning The task handle must be valid. If the task has been deleted or the
-   * handle is corrupted, this function returns ReturnError.
-   *
-   * @warning The result is a snapshot in time. The notification state may
-   * change immediately after this function returns if another task sends or
-   * clears a notification.
-   *
-   * @warning This function only checks for notification presence. It does NOT
-   * retrieve the notification value or remove the notification. Use
-   * xTaskNotifyTake() to actually consume the notification.
-   *
-   * @warning Do not use tight polling loops based solely on this function -
-   * this wastes CPU cycles. Consider using event-driven patterns or periodic
-   * checks within a task's normal execution cycle.
-   *
-   * @note This is a non-blocking, non-destructive query. The notification (if
-   * present) remains pending after this call.
-   *
-   * @note The returned value is boolean: non-zero = notification waiting, zero
-   * =
-   * no notification. The exact non-zero value should not be relied upon.
-   *
-   * @note This function is lightweight and can be called frequently without
-   * significant performance impact.
-   *
-   * @note Each task has only one notification slot. Multiple notifications sent
-   * before consumption will overwrite each other - only the most recent is
-   * available.
-   *
-   * @sa xTaskNotifyGive() - Send a notification to a task
-   * @sa xTaskNotifyTake() - Receive and consume a notification
-   * @sa xTaskNotifyStateClear() - Clear a pending notification without reading
-   * it
-   * @sa TaskNotification_t * - Structure containing notification data
-   */
-  Return_t xTaskNotificationIsWaiting(const Task_t *task_, Base_t *res_);
-
-
-  /**
-   * @brief Send a direct-to-task notification with optional data payload
-   *
-   * Sends a lightweight direct-to-task notification to the specified task,
-   * optionally including a small data payload of up to
-   * CONFIG_NOTIFICATION_VALUE_BYTES (default 8 bytes). This provides efficient
-   * task-to-task signaling without the overhead of message queues. If the task
-   * is waiting for a notification (TaskStateWaiting), this unblocks it and
-   * transitions it to TaskStateRunning.
-   *
-   * HeliOS's notification mechanism is optimized for simple signaling and small
-   * data transfers between tasks. Each task has a single notification slot that
-   * stores one pending notification. If a notification is sent while one is
-   * already pending, the old notification is overwritten with the new one -
-   * there is no queuing.
-   *
-   * The notification value is optional - you can send a zero-length
-   * notification (bytes_=0, value_=null) purely as a wake-up signal, or include
-   * up to CONFIG_NOTIFICATION_VALUE_BYTES of data. Common uses include sending
-   * status codes, event flags, sensor readings, or pointers to shared data
-   * structures.
-   *
-   * **Notification semantics:**
-   * - **Overwrite behavior**: New notifications overwrite pending ones
-   * - **Lightweight**: No memory allocation, minimal overhead
-   * - **Task wakeup**: Transitions waiting tasks to running state
-   * - **Data payload**: Optional byte array up to
-   * CONFIG_NOTIFICATION_VALUE_BYTES
-   *
-   * **Common use cases:**
-   * - Event signaling: Notify tasks of events without data transfer
-   * - Semaphore emulation: Use zero-length notifications as binary semaphores
-   * - Status updates: Send small status codes or flags between tasks
-   * - Data ready signals: Notify when shared data is ready for processing
-   * - Synchronization: Coordinate task execution sequences
-   * - Interrupt-to-task: Signal tasks from ISRs (if port supports it)
-   *
-   * Example 1: Simple event notification (zero-length)
-   * @code
-   * // Producer task signals consumer when data is ready
-   * Task_t *consumerTask = null;  // Obtained during initialization
-   *
-   * void producerTask(Task_t *task, TaskParm_t *parm) {
-   *   // Produce data
-   *   prepareData();
-   *
-   *   // Signal consumer (no data payload needed)
-   *   if (OK(xTaskNotifyGive(consumerTask, 0, null))) {
-   *     printf("Consumer notified\n");
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Notification with status code
-   * @code
-   * typedef enum {
-   *   STATUS_SUCCESS = 0,
-   *   STATUS_WARNING = 1,
-   *   STATUS_ERROR = 2
-   * } StatusCode;
-   *
-   * void sendStatus(Task_t *targetTask, StatusCode status) {
-   *   Byte_t statusByte = (Byte_t)status;
-   *
-   *   if (ERROR(xTaskNotifyGive(targetTask, 1, &statusByte))) {
-   *     printf("ERROR: Failed to send status notification\n");
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Send sensor reading
-   * @code
-   * void sensorTask(Task_t *task, TaskParm_t *parm) {
-   *   Task_t **displayTask = (Task_t **)parm;
-   *
-   *   // Read temperature sensor (16-bit value)
-   *   uint16_t temperature = readTemperatureSensor();
-   *
-   *   // Send as notification (2 bytes)
-   *   xTaskNotifyGive(*displayTask, sizeof(temperature), (Byte_t*)&temperature);
-   * }
-   * @endcode
-   *
-   * Example 4: Producer-consumer pattern
-   * @code
-   * #define BUFFER_SIZE 128
-   * Byte_t sharedBuffer[BUFFER_SIZE];
-   * Task_t *processorTask;
-   *
-   * void dataCollectorTask(Task_t *task, TaskParm_t *parm) {
-   *   // Fill buffer with data
-   *   Base_t bytesCollected = collectDataIntoBuffer(sharedBuffer, BUFFER_SIZE);
-   *
-   *   if (bytesCollected > 0) {
-   *     // Notify processor with byte count
-   *     xTaskNotifyGive(processorTask, sizeof(bytesCollected),
-   *                     (Byte_t*)&bytesCollected);
-   *   }
-   * }
-   *
-   * void dataProcessorTask(Task_t *task, TaskParm_t *parm) {
-   *   TaskNotification_t *notif;
-   *
-   *   if (OK(xTaskNotifyTake(task, &notif))) {
-   *     // Extract byte count from notification
-   *     Base_t byteCount = *((Base_t*)notif->notificationValue);
-   *
-   *     // Process that many bytes from shared buffer
-   *     processData(sharedBuffer, byteCount);
-   *     xMemFree((Addr_t *)notif);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] task_  Task handle for the task to notify. Must be a valid task
-   *                   handle obtained from xTaskCreate() or
-   *                   xTaskGetHandleByName(). Must not be null or refer to a
-   *                   deleted task.
-   * @param[in] bytes_ Number of bytes in the notification value payload. Must
-   *                   be 0 to CONFIG_NOTIFICATION_VALUE_BYTES (default 8). Use
-   *                   0 for simple event notifications without data.
-   * @param[in] value_ Pointer to byte array containing the notification
-   *                   payload, or null if bytes_=0. If non-null, must point to
-   *                   valid memory of at least bytes_ length. The data is
-   *                   copied - the caller retains ownership of this memory.
-   *
-   * @return           ReturnOK if notification was successfully sent.
-   *                   ReturnError if the operation failed (e.g., task_ is null
-   *                   or invalid, bytes_ exceeds
-   *                   CONFIG_NOTIFICATION_VALUE_BYTES, task has been deleted).
-   *
-   * @warning If a notification is already pending for the task, it will be
-   * overwritten by the new notification. There is no queuing - only the most
-   * recent notification is stored.
-   *
-   * @warning The bytes_ parameter must not exceed
-   * CONFIG_NOTIFICATION_VALUE_BYTES. Exceeding this limit results in
-   * ReturnError.
-   *
-   * @warning The task handle must be valid. If the task has been deleted or the
-   * handle is corrupted, this function returns ReturnError.
-   *
-   * @warning The notification value is copied into the task's notification
-   * slot. Changes to the source buffer after this call do not affect the
-   * notification.
-   *
-   * @note This function can be called from any task or (if port supports)
-   * interrupt service routine to signal other tasks.
-   *
-   * @note If the target task is in TaskStateWaiting (blocked in
-   * xTaskNotifyTake()), this notification immediately unblocks it and
-   * transitions it to TaskStateRunning.
-   *
-   * @note Zero-length notifications (bytes_=0, value_=null) are valid and
-   * useful for simple event signaling without data transfer.
-   *
-   * @note The CONFIG_NOTIFICATION_VALUE_BYTES configuration (default 8)
-   * determines the maximum payload size. This is a compile-time constant.
-   *
-   * @sa xTaskNotifyTake() - Receive and consume a notification
-   * @sa xTaskNotificationIsWaiting() - Check if notification is pending
-   * @sa xTaskNotifyStateClear() - Clear a notification without reading it
-   * @sa TaskNotification_t * - Structure containing notification data
-   * @sa CONFIG_NOTIFICATION_VALUE_BYTES - Maximum notification payload size
-   */
-  Return_t xTaskNotifyGive(Task_t *task_, const Base_t bytes_, const Byte_t *value_);
-
-
-  /**
-   * @brief Receive and consume a pending direct-to-task notification
-   *
-   * Retrieves and consumes a pending direct-to-task notification sent via
-   * xTaskNotifyGive(). If a notification is waiting, it is removed from the
-   * task's notification slot and its value is returned. If no notification is
-   * pending, the function returns ReturnError immediately (non-blocking
-   * behavior in HeliOS cooperative scheduler).
-   *
-   * The received notification is packaged in a TaskNotification_t *structure
-   * containing the notification value (byte array) and the number of bytes.
-   * This structure must be examined to extract the notification data sent by
-   * the notifying task.
-   *
-   * Taking a notification is a destructive operation - the notification is
-   * removed from the task's notification slot after being retrieved. If no new
-   * notifications arrive, subsequent calls to this function will return
-   * ReturnError until another notification is sent.
-   *
-   * In HeliOS's cooperative multitasking model, tasks are not pre-emptively
-   * interrupted. Therefore, this function does not block waiting for
-   * notifications - it either returns the pending notification immediately or
-   * returns ReturnError if none is available. Tasks typically poll for
-   * notifications during their execution cycle or use
-   * xTaskNotificationIsWaiting() to check availability first.
-   *
-   * **Notification lifecycle:**
-   * 1. Sender calls xTaskNotifyGive() - notification becomes pending
-   * 2. Receiver calls xTaskNotifyTake() - notification is consumed and removed
-   * 3. If no notification pending, xTaskNotifyTake() returns ReturnError
-   *
-   * **Common use cases:**
-   * - Event-driven processing: Wait for and process notifications from other
-   * tasks
-   * - Producer-consumer: Receive data-ready signals from producer tasks
-   * - Status reception: Receive status codes or flags from other tasks
-   * - Synchronization: Coordinate task execution with notification handshakes
-   * - ISR-to-task: Receive signals from interrupt handlers (port-dependent)
-   * - Command reception: Receive small command codes or parameters
-   *
-   * Example 1: Simple notification reception
-   * @code
-   * void consumerTask(Task_t *task, TaskParm_t *parm) {
-   *   TaskNotification_t *notification;
-   *
-   *   // Try to receive notification
-   *   if (OK(xTaskNotifyTake(task, &notification))) {
-   *     printf("Received notification with %d bytes\n", notification->notificationBytes);
-   *     // Process notification
-   *     xMemFree((Addr_t *)notification);
-   *   } else {
-   *     // No notification - do other work
-   *     performBackgroundWork();
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Extract status code from notification
-   * @code
-   * typedef enum {
-   *   CMD_START = 1,
-   *   CMD_STOP = 2,
-   *   CMD_RESET = 3
-   * } CommandCode;
-   *
-   * void commandTask(Task_t *task, TaskParm_t *parm) {
-   *   TaskNotification_t *notif;
-   *
-   *   if (OK(xTaskNotifyTake(task, &notif)) && notif->notificationBytes >= 1) {
-   *     CommandCode cmd = (CommandCode)notif->notificationValue[0];
-   *
-   *     switch (cmd) {
-   *       case CMD_START:
-   *         startOperation();
-   *         break;
-   *       case CMD_STOP:
-   *         stopOperation();
-   *         break;
-   *       case CMD_RESET:
-   *         resetOperation();
-   *         break;
-   *     }
-   *     xMemFree((Addr_t *)notif);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Producer-consumer with byte count
-   * @code
-   * extern Byte_t sharedBuffer[256];
-   *
-   * void processorTask(Task_t *task, TaskParm_t *parm) {
-   *   TaskNotification_t *notif;
-   *
-   *   if (OK(xTaskNotifyTake(task, &notif))) {
-   *     // Notification contains number of valid bytes in shared buffer
-   *     if (notif->notificationBytes == sizeof(Base_t)) {
-   *       Base_t byteCount = *((Base_t*)notif->notificationValue);
-   *       printf("Processing %d bytes from buffer\n", byteCount);
-   *
-   *       // Process that many bytes
-   *       for (Base_t i = 0; i < byteCount; i++) {
-   *         processBytes(sharedBuffer[i]);
-   *       }
-   *     }
-   *     xMemFree((Addr_t *)notif);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Multi-value notification with structured data
-   * @code
-   * typedef struct {
-   *   uint8_t sensorId;
-   *   uint16_t value;
-   *   uint8_t status;
-   * } __attribute__((packed)) SensorData;  // 4 bytes total
-   *
-   * void monitorTask(Task_t *task, TaskParm_t *parm) {
-   *   TaskNotification_t *notif;
-   *
-   *   if (OK(xTaskNotifyTake(task, &notif))) {
-   *     if (notif->notificationBytes == sizeof(SensorData)) {
-   *       SensorData *data = (SensorData*)notif->notificationValue;
-   *       printf("Sensor %d: value=%u, status=%u\n",
-   *              data->sensorId,
-   *              data->value,
-   *              data->status);
-   *
-   *       // Take action based on sensor reading
-   *       if (data->value > THRESHOLD) {
-   *         triggerAlarm();
-   *       }
-   *     }
-   *     xMemFree((Addr_t *)notif);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in]  task_         Task handle for the task receiving the
-   *                           notification. Must be a valid task handle
-   *                           obtained from xTaskCreate() or
-   *                           xTaskGetHandleByName(). Must not be null or refer
-   *                           to a deleted task.
-   * @param[out] notification_ Pointer to TaskNotification_t *structure that
-   *                           will receive the notification data. Must not be
-   *                           null. On success, contains the notification value
-   *                           and byte count. On failure, remains unchanged.
-   *
-   * @return                   ReturnOK if a notification was pending and has
-   *                           been retrieved. ReturnError if no notification
-   *                           was pending, or task_ is null/invalid, or
-   *                           notification_ is null, or task has been deleted.
-   *
-   * @warning This function is non-blocking. If no notification is pending, it
-   * returns ReturnError immediately. There is no blocking/waiting behavior in
-   * HeliOS's cooperative model.
-   *
-   * @warning The task handle must be valid. If the task has been deleted or the
-   * handle is corrupted, this function returns ReturnError.
-   *
-   * @warning Taking a notification is destructive - it removes the notification
-   * from the task's slot. You cannot retrieve the same notification twice.
-   *
-   * @warning The notification value is embedded in the TaskNotification_t *
-   * structure. Examine notification_.bytes to determine how many bytes of
-   * notification_.value are valid.
-   *
-   * @warning The notification value array has a maximum size of
-   * CONFIG_NOTIFICATION_VALUE_BYTES (default 8). Ensure your code handles
-   * notifications of varying lengths correctly.
-   *
-   * @note HeliOS uses cooperative multitasking - tasks are not preempted. This
-   * function returns immediately whether or not a notification is available.
-   *
-   * @note Each task has only one notification slot. Multiple pending
-   * notifications are not queued - only the most recent notification is
-   * available.
-   *
-   * @note Zero-length notifications (bytes=0) are valid. Check
-   * notification_.bytes to determine if a value payload is included.
-   *
-   * @note The notification is copied into a TaskNotification_t that this function
-   * allocates from the heap. Free it with xMemFree() when done.
-   *
-   * @note To check for notification availability before taking, use
-   * xTaskNotificationIsWaiting().
-   *
-   * @sa xTaskNotifyGive() - Send a notification to a task
-   * @sa xTaskNotificationIsWaiting() - Check if notification is pending
-   * @sa xTaskNotifyStateClear() - Clear a notification without reading it
-   * @sa TaskNotification_t * - Structure containing notification data
-   * @sa CONFIG_NOTIFICATION_VALUE_BYTES - Maximum notification payload size
-   */
-  Return_t xTaskNotifyTake(Task_t *task_, TaskNotification_t **notification_);
-
-
-  /**
-   * @brief Activate a task for scheduler execution
-   *
-   * Transitions a task to the TaskStateRunning state, making it eligible for
-   * execution by the cooperative scheduler. Tasks in the running state are
-   * scheduled according to their configured period and will execute
-   * continuously until suspended, deleted, or transitioned to waiting state.
-   *
-   * When a task is created with xTaskCreate(), it begins in TaskStateSuspended
-   * and will not execute until this function is called. This allows tasks to be
-   * fully configured (period, parameters, etc.) before activation.
-   *
-   * State Transition:
-   * - TaskStateSuspended → TaskStateRunning: Task becomes active
-   * - TaskStateWaiting → TaskStateRunning: Task resumes normal scheduling
-   * - TaskStateRunning → TaskStateRunning: No effect (already running)
-   *
-   * Scheduling Behavior:
-   * Once resumed, the task will be scheduled for execution based on its period
-   * setting. Tasks with period 0 execute on every scheduler cycle. Tasks with
-   * non-zero periods execute when their elapsed time exceeds the period.
-   *
-   * @note This function can be called before or during scheduler execution. It
-   * safely transitions the task state and the change takes effect on the next
-   * scheduling cycle.
-   *
-   * @note A task in the running state will continue executing until explicitly
-   * suspended with xTaskSuspend(), transitioned to waiting with xTaskWait(), or
-   * deleted with xTaskDelete().
-   *
-   * Example Usage:
-   * @code
-   * Task_t *sensorTask;
-   * Task_t *displayTask;
-   *
-   * // Create tasks (both start in suspended state)
-   * xTaskCreate(&sensorTask, "Sensor  ", readSensor, null);
-   * xTaskCreate(&displayTask, "Display ", updateDisplay, null);
-   *
-   * // Configure task periods
-   * xTaskChangePeriod(sensorTask, 100);   // Run every 100ms
-   * xTaskChangePeriod(displayTask, 500);  // Run every 500ms
-   *
-   * // Activate tasks
-   * xTaskResume(sensorTask);   // Now scheduled for execution
-   * xTaskResume(displayTask);  // Now scheduled for execution
-   *
-   * // Start scheduler - both tasks will now execute
-   * xTaskStartScheduler();
-   *
-   * // Can also resume tasks while scheduler is running
-   * void controlTask(Task_t *task, TaskParm_t *parm) {
-   *   if (systemReady) {
-   *     xTaskResume(sensorTask);  // Activate sensor readings
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] task_ Handle of the task to resume. Must be a valid task handle
-   *                  previously returned by xTaskCreate().
-   *
-   * @return          ReturnOK if the task state was successfully changed to
-   *                  running, ReturnError if the operation failed (invalid task
-   *                  handle or system error).
-   *
-   * @sa xTaskCreate() - Create a new task (starts in suspended state)
-   * @sa xTaskSuspend() - Deactivate a task
-   * @sa xTaskWait() - Place a task in event-waiting state
-   * @sa xTaskGetTaskState() - Query current task state
-   * @sa xTaskChangePeriod() - Set task execution frequency
-   * @sa TaskState_t - Task state enumeration
-   */
-  Return_t xTaskResume(Task_t *task_);
-
-
-  /**
-   * @brief Deactivate a task to prevent scheduler execution
-   *
-   * Transitions a task to the TaskStateSuspended state, preventing it from
-   * being scheduled for execution. The task remains registered with the
-   * scheduler and retains all its configuration (period, parameters, etc.), but
-   * will not execute until reactivated with xTaskResume().
-   *
-   * Suspending a task is useful for temporarily disabling functionality without
-   * the overhead of deleting and recreating the task. Unlike xTaskWait(), which
-   * waits for specific events, suspended tasks remain inactive indefinitely
-   * until explicitly resumed.
-   *
-   * State Transition:
-   * - TaskStateRunning → TaskStateSuspended: Task becomes inactive
-   * - TaskStateWaiting → TaskStateSuspended: Task becomes inactive
-   * - TaskStateSuspended → TaskStateSuspended: No effect (already suspended)
-   *
-   * Use Cases:
-   * - Temporarily disable a task based on system state or mode
-   * - Reduce CPU usage by deactivating unused functionality
-   * - Disable tasks during power-saving modes
-   * - Pause task execution during system reconfiguration
-   *
-   * @note This function can be called before or during scheduler execution.
-   * When called on an active task, the task will not be scheduled on subsequent
-   * scheduler cycles until resumed.
-   *
-   * @note Suspending a task does NOT free its resources or invalidate its
-   * handle. The task can be resumed at any time with xTaskResume(). To
-   * permanently remove a task, use xTaskDelete() instead.
-   *
-   * @note This function (xTaskSuspend) operates on individual tasks. For
-   * suspending the entire scheduler, use xTaskSuspendAll() instead.
-   *
-   * Example Usage:
-   * @code
-   * Task_t *bluetoothTask;
-   * Task_t *wifiTask;
-   *
-   * xTaskCreate(&bluetoothTask, "BT Task", bluetoothHandler, null);
-   * xTaskCreate(&wifiTask, "WiFi    ", wifiHandler, null);
-   *
-   * xTaskResume(bluetoothTask);
-   * xTaskResume(wifiTask);
-   * xTaskStartScheduler();
-   *
-   * // In a control task, disable wireless when not needed
-   * void powerManagementTask(Task_t *task, TaskParm_t *parm) {
-   *   if (lowPowerMode) {
-   *     // Suspend wireless tasks to save power
-   *     xTaskSuspend(bluetoothTask);
-   *     xTaskSuspend(wifiTask);
-   *   } else {
-   *     // Resume wireless tasks when needed
-   *     xTaskResume(bluetoothTask);
-   *     xTaskResume(wifiTask);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] task_ Handle of the task to suspend. Must be a valid task handle
-   *                  previously returned by xTaskCreate().
-   *
-   * @return          ReturnOK if the task state was successfully changed to
-   *                  suspended, ReturnError if the operation failed (invalid
-   *                  task handle or system error).
-   *
-   * @sa xTaskCreate() - Create a new task
-   * @sa xTaskResume() - Reactivate a suspended task
-   * @sa xTaskWait() - Place a task in event-waiting state
-   * @sa xTaskDelete() - Permanently remove a task
-   * @sa xTaskSuspendAll() - Suspend the entire scheduler
-   * @sa xTaskGetTaskState() - Query current task state
-   * @sa TaskState_t - Task state enumeration
-   */
-  Return_t xTaskSuspend(Task_t *task_);
-
-
-  /**
-   * @brief Place a task in event-driven waiting state
-   *
-   * Transitions a task to the TaskStateWaiting state, where it will not be
-   * scheduled for execution until a specific event occurs. This enables
-   * efficient event-driven multitasking where tasks sleep until notified,
-   * reducing unnecessary CPU usage.
-   *
-   * Unlike TaskStateSuspended (which requires explicit xTaskResume() to
-   * reactivate), tasks in TaskStateWaiting automatically become schedulable
-   * when their awaited event occurs. Once the event is consumed (via
-   * xTaskNotifyTake() or xTaskNotificationStateClear()), the task automatically
-   * returns to waiting state.
-   *
-   * State Transition:
-   * - TaskStateRunning → TaskStateWaiting: Task enters event-waiting mode
-   * - TaskStateSuspended → TaskStateWaiting: Task enters event-waiting mode
-   * - TaskStateWaiting → TaskStateWaiting: No effect (already waiting)
-   *
-   * Supported Event Types:
-   * 1. Task Timers: Task wakes when its timer expires (via xTaskResetTimer())
-   * 2. Direct-to-Task Notifications: Task wakes when another task sends a notification (via xTaskNotifyGive())
-   *
-   * Event-Driven Workflow:
-   * 1. Task calls xTaskWait() to enter waiting state
-   * 2. Task stops executing and does not consume CPU
-   * 3. Another task or timer triggers an event
-   * 4. Scheduler automatically schedules the waiting task
-   * 5. Task executes and processes the event
-   * 6. Task consumes the event (xTaskNotifyTake() or xTaskNotificationStateClear())
-   * 7. Task automatically returns to waiting state
-   *
-   * @note Event-driven tasks are more efficient than polling-based tasks as
-   * they only execute when needed, reducing CPU usage and power consumption.
-   *
-   * @note A task in waiting state will remain inactive until its event occurs.
-   * To unconditionally activate a waiting task, use xTaskResume().
-   *
-   * @note The event mechanism is edge-triggered. If an event occurs before
-   * xTaskWait() is called, the task will execute once to process it.
-   *
-   * Example Usage:
-   * @code
-   * Task_t *buttonTask;
-   * Task_t *ledTask;
-   *
-   * // Button task runs only when a button press notification arrives
-   * void buttonHandler(Task_t *task, TaskParm_t *parm) {
-   *   TaskNotification_t *notification = null;
-   *
-   *   if (OK(xTaskNotifyTake(task, &notification))) {
-   *     handleButtonPress();
-   *     xMemFree((Addr_t *)notification);
-   *   }
-   * }
-   *
-   * // Interrupt handler or another task sends notification
-   * void buttonISR(void) {
-   *   // Wake up button task
-   *   xTaskNotifyGive(buttonTask, 0x1u, (const Byte_t *)"1");
-   * }
-   *
-   * int main(void) {
-   *   xTaskCreate(&buttonTask, "Button  ", buttonHandler, null);
-   *   xTaskWait(buttonTask);  // Event-driven: run only when notified
-   *   xTaskStartScheduler();
-   * }
-   * @endcode
-   *
-   * @param[in] task_ Handle of the task to place in waiting state. Must be a
-   *                  valid task handle previously returned by xTaskCreate().
-   *
-   * @return          ReturnOK if the task state was successfully changed to
-   *                  waiting, ReturnError if the operation failed (invalid task
-   *                  handle or system error).
-   *
-   * @sa xTaskCreate() - Create a new task
-   * @sa xTaskResume() - Activate a task (overrides waiting state)
-   * @sa xTaskSuspend() - Deactivate a task
-   * @sa xTaskNotifyGive() - Send a notification to wake a waiting task
-   * @sa xTaskNotifyTake() - Consume a notification event
-   * @sa xTaskNotificationIsWaiting() - Check for pending notifications
-   * @sa xTaskNotificationStateClear() - Clear notification state
-   * @sa xTaskResetTimer() - Reset task timer for timer-based events
-   * @sa TaskState_t - Task state enumeration
-   */
-  Return_t xTaskWait(Task_t *task_);
-
-
-  /**
-   * @brief Set the execution period for periodic task scheduling
-   *
-   * Changes the interval period that controls how frequently a task executes
-   * under the HeliOS scheduler. The period determines the minimum time (in
-   * system ticks) between successive executions of the task's callback
-   * function. This enables periodic task execution for time-driven operations
-   * like sensor sampling, LED blinking, or periodic communication.
-   *
-   * **Period semantics:**
-   * - **Period = 0**: Task runs every scheduler cycle (maximum frequency)
-   * - **Period > 0**: Task runs when elapsed ticks >= period
-   *
-   * The period is measured in system ticks, which are platform-dependent but
-   * typically represent 1 millisecond. A task with period 100 executes
-   * approximately every 100ms (10 Hz), assuming the scheduler runs at least
-   * that frequently.
-   *
-   * Tasks created with xTaskCreate() default to period 0, meaning they run on
-   * every scheduler cycle. Use this function to set periodic behavior after
-   * creation. The period can be changed at any time - even while the scheduler
-   * is running -
-   * allowing dynamic adjustment of task execution frequency.
-   *
-   * **Common use cases:**
-   * - Periodic sampling: Set sensor tasks to sample at regular intervals
-   * - LED patterns: Control blink rates by adjusting period
-   * - Communication timing: Schedule periodic transmissions
-   * - Adaptive frequency: Dynamically adjust task rate based on workload
-   * - Power management: Reduce update frequency to save power
-   *
-   * @param[in] task_   Task handle. Must be valid from xTaskCreate() or
-   *                    xTaskGetHandleByName().
-   * @param[in] period_ Execution period in ticks. 0 = every cycle, >0 =
-   *                    periodic.
-   *
-   * @return            ReturnOK if period was set. ReturnError if task_
-   *                    invalid.
-   *
-   * @warning Period 0 causes task to run every scheduler cycle, consuming
-   * maximum CPU time. Use sparingly to avoid starving other tasks.
-   *
-   * @sa xTaskGetPeriod() - Query current task period
-   * @sa xTaskCreate() - Tasks default to period 0
-   */
-  Return_t xTaskChangePeriod(Task_t *task_, const Ticks_t period_);
-
-
-  /**
-   * @brief Set task watchdog timeout for detecting runaway tasks
-   *
-   * Configures the per-task watchdog timer period that automatically suspends
-   * tasks exceeding their execution time budget. This safety feature prevents
-   * runaway tasks from monopolizing CPU time and starving other tasks in the
-   * system.
-   *
-   * When a task's single execution exceeds the watchdog period, HeliOS
-   * automatically suspends it (transitions to TaskStateSuspended), preventing
-   * further execution until explicitly resumed. This protects system
-   * responsiveness and prevents infinite loops or excessive computation from
-   * blocking other tasks.
-   *
-   * **Watchdog semantics:**
-   * - Monitors single execution duration, not cumulative time
-   * - Automatically suspends tasks that exceed period
-   * - Requires CONFIG_TASK_WD_TIMER_ENABLE at compile time
-   * - Per-task configuration (each task has independent watchdog)
-   *
-   * **Common use cases:**
-   * - Infinite loop protection: Catch tasks stuck in loops
-   * - Execution time enforcement: Ensure tasks complete within budgets
-   * - System stability: Prevent CPU monopolization
-   * - Debug assistance: Identify performance problems
-   *
-   * @param[in] task_   Task handle. Must be valid.
-   * @param[in] period_ Watchdog timeout in ticks. Task suspended if single
-   *                    execution exceeds this duration.
-   *
-   * @return            ReturnOK if watchdog period set. ReturnError if task_
-   *                    invalid or CONFIG_TASK_WD_TIMER_ENABLE not defined.
-   *
-   * @warning Requires CONFIG_TASK_WD_TIMER_ENABLE defined at compile time.
-   * Without this, function has no effect.
-   *
-   * @warning Suspended tasks must be manually resumed with xTaskResume().
-   * Watchdog does not auto-recover.
-   *
-   * @sa xTaskGetWDPeriod() - Query watchdog period
-   * @sa xTaskResume() - Resume suspended task
-   * @sa CONFIG_TASK_WD_TIMER_ENABLE - Enables watchdog feature
-   */
-  Return_t xTaskChangeWDPeriod(Task_t *task_, const Ticks_t period_);
-
-
-  /**
-   * @brief Query the current execution period of a task
-   *
-   * Retrieves the interval period that controls how frequently the task
-   * executes. Returns the value previously set with xTaskChangePeriod() or the
-   * default value (0) if never explicitly set.
-   *
-   * **Period values:**
-   * - **0**: Task runs every scheduler cycle (maximum frequency)
-   * - **>0**: Task runs when elapsed time >= period (in ticks)
-   *
-   * @param[in]  task_   Task handle. Must be valid.
-   * @param[out] period_ Receives current period in ticks.
-   *
-   * @return             ReturnOK if period retrieved. ReturnError if task_ or
-   *                     period_ invalid.
-   *
-   * @sa xTaskChangePeriod() - Set task execution period
-   */
-  Return_t xTaskGetPeriod(const Task_t *task_, Ticks_t *period_);
-
-
-  /**
-   * @brief Reset a task's elapsed time counter to zero
-   *
-   * Resets the task's internal elapsed time counter back to zero, effectively
-   * restarting the timing measurement for periodic task execution. This forces
-   * the task to restart its period measurement from the current moment,
-   * delaying the next scheduled execution by one full period.
-   *
-   * Each task maintains an elapsed time counter that tracks how many ticks have
-   * passed since the task last executed. When this elapsed time meets or
-   * exceeds the task's configured period (set via xTaskChangePeriod()), the
-   * scheduler runs the task. Resetting the timer to zero extends the wait time
-   * before the next execution.
-   *
-   * **Use cases:**
-   * - Synchronize task execution: Reset timing after external events
-   * - Delay execution: Push back next execution without changing period
-   * - Phase alignment: Coordinate multiple tasks to execute in sequence
-   * - Event response: Restart timing after processing an event
-   *
-   * **Example 1: Delay next execution**
-   * @code
-   * void sensorTask(Task_t *task, TaskParm_t *parm) {
-   *   if (errorDetected()) {
-   *     // Reset timer to delay next sample
-   *     xTaskResetTimer(task);
-   *     return;
-   *   }
-   *   readSensor();
-   * }
-   * @endcode
-   *
-   * **Example 2: Synchronize on external event**
-   * @code
-   * void displayTask(Task_t *task, TaskParm_t *parm) {
-   *   if (dataAvailable()) {
-   *     updateDisplay();
-   *     // Restart timing from now
-   *     xTaskResetTimer(task);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] task_ Task handle. Must be valid.
-   *
-   * @return          ReturnOK if timer reset. ReturnError if task_ invalid.
-   *
-   * @note This does not change the task's period, only resets the elapsed time
-   * counter to zero.
-   *
-   * @note For tasks with period 0 (run every cycle), this has no practical
-   * effect since they execute every scheduler cycle regardless.
-   *
-   * @sa xTaskChangePeriod() - Set task execution period
-   * @sa xTaskGetPeriod() - Query current period
-   */
-  Return_t xTaskResetTimer(Task_t *task_);
-
-
-  /**
-   * @brief Start the HeliOS cooperative task scheduler
-   *
-   * Transfers control from application code to the HeliOS scheduler, which
-   * begins executing tasks in a cooperative multitasking fashion. This is
-   * typically the last function called in main() after all tasks, timers, and
-   * other objects have been created and configured.
-   *
-   * The scheduler operates in a continuous loop, executing tasks based on their
-   * state and elapsed time since last execution. Tasks in TaskStateRunning or
-   * TaskStateWaiting (with pending events) will be scheduled according to their
-   * configured period.
-   *
-   * Control Flow:
-   * - If the scheduler state is SchedulerStateRunning, execution enters the
-   * scheduler loop and does not return unless xTaskSuspendAll() is called from
-   * within a running task
-   * - If the scheduler state is SchedulerStateSuspended, this function returns
-   * immediately without scheduling any tasks
-   * - To resume after suspension, call xTaskResumeAll() followed by
-   * xTaskStartScheduler() again
-   *
-   * @note HeliOS uses cooperative multitasking. Tasks must explicitly yield
-   * control by returning from their task function to allow other tasks to
-   * execute.
-   *
-   * @warning Do not call this function multiple times without first suspending
-   * the scheduler using xTaskSuspendAll() and resuming it with
-   * xTaskResumeAll().
-   *
-   * Example Usage:
-   * @code
-   * int main(void) {
-   *   Task_t *myTask;
-   *
-   *   // Create tasks
-   *   xTaskCreate(&myTask, "Task1", myTaskFunction, null);
-   *   xTaskResume(myTask);
-   *
-   *   // Start scheduler (does not return)
-   *   xTaskStartScheduler();
    *
    *   return 0;
    * }
    * @endcode
    *
-   * @return ReturnOK if the scheduler successfully starts or is already
-   *         suspended. ReturnError if a critical error occurs preventing
-   *         scheduler operation. Note that under normal operation with tasks
-   *         running, this function does not return until xTaskSuspendAll() is
-   *         called.
+   * @param[out] task_          Receives the handle of the new task.
+   * @param[in]  name_          Name of the task: up to CONFIG_TASK_NAME_BYTES
+   *                            bytes, ending at the first NUL byte (see above).
+   *                            Must not be null.
+   * @param[in]  callback_      Function the scheduler calls to run the task.
+   *                            Must not be null.
+   * @param[in]  taskParameter_ Pointer passed to callback_ on every run, or
+   *                            null. The kernel neither copies nor frees it, so
+   *                            what it points to must stay valid while the task
+   *                            exists.
    *
-   * @sa xTaskResumeAll() - Resume scheduler after suspension
-   * @sa xTaskSuspendAll() - Suspend scheduler and return control
-   * @sa xTaskGetSchedulerState() - Query current scheduler state
-   * @sa xTaskCreate() - Create a new task
-   * @sa SchedulerState_t - Scheduler state enumeration
+   * @return ReturnOK if the task was created. ReturnError if task_, name_ or
+   *         callback_ is null, the scheduler is running, 255 tasks have already
+   *         been created in this boot, or kernel memory is exhausted.
+   *
+   * @sa xTaskDelete()
+   * @sa xTaskResume()
+   * @sa xTaskWait()
+   * @sa xTaskStartScheduler()
+   * @sa CONFIG_TASK_NAME_BYTES
+   */
+  Return_t xTaskCreate(Task_t **task_, const Byte_t *name_, void (*callback_)(Task_t *task_, TaskParm_t *parm_), TaskParm_t *taskParameter_);
+
+
+  /**
+   * @brief Delete a task
+   *
+   * Removes a task from the task list and frees its kernel memory, including
+   * any pending notification. Memory the task allocated itself, for example
+   * with xMemAlloc(), is not freed, and neither is its task parameter. To stop
+   * a task for a while, use xTaskSuspend() instead.
+   *
+   * After deletion the handle is no longer valid, and syscalls given it return
+   * ReturnError. Do not keep it, though: a task created later may be given the
+   * same kernel memory, and the old handle then refers to that new task.
+   *
+   * @warning xTaskDelete() returns ReturnError while the scheduler is running,
+   * so a task cannot delete itself or any other task. Delete tasks before
+   * calling xTaskStartScheduler() or after it has returned. A task can call
+   * xTaskSuspendAll() to make xTaskStartScheduler() return, as below.
+   *
+   * @code
+   * Task_t *setup = null;
+   * Task_t *worker = null;
+   *
+   * void setupTask(Task_t *task_, TaskParm_t *parm_) {
+   *   (void) task_;
+   *   (void) parm_;
+   *   printf("setup done\n");
+   *   xTaskSuspendAll();
+   * }
+   *
+   * void workerTask(Task_t *task_, TaskParm_t *parm_) {
+   *   (void) task_;
+   *   (void) parm_;
+   *   printf("working\n");
+   * }
+   *
+   * int main(void) {
+   *   if (ERROR(xSystemInit())) {
+   *     return 1;
+   *   }
+   *
+   *   if (OK(xTaskCreate(&setup, (const Byte_t *) "Setup", setupTask, null)) &&
+   *       OK(xTaskResume(setup))) {
+   *     xTaskStartScheduler();
+   *   }
+   *
+   *   if (OK(xTaskDelete(setup)) &&
+   *       OK(xTaskCreate(&worker, (const Byte_t *) "Worker", workerTask, null)) &&
+   *       OK(xTaskResume(worker)) && OK(xTaskResumeAll())) {
+   *     xTaskStartScheduler();
+   *   }
+   *
+   *   return 0;
+   * }
+   * @endcode
+   *
+   * @param[in] task_ Handle of the task to delete.
+   *
+   * @return ReturnOK if the task was deleted. ReturnError if task_ is not a
+   *         live task (null, deleted or not a task handle) or the scheduler is
+   *         running.
+   *
+   * @sa xTaskCreate()
+   * @sa xTaskSuspend()
+   * @sa xTaskSuspendAll()
+   */
+  Return_t xTaskDelete(const Task_t *task_);
+
+
+  /**
+   * @brief Get the handle of a task from its name
+   *
+   * Searches the task list in creation order and returns the first task whose
+   * name matches name_. name_ is read the same way as by xTaskCreate(): it
+   * ends at its first NUL byte or after CONFIG_TASK_NAME_BYTES (default 8)
+   * bytes, whichever comes first, and is padded with zero bytes before it is
+   * compared. So the C string "LED" finds a task created as "LED", while
+   * "LED     " (with spaces) does not, and a name longer than
+   * CONFIG_TASK_NAME_BYTES matches on its first CONFIG_TASK_NAME_BYTES bytes.
+   * The comparison is case-sensitive.
+   *
+   * @code
+   * Return_t suspendByName(const char *name) {
+   *   Task_t *task = null;
+   *
+   *   if (OK(xTaskGetHandleByName(&task, (const Byte_t *) name))) {
+   *     return xTaskSuspend(task);
+   *   }
+   *
+   *   return ReturnError;
+   * }
+   * @endcode
+   *
+   * @param[out] task_ Receives the handle of the first task with that name.
+   *                   Not changed if no task matches.
+   * @param[in]  name_ Name to look for, as described above. Must not be null.
+   *
+   * @return ReturnOK if a task was found. ReturnError if task_ or name_ is
+   *         null, or no task has that name.
+   *
+   * @sa xTaskCreate()
+   * @sa xTaskGetHandleById()
+   * @sa xTaskGetName()
+   * @sa CONFIG_TASK_NAME_BYTES
+   */
+  Return_t xTaskGetHandleByName(Task_t **task_, const Byte_t *name_);
+
+
+  /**
+   * @brief Get the handle of a task from its id
+   *
+   * Searches the task list for the task whose id is id_. Ids start at 1 and
+   * are never reused during a boot (see xTaskCreate()), so the id of a deleted
+   * task never matches again. A task's id comes from xTaskGetId() or from the
+   * id field of TaskInfo_t and TaskRunTimeStats_t.
+   *
+   * Ids are not array indexes: once tasks have been deleted they are not
+   * contiguous. To visit every task, use xTaskGetAllTaskInfo().
+   *
+   * @code
+   * Return_t resumeById(const Base_t id) {
+   *   Task_t *task = null;
+   *
+   *   if (OK(xTaskGetHandleById(&task, id))) {
+   *     return xTaskResume(task);
+   *   }
+   *
+   *   return ReturnError;
+   * }
+   * @endcode
+   *
+   * @param[out] task_ Receives the handle of the task. Not changed if no task
+   *                   has that id.
+   * @param[in]  id_   Id to look for. Ids start at 1.
+   *
+   * @return ReturnOK if a task was found. ReturnError if task_ is null, id_ is
+   *         0, or no task has that id.
+   *
+   * @sa xTaskGetId()
+   * @sa xTaskGetHandleByName()
+   * @sa xTaskGetAllTaskInfo()
+   */
+  Return_t xTaskGetHandleById(Task_t **task_, const Base_t id_);
+
+
+  /**
+   * @brief Get the run-time statistics of every task
+   *
+   * Allocates an array from the heap with one TaskRunTimeStats_t for each task,
+   * in task list (creation) order, and returns it with the number of entries.
+   * Each entry holds a snapshot of the task's id, lastRunTime (the length of
+   * its most recent run) and totalRunTime (the sum of the lengths of its runs).
+   * The array is not indexed by id; use each entry's id field. The caller must
+   * free the array with one call to xMemFree().
+   *
+   * Run times are measured in the port's system ticks (milliseconds on the
+   * Arduino and POSIX ports) around each call of the task's callback, so a run
+   * shorter than a tick may count as 0. A task that has never run has 0 for
+   * both. If any task's total run time overflows, the scheduler resets the
+   * total of every task to its last run time at the start of its next pass.
+   *
+   * @code
+   * void printRunTimes(void) {
+   *   TaskRunTimeStats_t *stats = null;
+   *   Base_t tasks = 0;
+   *   Base_t i = 0;
+   *
+   *   if (OK(xTaskGetAllRunTimeStats(&stats, &tasks))) {
+   *     for (i = 0; i < tasks; i++) {
+   *       printf("task %u: last %lu, total %lu ticks\n", (unsigned int) stats[i].id,
+   *              (unsigned long) stats[i].lastRunTime, (unsigned long) stats[i].totalRunTime);
+   *     }
+   *
+   *     xMemFree(stats);
+   *   }
+   * }
+   * @endcode
+   *
+   * @param[out] stats_ Receives the array of *tasks_ entries, allocated from
+   *                    the heap. Free it with xMemFree().
+   * @param[out] tasks_ Receives the number of entries, which is the number of
+   *                    tasks.
+   *
+   * @return ReturnOK if the array was returned. ReturnError if stats_ or tasks_
+   *         is null, no task exists, or the heap is exhausted.
+   *
+   * @sa xTaskGetTaskRunTimeStats()
+   * @sa xTaskGetAllTaskInfo()
+   * @sa xMemFree()
+   */
+  Return_t xTaskGetAllRunTimeStats(TaskRunTimeStats_t **stats_, Base_t *tasks_);
+
+
+  /**
+   * @brief Get the run-time statistics of a task
+   *
+   * Allocates a TaskRunTimeStats_t from the heap and fills it with a snapshot
+   * of the task's id, lastRunTime and totalRunTime, in ticks. See
+   * xTaskGetAllRunTimeStats() for what the run times measure. The caller must
+   * free the structure with xMemFree().
+   *
+   * @code
+   * void printRunTime(const Task_t *task) {
+   *   TaskRunTimeStats_t *stats = null;
+   *
+   *   if (OK(xTaskGetTaskRunTimeStats(task, &stats))) {
+   *     printf("task %u: last %lu, total %lu ticks\n", (unsigned int) stats->id,
+   *            (unsigned long) stats->lastRunTime, (unsigned long) stats->totalRunTime);
+   *     xMemFree(stats);
+   *   }
+   * }
+   * @endcode
+   *
+   * @param[in]  task_  Handle of the task.
+   * @param[out] stats_ Receives the statistics, allocated from the heap. Free
+   *                    them with xMemFree().
+   *
+   * @return ReturnOK if the statistics were returned. ReturnError if task_ is
+   *         not a live task (null, deleted or not a task handle), stats_ is
+   *         null, or the heap is exhausted.
+   *
+   * @sa xTaskGetAllRunTimeStats()
+   * @sa xTaskGetTaskInfo()
+   * @sa xMemFree()
+   */
+  Return_t xTaskGetTaskRunTimeStats(const Task_t *task_, TaskRunTimeStats_t **stats_);
+
+
+  /**
+   * @brief Get the number of tasks
+   *
+   * Returns the number of tasks that exist, in any state. It is 0 before the
+   * first task is created and after every task has been deleted.
+   *
+   * @code
+   * void printTaskCount(void) {
+   *   Base_t tasks = 0;
+   *
+   *   if (OK(xTaskGetNumberOfTasks(&tasks))) {
+   *     printf("%u tasks\n", (unsigned int) tasks);
+   *   }
+   * }
+   * @endcode
+   *
+   * @param[out] tasks_ Receives the number of tasks.
+   *
+   * @return ReturnOK if the number was returned. ReturnError if tasks_ is
+   *         null.
+   *
+   * @sa xTaskGetAllTaskInfo()
+   */
+  Return_t xTaskGetNumberOfTasks(Base_t *tasks_);
+
+
+  /**
+   * @brief Get information about a task
+   *
+   * Allocates a TaskInfo_t from the heap and fills it with a snapshot of the
+   * task's id, name, state, lastRunTime and totalRunTime (see
+   * xTaskGetAllRunTimeStats() for the run times). The name is the
+   * CONFIG_TASK_NAME_BYTES (default 8) bytes stored by xTaskCreate(), padded
+   * with zero bytes. It is not NUL-terminated when it is
+   * CONFIG_TASK_NAME_BYTES characters long, so print or compare it with an
+   * explicit length. The caller must free the structure with xMemFree().
+   *
+   * @code
+   * void printTaskInfo(const Task_t *task) {
+   *   TaskInfo_t *info = null;
+   *
+   *   if (OK(xTaskGetTaskInfo(task, &info))) {
+   *     printf("task %u %.*s: state %d, total %lu ticks\n", (unsigned int) info->id,
+   *            (int) CONFIG_TASK_NAME_BYTES, (const char *) info->name, (int) info->state,
+   *            (unsigned long) info->totalRunTime);
+   *     xMemFree(info);
+   *   }
+   * }
+   * @endcode
+   *
+   * @param[in]  task_ Handle of the task.
+   * @param[out] info_ Receives the information, allocated from the heap. Free
+   *                   it with xMemFree().
+   *
+   * @return ReturnOK if the information was returned. ReturnError if task_ is
+   *         not a live task (null, deleted or not a task handle), info_ is
+   *         null, or the heap is exhausted.
+   *
+   * @sa xTaskGetAllTaskInfo()
+   * @sa xTaskGetTaskRunTimeStats()
+   * @sa xMemFree()
+   */
+  Return_t xTaskGetTaskInfo(const Task_t *task_, TaskInfo_t **info_);
+
+
+  /**
+   * @brief Get information about every task
+   *
+   * Allocates an array from the heap with one TaskInfo_t for each task, in task
+   * list (creation) order, and returns it with the number of entries. Each
+   * entry is filled as by xTaskGetTaskInfo(). The array is not indexed by id;
+   * use each entry's id field. It takes *tasks_ times sizeof(TaskInfo_t) bytes
+   * of heap, and the caller must free it with one call to xMemFree().
+   *
+   * @code
+   * void listTasks(void) {
+   *   TaskInfo_t *info = null;
+   *   Base_t tasks = 0;
+   *   Base_t i = 0;
+   *
+   *   if (OK(xTaskGetAllTaskInfo(&info, &tasks))) {
+   *     for (i = 0; i < tasks; i++) {
+   *       printf("%3u %-8.*s %s\n", (unsigned int) info[i].id, (int) CONFIG_TASK_NAME_BYTES,
+   *              (const char *) info[i].name,
+   *              (TaskStateRunning == info[i].state) ? "running" :
+   *              (TaskStateWaiting == info[i].state) ? "waiting" : "suspended");
+   *     }
+   *
+   *     xMemFree(info);
+   *   }
+   * }
+   * @endcode
+   *
+   * @param[out] info_  Receives the array of *tasks_ entries, allocated from the
+   *                    heap. Free it with xMemFree().
+   * @param[out] tasks_ Receives the number of entries, which is the number of
+   *                    tasks.
+   *
+   * @return ReturnOK if the array was returned. ReturnError if info_ or tasks_
+   *         is null, no task exists, or the heap is exhausted.
+   *
+   * @sa xTaskGetTaskInfo()
+   * @sa xTaskGetAllRunTimeStats()
+   * @sa xMemFree()
+   */
+  Return_t xTaskGetAllTaskInfo(TaskInfo_t **info_, Base_t *tasks_);
+
+
+  /**
+   * @brief Get the state of a task
+   *
+   * Returns the task's state, which xTaskResume(), xTaskSuspend() and
+   * xTaskWait() set. The task watchdog can also suspend a task (see
+   * xTaskChangeWDPeriod()). Notifications and runs do not change the state.
+   * - TaskStateSuspended: the task never runs. New tasks start in this state.
+   * - TaskStateRunning: the task is scheduled cooperatively, by run time.
+   * - TaskStateWaiting: the task runs only when a notification is pending or
+   *   its timer period has elapsed.
+   *
+   * See xTaskStartScheduler() for how the scheduler picks tasks in each state.
+   *
+   * @code
+   * Return_t ensureNotSuspended(Task_t *task) {
+   *   TaskState_t state = TaskStateSuspended;
+   *
+   *   if (ERROR(xTaskGetTaskState(task, &state))) {
+   *     return ReturnError;
+   *   }
+   *
+   *   if (TaskStateSuspended == state) {
+   *     return xTaskResume(task);
+   *   }
+   *
+   *   return ReturnOK;
+   * }
+   * @endcode
+   *
+   * @param[in]  task_  Handle of the task.
+   * @param[out] state_ Receives the task's state.
+   *
+   * @return ReturnOK if the state was returned. ReturnError if task_ is not a
+   *         live task (null, deleted or not a task handle) or state_ is null.
+   *
+   * @sa xTaskResume()
+   * @sa xTaskSuspend()
+   * @sa xTaskWait()
+   * @sa TaskState_t
+   */
+  Return_t xTaskGetTaskState(const Task_t *task_, TaskState_t *state_);
+
+
+  /**
+   * @brief Get the name of a task
+   *
+   * Allocates a buffer of exactly CONFIG_TASK_NAME_BYTES (default 8) bytes from
+   * the heap and copies the task's name into it. xTaskCreate() stored the name
+   * padded with zero bytes, so a shorter name is NUL-terminated, but a name of
+   * CONFIG_TASK_NAME_BYTES characters is not. Print or compare it with an
+   * explicit length, as below. The caller must free the buffer with
+   * xMemFree().
+   *
+   * @code
+   * void printTaskName(const Task_t *task) {
+   *   Byte_t *name = null;
+   *
+   *   if (OK(xTaskGetName(task, &name))) {
+   *     printf("%.*s\n", (int) CONFIG_TASK_NAME_BYTES, (const char *) name);
+   *     xMemFree(name);
+   *   }
+   * }
+   * @endcode
+   *
+   * @param[in]  task_ Handle of the task.
+   * @param[out] name_ Receives the CONFIG_TASK_NAME_BYTES byte buffer, allocated
+   *                   from the heap. Free it with xMemFree().
+   *
+   * @return ReturnOK if the name was returned. ReturnError if task_ is not a
+   *         live task (null, deleted or not a task handle), name_ is null, or
+   *         the heap is exhausted.
+   *
+   * @sa xTaskCreate()
+   * @sa xTaskGetHandleByName()
+   * @sa xMemFree()
+   * @sa CONFIG_TASK_NAME_BYTES
+   */
+  Return_t xTaskGetName(const Task_t *task_, Byte_t **name_);
+
+
+  /**
+   * @brief Get the id of a task
+   *
+   * Returns the id that xTaskCreate() gave the task. Ids start at 1, go up by
+   * one with each task created, and are never reused during a boot, even after
+   * a task is deleted, so a task keeps its id for its whole life. As ids are
+   * Base_t (8 bits), they run from 1 to 255. They are not array indexes: once
+   * tasks have been deleted they are not contiguous. xTaskGetHandleById() turns
+   * an id back into a handle.
+   *
+   * @code
+   * void printTaskId(const Task_t *task) {
+   *   Base_t id = 0;
+   *
+   *   if (OK(xTaskGetId(task, &id))) {
+   *     printf("task id %u\n", (unsigned int) id);
+   *   }
+   * }
+   * @endcode
+   *
+   * @param[in]  task_ Handle of the task.
+   * @param[out] id_   Receives the task's id.
+   *
+   * @return ReturnOK if the id was returned. ReturnError if task_ is not a live
+   *         task (null, deleted or not a task handle) or id_ is null.
+   *
+   * @sa xTaskGetHandleById()
+   * @sa xTaskCreate()
+   */
+  Return_t xTaskGetId(const Task_t *task_, Base_t *id_);
+
+
+  /**
+   * @brief Discard a task's pending notification
+   *
+   * Discards the task's notification, if one is pending, so that none is
+   * pending afterwards. It succeeds whether or not one was pending, and it does
+   * not change the task's state.
+   *
+   * A task in TaskStateWaiting runs on every scheduler pass while it has a
+   * notification pending, so a waiting task that does not need the value must
+   * discard it (or take it with xTaskNotifyTake()) to stop being run.
+   *
+   * @code
+   * void alarmTask(Task_t *task_, TaskParm_t *parm_) {
+   *   (void) parm_;
+   *   printf("alarm\n");
+   *   xTaskNotifyStateClear(task_);
+   * }
+   * @endcode
+   *
+   * @param[in] task_ Handle of the task.
+   *
+   * @return ReturnOK if the notification state was cleared, whether or not a
+   *         notification was pending. ReturnError if task_ is not a live task
+   *         (null, deleted or not a task handle).
+   *
+   * @sa xTaskNotifyGive()
+   * @sa xTaskNotifyTake()
+   * @sa xTaskNotificationIsWaiting()
+   */
+  Return_t xTaskNotifyStateClear(Task_t *task_);
+
+
+  /**
+   * @brief Check whether a task has a pending notification
+   *
+   * Sets res_ to true if a notification given with xTaskNotifyGive() is
+   * pending for the task, or to false if not. The notification is not
+   * consumed.
+   *
+   * @code
+   * Return_t notifyIfNonePending(Task_t *task) {
+   *   Base_t pending = false;
+   *
+   *   if (ERROR(xTaskNotificationIsWaiting(task, &pending))) {
+   *     return ReturnError;
+   *   }
+   *
+   *   if (pending) {
+   *     return ReturnOK;
+   *   }
+   *
+   *   return xTaskNotifyGive(task, 0, null);
+   * }
+   * @endcode
+   *
+   * @param[in]  task_ Handle of the task.
+   * @param[out] res_  Receives true if a notification is pending, false if not.
+   *
+   * @return ReturnOK if res_ was set. ReturnError if task_ is not a live task
+   *         (null, deleted or not a task handle) or res_ is null.
+   *
+   * @sa xTaskNotifyGive()
+   * @sa xTaskNotifyTake()
+   * @sa xTaskNotifyStateClear()
+   */
+  Return_t xTaskNotificationIsWaiting(const Task_t *task_, Base_t *res_);
+
+
+  /**
+   * @brief Give a task a direct-to-task notification
+   *
+   * Copies bytes_ bytes from value_ into the task's notification and marks it
+   * pending. A task holds at most one notification: a new one replaces any
+   * pending one. Only bytes_ bytes are read from value_, and value_ may be null
+   * when bytes_ is 0, which gives a notification with no value. As the value
+   * is copied, value_ may be reused as soon as the call returns.
+   *
+   * A notification does not change the task's state. A task in
+   * TaskStateWaiting runs on every scheduler pass while a notification is
+   * pending, until it takes the notification with xTaskNotifyTake() or
+   * discards it with xTaskNotifyStateClear(). For a task in TaskStateRunning or
+   * TaskStateSuspended the notification simply stays pending until it is taken
+   * or discarded; if the task is later put in TaskStateWaiting, it runs.
+   *
+   * @code
+   * Task_t *motor = null;
+   *
+   * void controlTask(Task_t *task_, TaskParm_t *parm_) {
+   *   (void) task_;
+   *   (void) parm_;
+   *
+   *   if (ERROR(xTaskNotifyGive(motor, 2, (const Byte_t *) "GO"))) {
+   *     printf("cannot notify the motor task\n");
+   *   }
+   * }
+   * @endcode
+   *
+   * @param[in] task_  Handle of the task to notify.
+   * @param[in] bytes_ Number of bytes in the value, from 0 to
+   *                   CONFIG_NOTIFICATION_VALUE_BYTES (default 8).
+   * @param[in] value_ The value: at least bytes_ readable bytes. May be null
+   *                   when bytes_ is 0.
+   *
+   * @return ReturnOK if the notification was given. ReturnError if task_ is not
+   *         a live task (null, deleted or not a task handle), bytes_ is
+   *         greater than CONFIG_NOTIFICATION_VALUE_BYTES, or value_ is null and
+   *         bytes_ is not 0.
+   *
+   * @sa xTaskNotifyTake()
+   * @sa xTaskNotifyStateClear()
+   * @sa xTaskNotificationIsWaiting()
+   * @sa xTaskWait()
+   * @sa CONFIG_NOTIFICATION_VALUE_BYTES
+   */
+  Return_t xTaskNotifyGive(Task_t *task_, const Base_t bytes_, const Byte_t *value_);
+
+
+  /**
+   * @brief Take a task's pending notification
+   *
+   * If a notification is pending for the task, allocates a TaskNotification_t
+   * from the heap, copies the notification into it and clears the task's
+   * notification, so none is pending afterwards. notificationBytes is the
+   * bytes_ given to xTaskNotifyGive(), and the first notificationBytes bytes of
+   * notificationValue hold the value; the rest of its
+   * CONFIG_NOTIFICATION_VALUE_BYTES (default 8) bytes are zero, and the value
+   * is not NUL-terminated when it fills the array. The caller must free the
+   * structure with xMemFree().
+   *
+   * xTaskNotifyTake() never waits: if no notification is pending, it returns
+   * ReturnError at once. It is usually called by a task in TaskStateWaiting,
+   * which the scheduler runs because a notification is pending. Taking the
+   * notification keeps the task from being run again until the next one
+   * arrives or its timer period elapses.
+   *
+   * @code
+   * void motorTask(Task_t *task_, TaskParm_t *parm_) {
+   *   TaskNotification_t *note = null;
+   *
+   *   (void) parm_;
+   *
+   *   if (OK(xTaskNotifyTake(task_, &note))) {
+   *     printf("command %.*s\n", (int) note->notificationBytes,
+   *            (const char *) note->notificationValue);
+   *     xMemFree(note);
+   *   }
+   * }
+   * @endcode
+   *
+   * @param[in]  task_         Handle of the task whose notification to take.
+   * @param[out] notification_ Receives the notification, allocated from the
+   *                           heap. Free it with xMemFree().
+   *
+   * @return ReturnOK if a notification was taken. ReturnError if task_ is not a
+   *         live task (null, deleted or not a task handle), notification_ is
+   *         null, no notification is pending, or the heap is exhausted (the
+   *         notification then stays pending).
+   *
+   * @sa xTaskNotifyGive()
+   * @sa xTaskNotifyStateClear()
+   * @sa xTaskNotificationIsWaiting()
+   * @sa TaskNotification_t
+   * @sa xMemFree()
+   */
+  Return_t xTaskNotifyTake(Task_t *task_, TaskNotification_t **notification_);
+
+
+  /**
+   * @brief Make a task a running (cooperative) task
+   *
+   * Puts the task in TaskStateRunning, whatever its state. Running tasks are
+   * scheduled cooperatively: on each scheduler pass, the running task with the
+   * least total run time runs, and ties go to the task that ran least recently
+   * (see xTaskStartScheduler()). A running task ignores its timer period, and a
+   * notification does not make it run. xTaskResume() also lets a task that the
+   * watchdog suspended run again.
+   *
+   * It may be called before the scheduler starts or from a task while the
+   * scheduler runs.
+   *
+   * @code
+   * void counterTask(Task_t *task_, TaskParm_t *parm_) {
+   *   static unsigned long count = 0;
+   *
+   *   (void) task_;
+   *   (void) parm_;
+   *   count++;
+   * }
+   *
+   * int main(void) {
+   *   Task_t *counter = null;
+   *
+   *   if (OK(xSystemInit()) &&
+   *       OK(xTaskCreate(&counter, (const Byte_t *) "Counter", counterTask, null)) &&
+   *       OK(xTaskResume(counter))) {
+   *     xTaskStartScheduler();
+   *   }
+   *
+   *   return 0;
+   * }
+   * @endcode
+   *
+   * @param[in] task_ Handle of the task.
+   *
+   * @return ReturnOK if the task is now in TaskStateRunning. ReturnError if
+   *         task_ is not a live task (null, deleted or not a task handle).
+   *
+   * @sa xTaskSuspend()
+   * @sa xTaskWait()
+   * @sa xTaskStartScheduler()
+   * @sa TaskState_t
+   */
+  Return_t xTaskResume(Task_t *task_);
+
+
+  /**
+   * @brief Suspend a task
+   *
+   * Puts the task in TaskStateSuspended, whatever its state. A suspended task
+   * never runs, but it keeps its handle, id, periods, run-time statistics and
+   * any pending notification, and xTaskResume() or xTaskWait() makes it run
+   * again. A task may suspend itself; it stops being run once its callback
+   * returns. To stop the scheduler as a whole, use xTaskSuspendAll().
+   *
+   * It may be called before the scheduler starts or from a task while the
+   * scheduler runs.
+   *
+   * @code
+   * Task_t *radio = null;
+   * int lowPower = 0;
+   *
+   * void powerTask(Task_t *task_, TaskParm_t *parm_) {
+   *   (void) task_;
+   *   (void) parm_;
+   *
+   *   if (lowPower) {
+   *     xTaskSuspend(radio);
+   *   } else {
+   *     xTaskResume(radio);
+   *   }
+   * }
+   * @endcode
+   *
+   * @param[in] task_ Handle of the task.
+   *
+   * @return ReturnOK if the task is now in TaskStateSuspended. ReturnError if
+   *         task_ is not a live task (null, deleted or not a task handle).
+   *
+   * @sa xTaskResume()
+   * @sa xTaskWait()
+   * @sa xTaskDelete()
+   * @sa xTaskSuspendAll()
+   * @sa TaskState_t
+   */
+  Return_t xTaskSuspend(Task_t *task_);
+
+
+  /**
+   * @brief Make a task a waiting (event-driven) task
+   *
+   * Puts the task in TaskStateWaiting, whatever its state. On each scheduler
+   * pass, a waiting task runs if:
+   * - a notification is pending for it (see xTaskNotifyGive()), or
+   * - its timer period is above 0 and at least that many ticks have passed
+   *   since its timer was last started (elapsed >= period).
+   *
+   * Its timer restarts after every run, including runs caused by a
+   * notification. A waiting task whose period is 0 runs only when notified.
+   *
+   * Notifications are level-triggered: the task runs on every pass while a
+   * notification is pending, so it must take the notification with
+   * xTaskNotifyTake() or discard it with xTaskNotifyStateClear(). A
+   * notification given before xTaskWait() is called also makes the task run.
+   * Running does not change the task's state: it stays in TaskStateWaiting
+   * until xTaskResume(), xTaskSuspend() or the task watchdog changes it.
+   *
+   * It may be called before the scheduler starts or from a task while the
+   * scheduler runs.
+   *
+   * @code
+   * Task_t *button = null;
+   *
+   * void buttonTask(Task_t *task_, TaskParm_t *parm_) {
+   *   TaskNotification_t *note = null;
+   *
+   *   (void) parm_;
+   *
+   *   if (OK(xTaskNotifyTake(task_, &note))) {
+   *     printf("button %u pressed\n", (unsigned int) note->notificationValue[0]);
+   *     xMemFree(note);
+   *   }
+   * }
+   *
+   * void scanTask(Task_t *task_, TaskParm_t *parm_) {
+   *   Byte_t pressed = 2;
+   *
+   *   (void) task_;
+   *   (void) parm_;
+   *   xTaskNotifyGive(button, 1, &pressed);
+   * }
+   *
+   * int main(void) {
+   *   Task_t *scan = null;
+   *
+   *   if (ERROR(xSystemInit())) {
+   *     return 1;
+   *   }
+   *
+   *   if (OK(xTaskCreate(&button, (const Byte_t *) "Button", buttonTask, null)) &&
+   *       OK(xTaskWait(button)) &&
+   *       OK(xTaskCreate(&scan, (const Byte_t *) "Scan", scanTask, null)) &&
+   *       OK(xTaskWait(scan)) && OK(xTaskChangePeriod(scan, 1000)) && OK(xTaskResetTimer(scan))) {
+   *     xTaskStartScheduler();
+   *   }
+   *
+   *   return 0;
+   * }
+   * @endcode
+   *
+   * @param[in] task_ Handle of the task.
+   *
+   * @return ReturnOK if the task is now in TaskStateWaiting. ReturnError if
+   *         task_ is not a live task (null, deleted or not a task handle).
+   *
+   * @sa xTaskNotifyGive()
+   * @sa xTaskNotifyTake()
+   * @sa xTaskNotifyStateClear()
+   * @sa xTaskChangePeriod()
+   * @sa xTaskResetTimer()
+   * @sa xTaskResume()
+   * @sa TaskState_t
+   */
+  Return_t xTaskWait(Task_t *task_);
+
+
+  /**
+   * @brief Set a task's timer period
+   *
+   * Sets the period of the task's timer, in ticks. The period matters only
+   * while the task is in TaskStateWaiting: the task then runs once at least
+   * period_ ticks have passed since its timer was last started (elapsed >=
+   * period_), and the timer restarts after every run. Period 0, the default,
+   * turns the timer off, so a waiting task with period 0 runs only when
+   * notified. A task in TaskStateRunning ignores its period.
+   *
+   * A tick is the port's system tick: a millisecond on the Arduino and POSIX
+   * ports. The period is a minimum, as a task runs only when the scheduler
+   * reaches it.
+   *
+   * Neither xTaskChangePeriod() nor xTaskWait() restarts the timer. It starts
+   * at tick 0 when the task is created and is restarted only by
+   * xTaskResetTimer() and by runs in TaskStateWaiting, so a task that has just
+   * been made to wait may run on the first pass. Call xTaskResetTimer() to
+   * start a full period now. The period may be changed at any time, including
+   * from a task while the scheduler runs.
+   *
+   * @code
+   * Return_t runEvery(Task_t *task, const Ticks_t ticks) {
+   *   if (OK(xTaskWait(task)) && OK(xTaskChangePeriod(task, ticks)) && OK(xTaskResetTimer(task))) {
+   *     return ReturnOK;
+   *   }
+   *
+   *   return ReturnError;
+   * }
+   * @endcode
+   *
+   * @param[in] task_   Handle of the task.
+   * @param[in] period_ Period in ticks. 0 turns the timer off.
+   *
+   * @return ReturnOK if the period was set. ReturnError if task_ is not a live
+   *         task (null, deleted or not a task handle).
+   *
+   * @sa xTaskGetPeriod()
+   * @sa xTaskResetTimer()
+   * @sa xTaskWait()
+   */
+  Return_t xTaskChangePeriod(Task_t *task_, const Ticks_t period_);
+
+
+  /**
+   * @brief Set a task's watchdog period
+   *
+   * Sets the period of the task's watchdog, in ticks. After each run of the
+   * task, if the period is above 0 and the run took longer than the period,
+   * the scheduler puts the task in TaskStateSuspended. The watchdog cannot
+   * interrupt a run: it acts once the callback has returned. It applies to
+   * running and waiting tasks alike. Period 0, the default, turns the watchdog
+   * off for the task. A task the watchdog suspended stays suspended until
+   * xTaskResume() or xTaskWait() is called for it.
+   *
+   * The watchdog exists only when CONFIG_TASK_WD_TIMER_ENABLE is defined,
+   * which config.h does by default. Without it, xTaskChangeWDPeriod() changes
+   * nothing and always returns ReturnError.
+   *
+   * @code
+   * void checkWatchdog(Task_t *task) {
+   *   TaskState_t state = TaskStateRunning;
+   *
+   *   if (OK(xTaskGetTaskState(task, &state)) && (TaskStateSuspended == state)) {
+   *     printf("watchdog suspended the task\n");
+   *     xTaskResume(task);
+   *   }
+   * }
+   *
+   * Return_t watch(Task_t *task) {
+   *   return xTaskChangeWDPeriod(task, 50);
+   * }
+   * @endcode
+   *
+   * @param[in] task_   Handle of the task.
+   * @param[in] period_ Longest run allowed, in ticks. 0 turns the watchdog off.
+   *
+   * @return ReturnOK if the watchdog period was set. ReturnError if task_ is
+   *         not a live task (null, deleted or not a task handle), or
+   *         CONFIG_TASK_WD_TIMER_ENABLE is not defined.
+   *
+   * @sa xTaskGetWDPeriod()
+   * @sa xTaskResume()
+   * @sa CONFIG_TASK_WD_TIMER_ENABLE
+   */
+  Return_t xTaskChangeWDPeriod(Task_t *task_, const Ticks_t period_);
+
+
+  /**
+   * @brief Get a task's timer period
+   *
+   * Returns the period set with xTaskChangePeriod(), in ticks. 0, the default,
+   * means the timer is off. See xTaskChangePeriod() for how the period is used.
+   *
+   * @code
+   * void printPeriod(const Task_t *task) {
+   *   Ticks_t period = 0;
+   *
+   *   if (OK(xTaskGetPeriod(task, &period))) {
+   *     printf("period %lu ticks\n", (unsigned long) period);
+   *   }
+   * }
+   * @endcode
+   *
+   * @param[in]  task_   Handle of the task.
+   * @param[out] period_ Receives the period in ticks.
+   *
+   * @return ReturnOK if the period was returned. ReturnError if task_ is not a
+   *         live task (null, deleted or not a task handle) or period_ is null.
+   *
+   * @sa xTaskChangePeriod()
+   */
+  Return_t xTaskGetPeriod(const Task_t *task_, Ticks_t *period_);
+
+
+  /**
+   * @brief Restart a task's timer
+   *
+   * Starts the task's timer again at the current tick, without changing its
+   * period. A task in TaskStateWaiting with a period above 0 then next runs on
+   * its timer once a full period has passed from now, although a notification
+   * can still make it run sooner. The scheduler restarts the timer itself
+   * after every run of a waiting task, so xTaskResetTimer() is needed only to
+   * start the first period after setting it, or to put off the next run. The
+   * timer matters only to waiting tasks with a period above 0.
+   *
+   * @code
+   * int busy = 0;
+   *
+   * void sampleTask(Task_t *task_, TaskParm_t *parm_) {
+   *   (void) parm_;
+   *
+   *   if (busy) {
+   *     xTaskResetTimer(task_);
+   *     return;
+   *   }
+   *
+   *   printf("sample\n");
+   * }
+   * @endcode
+   *
+   * @param[in] task_ Handle of the task.
+   *
+   * @return ReturnOK if the timer was restarted. ReturnError if task_ is not a
+   *         live task (null, deleted or not a task handle).
+   *
+   * @sa xTaskChangePeriod()
+   * @sa xTaskGetPeriod()
+   * @sa xTaskWait()
+   */
+  Return_t xTaskResetTimer(Task_t *task_);
+
+
+  /**
+   * @brief Start the scheduler
+   *
+   * Runs tasks until a task calls xTaskSuspendAll(). Otherwise it does not
+   * return, so it is normally the last call in main(), after xSystemInit() and
+   * the creation of the tasks.
+   *
+   * Each pass of the scheduler walks the task list in creation order:
+   * - A task in TaskStateWaiting runs if a notification is pending for it, or
+   *   if its timer period is above 0 and at least that many ticks have passed
+   *   since its timer was last started. Its timer then restarts. Such tasks run
+   *   during the walk, in list order.
+   * - Of the tasks in TaskStateRunning, the one with the least total run time
+   *   is picked, and ties go to the task that ran least recently. That one task
+   *   runs after the walk.
+   * - Tasks in TaskStateSuspended never run.
+   *
+   * To run a task, the scheduler calls its callback, measures how many ticks
+   * the call took for the run-time statistics and, if the task watchdog is
+   * enabled, suspends the task if the run took longer than its watchdog period
+   * (see xTaskChangeWDPeriod()). Tasks are not preempted: each callback must
+   * return before another task can run.
+   *
+   * If CONFIG_ENABLE_IDLE_HOOK is defined (it is not by default), a pass in
+   * which no task in TaskStateRunning runs calls vApplicationIdleHook()
+   * instead, a function with the prototype void vApplicationIdleHook(void) that
+   * the application must define.
+   *
+   * xTaskSuspendAll() stops the scheduler once the calling task's callback
+   * returns: no other task runs in that pass, and xTaskStartScheduler() returns
+   * ReturnOK. While the scheduler state is SchedulerStateSuspended, calling
+   * xTaskStartScheduler() again returns ReturnOK at once without running any
+   * task, so call xTaskResumeAll() first. xTaskCreate() and xTaskDelete() return
+   * ReturnError while the scheduler runs and work again once it has returned.
+   *
+   * If CONFIG_ENABLE_CONSOLE is defined, every call that does not return
+   * ReturnError first creates a task named "Console" that runs the console
+   * (see CONFIG_CONSOLE_TASK_MODE), so restarting the scheduler creates another
+   * console task.
+   *
+   * @code
+   * unsigned long workDone = 0;
+   *
+   * void workTask(Task_t *task_, TaskParm_t *parm_) {
+   *   (void) task_;
+   *   (void) parm_;
+   *   workDone++;
+   * }
+   *
+   * void tickTask(Task_t *task_, TaskParm_t *parm_) {
+   *   static int ticks = 0;
+   *
+   *   (void) task_;
+   *   (void) parm_;
+   *   printf("tick: %lu work done\n", workDone);
+   *
+   *   if (++ticks == 10) {
+   *     xTaskSuspendAll();
+   *   }
+   * }
+   *
+   * int main(void) {
+   *   Task_t *work = null;
+   *   Task_t *tick = null;
+   *
+   *   if (ERROR(xSystemInit())) {
+   *     return 1;
+   *   }
+   *
+   *   if (OK(xTaskCreate(&work, (const Byte_t *) "Work", workTask, null)) &&
+   *       OK(xTaskResume(work)) &&
+   *       OK(xTaskCreate(&tick, (const Byte_t *) "Tick", tickTask, null)) &&
+   *       OK(xTaskWait(tick)) && OK(xTaskChangePeriod(tick, 500)) && OK(xTaskResetTimer(tick))) {
+   *     if (OK(xTaskStartScheduler())) {
+   *       printf("the scheduler stopped\n");
+   *     }
+   *   }
+   *
+   *   return 0;
+   * }
+   * @endcode
+   *
+   * @return ReturnOK once the scheduler has stopped after xTaskSuspendAll(), or
+   *         at once if the scheduler state is SchedulerStateSuspended.
+   *         ReturnError if no task exists or the scheduler is already running
+   *         (that is, xTaskStartScheduler() was called from a task).
+   *
+   * @sa xTaskSuspendAll()
+   * @sa xTaskResumeAll()
+   * @sa xTaskGetSchedulerState()
+   * @sa xTaskResume()
+   * @sa xTaskWait()
    */
   Return_t xTaskStartScheduler(void);
 
 
   /**
-   * @brief Resume the scheduler to enable task execution
+   * @brief Set the scheduler state to running
    *
-   * Sets the scheduler state to SchedulerStateRunning, allowing the scheduler
-   * to execute tasks when xTaskStartScheduler() is called. This function does
-   * not start the scheduler itself; it only changes the scheduler's state flag.
+   * Sets the scheduler state to SchedulerStateRunning, undoing
+   * xTaskSuspendAll(). It does not run any task itself: it lets the next call
+   * to xTaskStartScheduler() run tasks instead of returning at once. The state
+   * is SchedulerStateRunning at boot, so xTaskResumeAll() is needed only after
+   * xTaskSuspendAll(). Called from a task after xTaskSuspendAll() in the same
+   * run, it keeps the scheduler from stopping.
    *
-   * This function is used in two scenarios:
-   * 1. After calling xTaskSuspendAll() to re-enable scheduling
-   * 2. During system initialization to set the scheduler to running state before calling xTaskStartScheduler()
-   *
-   * Typical Usage Pattern:
-   * - Call xTaskSuspendAll() to stop scheduler and regain control
-   * - Perform critical operations while scheduler is suspended
-   * - Call xTaskResumeAll() to mark scheduler as ready
-   * - Call xTaskStartScheduler() to resume task execution
-   *
-   * @note This function only changes the scheduler state flag. You must still
-   * call xTaskStartScheduler() to actually begin executing tasks.
-   *
-   * @note If xTaskStartScheduler() is called while the scheduler state is
-   * SchedulerStateSuspended, it will return immediately without executing any
-   * tasks.
-   *
-   * Example Usage:
    * @code
-   * // Suspend scheduler from within a task
-   * xTaskSuspendAll();
+   * Return_t restartScheduler(void) {
+   *   if (OK(xTaskResumeAll())) {
+   *     return xTaskStartScheduler();
+   *   }
    *
-   * // Perform time-sensitive operations
-   * performCriticalOperation();
-   *
-   * // Resume scheduler state
-   * xTaskResumeAll();
-   *
-   * // Restart scheduler
-   * xTaskStartScheduler();
+   *   return ReturnError;
+   * }
    * @endcode
    *
-   * @return ReturnOK on success, ReturnError on failure.
+   * @return ReturnOK if the state was set. ReturnError if no task has been
+   *         created since boot.
    *
-   * @sa xTaskStartScheduler() - Start executing tasks
-   * @sa xTaskSuspendAll() - Suspend scheduler and return control
-   * @sa xTaskGetSchedulerState() - Query current scheduler state
-   * @sa SchedulerState_t - Scheduler state enumeration
+   * @sa xTaskSuspendAll()
+   * @sa xTaskStartScheduler()
+   * @sa xTaskGetSchedulerState()
+   * @sa SchedulerState_t
    */
   Return_t xTaskResumeAll(void);
 
 
   /**
-   * @brief Suspend the scheduler and return control to caller
+   * @brief Stop the scheduler
    *
-   * Sets the scheduler state to SchedulerStateSuspended and causes
-   * xTaskStartScheduler() to exit its scheduling loop, returning control back
-   * to the point where xTaskStartScheduler() was called. This provides a
-   * mechanism to temporarily halt cooperative multitasking and regain direct
-   * control of program execution.
+   * Sets the scheduler state to SchedulerStateSuspended. Called from a task, it
+   * stops the scheduler as soon as that task's callback returns: no other task
+   * runs in that pass, and xTaskStartScheduler() returns ReturnOK to its
+   * caller. Called before xTaskStartScheduler(), it makes that call return at
+   * once without running any task.
    *
-   * When called from within a running task, this function causes the scheduler
-   * loop to terminate after the current task completes its execution. Control
-   * returns to the line immediately following the original
-   * xTaskStartScheduler() call.
+   * Once xTaskStartScheduler() has returned, the application can do what is
+   * refused while the scheduler runs, such as creating and deleting tasks. To
+   * run the tasks again, call xTaskResumeAll() and then xTaskStartScheduler().
    *
-   * Use Cases:
-   * - Temporarily halt all task execution for critical operations
-   * - Enter a low-power mode that requires stopping the scheduler
-   * - Transition to a different operating mode
-   * - Debug or diagnostic operations that require full control
-   *
-   * To resume task execution:
-   * 1. Call xTaskResumeAll() to set scheduler state to running
-   * 2. Call xTaskStartScheduler() to re-enter the scheduling loop
-   *
-   * @warning When the scheduler is suspended, no tasks will execute, including
-   * timer tasks and periodic operations. Ensure critical system functions are
-   * maintained during suspension.
-   *
-   * @note This function must be called from within a task context, not from
-   * main() or initialization code.
-   *
-   * Example Usage:
    * @code
-   * void myTaskFunction(Task_t *task, TaskParm_t *parm) {
-   *   // Normal task operations...
+   * void workerTask(Task_t *task_, TaskParm_t *parm_) {
+   *   static int runs = 0;
    *
-   *   if (needToSuspendScheduler) {
-   *     // Suspend scheduler and return control
+   *   (void) task_;
+   *   (void) parm_;
+   *
+   *   if (++runs == 10) {
    *     xTaskSuspendAll();
-   *
-   *     // Execution returns to line after xTaskStartScheduler() in main()
    *   }
    * }
    *
    * int main(void) {
-   *   Task_t *task;
-   *   xTaskCreate(&task, "MyTask", myTaskFunction, null);
-   *   xTaskResume(task);
-   *   xTaskStartScheduler(); // Will return here when xTaskSuspendAll() called
+   *   Task_t *worker = null;
    *
-   *   // Code here executes after scheduler suspension
-   *   performCriticalOperation();
+   *   if (OK(xSystemInit()) &&
+   *       OK(xTaskCreate(&worker, (const Byte_t *) "Worker", workerTask, null)) &&
+   *       OK(xTaskResume(worker))) {
+   *     xTaskStartScheduler();
+   *     printf("the scheduler stopped\n");
+   *     xTaskDelete(worker);
+   *   }
    *
-   *   // Resume if needed
-   *   xTaskResumeAll();
-   *   xTaskStartScheduler();
+   *   return 0;
    * }
    * @endcode
    *
-   * @return ReturnOK on success, ReturnError on failure.
+   * @return ReturnOK if the state was set. ReturnError if no task has been
+   *         created since boot.
    *
-   * @sa xTaskStartScheduler() - Start the scheduler
-   * @sa xTaskResumeAll() - Resume scheduler state
-   * @sa xTaskGetSchedulerState() - Query current scheduler state
-   * @sa SchedulerState_t - Scheduler state enumeration
+   * @sa xTaskResumeAll()
+   * @sa xTaskStartScheduler()
+   * @sa xTaskGetSchedulerState()
+   * @sa SchedulerState_t
    */
   Return_t xTaskSuspendAll(void);
 
 
   /**
-   * @brief Query the current state of the task scheduler
+   * @brief Get the scheduler state
    *
-   * Retrieves the scheduler's current operational state, which indicates
-   * whether the scheduler is actively running tasks or has been suspended. The
-   * scheduler state determines whether xTaskStartScheduler() will enter the
-   * scheduling loop or return immediately.
+   * Returns SchedulerStateRunning, the state at boot and after
+   * xTaskResumeAll(), or SchedulerStateSuspended, the state after
+   * xTaskSuspendAll(). The state tells whether xTaskStartScheduler() will run
+   * tasks; it does not tell whether xTaskStartScheduler() is executing now.
+   * It may be called before any task exists.
    *
-   * **Scheduler states:**
-   * - **SchedulerStateRunning**: Scheduler is active and executing tasks
-   * - **SchedulerStateSuspended**: Scheduler suspended via xTaskSuspendAll()
+   * @code
+   * void printSchedulerState(void) {
+   *   SchedulerState_t state = SchedulerStateRunning;
    *
-   * This function is useful for debugging, system monitoring, or conditional
-   * logic that depends on scheduler status. Tasks can query scheduler state to
-   * determine if they're running under active scheduling or during suspended
-   * periods.
+   *   if (OK(xTaskGetSchedulerState(&state))) {
+   *     printf("scheduler %s\n", (SchedulerStateRunning == state) ? "running" : "suspended");
+   *   }
+   * }
+   * @endcode
    *
-   * **Common use cases:**
-   * - Debug diagnostics: Log scheduler state during troubleshooting
-   * - Conditional behavior: Execute different code paths based on scheduler
-   * state
-   * - System monitoring: Track scheduler transitions
-   * - State verification: Confirm scheduler is in expected state
+   * @param[out] state_ Receives the scheduler state.
    *
-   * @param[out] state_ Receives current scheduler state (SchedulerStateRunning
-   *                    or SchedulerStateSuspended).
+   * @return ReturnOK if the state was returned. ReturnError if state_ is null.
    *
-   * @return            ReturnOK if state retrieved. ReturnError if state_ is
-   *                    null.
-   *
-   * @sa xTaskStartScheduler() - Start scheduler (behavior depends on state)
-   * @sa xTaskSuspendAll() - Suspend scheduler
-   * @sa xTaskResumeAll() - Resume scheduler
-   * @sa SchedulerState_t - Scheduler state enumeration
+   * @sa xTaskSuspendAll()
+   * @sa xTaskResumeAll()
+   * @sa xTaskStartScheduler()
+   * @sa SchedulerState_t
    */
   Return_t xTaskGetSchedulerState(SchedulerState_t *state_);
 
 
   /**
-   * @brief Query the task watchdog timeout period
+   * @brief Get a task's watchdog period
    *
-   * Retrieves the watchdog timer period for a task. This is the maximum
-   * execution time allowed for a single task invocation before automatic
-   * suspension occurs.
+   * Returns the watchdog period set with xTaskChangeWDPeriod(), in ticks. 0,
+   * the default, means the watchdog is off for the task. The watchdog exists
+   * only when CONFIG_TASK_WD_TIMER_ENABLE is defined, which config.h does by
+   * default; without it, xTaskGetWDPeriod() always returns ReturnError.
    *
-   * Returns the value previously set with xTaskChangeWDPeriod(). Requires
-   * CONFIG_TASK_WD_TIMER_ENABLE defined at compile time.
+   * @code
+   * void printWatchdog(const Task_t *task) {
+   *   Ticks_t period = 0;
    *
-   * @param[in]  task_   Task handle. Must be valid.
-   * @param[out] period_ Receives watchdog period in ticks.
+   *   if (OK(xTaskGetWDPeriod(task, &period))) {
+   *     printf("watchdog %lu ticks\n", (unsigned long) period);
+   *   }
+   * }
+   * @endcode
    *
-   * @return             ReturnOK if period retrieved. ReturnError if task_ or
-   *                     period_ invalid, or CONFIG_TASK_WD_TIMER_ENABLE not
-   *                     defined.
+   * @param[in]  task_   Handle of the task.
+   * @param[out] period_ Receives the watchdog period in ticks.
    *
-   * @warning Requires CONFIG_TASK_WD_TIMER_ENABLE. Returns error if not
-   * enabled.
+   * @return ReturnOK if the period was returned. ReturnError if task_ is not a
+   *         live task (null, deleted or not a task handle), period_ is null, or
+   *         CONFIG_TASK_WD_TIMER_ENABLE is not defined.
    *
-   * @sa xTaskChangeWDPeriod() - Set watchdog timeout
-   * @sa CONFIG_TASK_WD_TIMER_ENABLE - Enables watchdog feature
+   * @sa xTaskChangeWDPeriod()
+   * @sa CONFIG_TASK_WD_TIMER_ENABLE
    */
   Return_t xTaskGetWDPeriod(const Task_t *task_, Ticks_t *period_);
 
