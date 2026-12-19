@@ -41,6 +41,9 @@ jobs:
       - name: Check the HeliOS.h public header
         run: make check-header
 
+      - name: Compile the kernel with each set of optional features
+        run: make check-kernel
+
       - name: Upload the unit test report
         if: always()
         uses: actions/upload-artifact@v7

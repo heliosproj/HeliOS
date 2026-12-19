@@ -78,6 +78,22 @@ HEADER_CHECK_CONFIGS = "" \
                        "-DCONFIG_ENABLE_IO_SUBSYSTEM" \
                        "-DCONFIG_ENABLE_IO_SUBSYSTEM -DCONFIG_ENABLE_CONSOLE"
 
+# Kernel check: the kernel sources compiled with warnings as errors, once for
+# each feature set below. The unit tests build only one feature set, so code
+# behind the other options is otherwise never compiled.
+KERNEL_CHECK_CORE = $(addprefix $(BASE_DIR)/src/,mem.c port.c queue.c streams.c sys.c task.c timer.c)
+KERNEL_CHECK_IO = $(addprefix $(BASE_DIR)/src/,console.c device.c fat.c fs.c) \
+                  $(BASE_DIR)/drivers/ramdisk/ramdisk_driver.c \
+                  $(BASE_DIR)/drivers/block/block_driver.c \
+                  $(BASE_DIR)/drivers/char/char_driver.c
+KERNEL_CHECK_CORE_CONFIGS = "" \
+                            "-DCONFIG_ENABLE_SYSTEM_ASSERT" \
+                            "-DCONFIG_TASK_WD_TIMER_ENABLE" \
+                            "-DCONFIG_ENABLE_IDLE_HOOK"
+KERNEL_CHECK_IO_CONFIGS = "-DCONFIG_ENABLE_IO_SUBSYSTEM" \
+                          "-DCONFIG_ENABLE_IO_SUBSYSTEM -DCONFIG_ENABLE_CONSOLE -DCONFIG_CONSOLE_ECHO_ENABLED"
+KERNEL_CHECK_FLAGS = -fsyntax-only -ansi -pedantic -Wall -Wextra -Werror -DPOSIX_ARCH_OTHER $(INCLUDES)
+
 # Default target
 all: $(TARGET)
 
@@ -107,6 +123,17 @@ check-header:
 		$(CC) -fsyntax-only -ansi -pedantic -Wall -Wextra -Werror -I$(BASE_DIR)/src -DPOSIX_ARCH_OTHER $$config $(HEADER_CHECK_SOURCE) || exit 1; \
 		echo "HeliOS.h as C++ $${config:-(defaults)}"; \
 		$(CXX) -x c++ -fsyntax-only -pedantic -Wall -Wextra -Werror -I$(BASE_DIR)/src -DPOSIX_ARCH_OTHER $$config $(HEADER_CHECK_SOURCE) || exit 1; \
+	done
+
+# Compile the kernel with each set of optional features
+check-kernel:
+	@for config in $(KERNEL_CHECK_CORE_CONFIGS); do \
+		echo "Kernel $${config:-(defaults)}"; \
+		for f in $(KERNEL_CHECK_CORE); do $(CC) $(KERNEL_CHECK_FLAGS) $$config $$f || exit 1; done; \
+	done
+	@for config in $(KERNEL_CHECK_IO_CONFIGS); do \
+		echo "Kernel $$config"; \
+		for f in $(KERNEL_CHECK_CORE) $(KERNEL_CHECK_IO); do $(CC) $(KERNEL_CHECK_FLAGS) $$config $$f || exit 1; done; \
 	done
 
 # Run tests with gdb for debugging
@@ -162,7 +189,7 @@ uncrustify: config
 	@find $(BASE_DIR)/drivers -name "*.h" -exec uncrustify -c $(BASE_DIR)/extras/uncrustify/helios.cfg --no-backup {} \;
 
 # Phony targets
-.PHONY: all test test-sanitize check-header debug clean help version config uncrustify
+.PHONY: all test test-sanitize check-header check-kernel debug clean help version config uncrustify
 
 # Help target
 help:
@@ -170,6 +197,7 @@ help:
 	@echo "  test       - Run unit tests and generate test-report.json"
 	@echo "  test-sanitize - Run the unit tests with AddressSanitizer and UndefinedBehaviorSanitizer"
 	@echo "  check-header - Compile a minimal application against HeliOS.h as C and C++"
+	@echo "  check-kernel - Compile the kernel with each set of optional features"
 	@echo "  version   - Sync version from VERSION file to all project files"
 	@echo "  config     - Generate uncrustify helios.cfg from defaults.cfg"
 	@echo "  uncrustify - Format all source and driver files with uncrustify"
