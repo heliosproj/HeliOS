@@ -102,7 +102,7 @@ Return_t __MemoryInit__(void) {
 Return_t __MemoryRegionInit__(volatile MemoryRegion_t *region_) {
   FUNCTION_ENTER;
   BlockHeader_t *first = null;
-  if(__PointerIsNotNull__(region_)) {
+  if(__PointerIsNotNull__(region_) && __IsAligned__((Size_t) region_->mem, CONFIG_MEMORY_ALIGNMENT)) {
     region_->first = (BlockHeader_t *) region_->mem;
     region_->minAvailableEver = MEMORY_REGION_SIZE;
     region_->allocations = 0x0u;
@@ -165,7 +165,7 @@ Return_t __calloc__(volatile MemoryRegion_t *region_, volatile Addr_t **addr_, c
         __AssertOnElse__();
       }
     }
-    if(__PointerIsNotNull__(candidate)) {
+    if(__PointerIsNotNull__(candidate) && __IsAligned__((Size_t) __OffsetBlockHeaderToPointer__(candidate), CONFIG_MEMORY_ALIGNMENT)) {
       if((candidate->size >= requested) && ((candidate->size - requested) >= (ALIGNED_HEADER_SIZE + CONFIG_MEMORY_MINIMUM_BLOCK_SIZE))) {
         next = candidate->next;
         candidate->next = (BlockHeader_t *) (((Byte_t *) candidate) + ALIGNED_HEADER_SIZE + requested);
@@ -179,16 +179,12 @@ Return_t __calloc__(volatile MemoryRegion_t *region_, volatile Addr_t **addr_, c
       candidate->checksum = __checksum__(candidate);
       if(OK(__memset__(__OffsetBlockHeaderToPointer__(candidate), 0x0u, requested))) {
         *addr_ = __OffsetBlockHeaderToPointer__(candidate);
-        if(__IsAligned__((Size_t) *addr_, CONFIG_MEMORY_ALIGNMENT)) {
-          region_->allocations++;
-          available -= requested;
-          if(available < region_->minAvailableEver) {
-            region_->minAvailableEver = available;
-          }
-          __ReturnOk__();
-        } else {
-          __AssertOnElse__();
+        region_->allocations++;
+        available -= requested;
+        if(available < region_->minAvailableEver) {
+          region_->minAvailableEver = available;
         }
+        __ReturnOk__();
       } else {
         __AssertOnElse__();
       }

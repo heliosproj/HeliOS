@@ -316,6 +316,10 @@
  *
  * @warning The alignment value must be a power of 2 (4, 8, 16, etc.)
  *
+ * @note HeliOS aligns its two memory regions to this value with the GCC and
+ * Clang aligned attribute. With a compiler that supports neither, the linker
+ * may place a region off this boundary, and xSystemInit() then fails.
+ *
  * @sa xMemAlloc()
  * @sa CONFIG_MEMORY_MINIMUM_BLOCK_SIZE
  *

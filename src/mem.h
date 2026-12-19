@@ -101,9 +101,19 @@
       Byte_t free;
     } BlockHeader_t;
   #endif
+  #if defined(MEMORY_REGION_ALIGNED)
+    #undef MEMORY_REGION_ALIGNED
+  #endif
+  /* A region is otherwise only as aligned as its struct (1 byte on AVR, 4 on
+   * Cortex-M), and __MemoryRegionInit__() rejects a misaligned region. */
+  #if defined(__GNUC__) || defined(__clang__)
+    #define MEMORY_REGION_ALIGNED __attribute__((aligned(CONFIG_MEMORY_ALIGNMENT)))
+  #else
+    #define MEMORY_REGION_ALIGNED
+  #endif
   #ifndef MEMORYREGION_T_
     #define MEMORYREGION_T_
-    typedef struct MemoryRegion_s {
+    typedef struct MEMORY_REGION_ALIGNED MemoryRegion_s {
       volatile Byte_t mem[MEMORY_REGION_SIZE];
       BlockHeader_t *first;
       HalfWord_t allocations;

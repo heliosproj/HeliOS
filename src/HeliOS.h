@@ -5831,8 +5831,10 @@
    * and varies by platform. This may include timer setup, interrupt
    * configuration, or other hardware-dependent operations.
    *
-   * @note The memory configuration ( ) is validated during initialization.
-   * Invalid configurations will cause initialization to fail.
+   * @note The memory configuration is validated during initialization:
+   * CONFIG_MEMORY_ALIGNMENT must be a power of 2, and both memory regions must
+   * start on a CONFIG_MEMORY_ALIGNMENT boundary. Invalid configurations will
+   * cause initialization to fail.
    *
    * @note Memory allocations (xMemAlloc, xMemFree) can be performed after
    * successful initialization but before the scheduler starts. This is useful
