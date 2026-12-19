@@ -275,6 +275,7 @@
       Byte_t numFATs;
       Word_t sectorsPerFAT;
       Base_t mounted;
+      Word_t clusterCount;
     } Volume_t;
   #endif
   #ifndef FILE_T_
@@ -289,8 +290,10 @@
       Byte_t mode;
       Base_t isOpen;
       Base_t isDirty;
-      Byte_t path[0x100];
-      Word_t parentDirCluster;
+      struct File_s *next;
+      Word_t currentIndex;
+      Word_t entryCluster;
+      Word_t entryOffset;
     } File_t;
   #endif
   #ifndef DIRENTRY_T_
@@ -314,6 +317,7 @@
       Word_t currentCluster;
       HalfWord_t entryIndex;
       Base_t isOpen;
+      Word_t firstCluster;
     } Dir_t;
   #endif
   #ifndef VOLUMEINFO_T_
