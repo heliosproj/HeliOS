@@ -214,6 +214,9 @@ static int ct_scenario_start_with_all_deleted(void);
 static int ct_scenario_give_reads_only_bytes(void);
 static int ct_scenario_create_short_name(void);
 static int ct_scenario_find_short_name(void);
+static int ct_scenario_all_info_many(void);
+static int ct_probe_all_many(void);
+static int ct_heap_is_sound(void);
 
 
 void task_contract_harness(void) {
@@ -911,6 +914,7 @@ static Byte_t *ct_guarded(const Size_t bytes_) {
  * scenario's result (0 = contract held), CT_ISOLATED_CRASHED if the child
  * crashed or ran out of time, or CT_ISOLATED_NOFORK. */
 static int ct_isolated(int (*scenario_)(void)) {
+  FILE *sink = null;
   pid_t pid = 0x0;
   int status = 0x0;
 
@@ -920,6 +924,10 @@ static int ct_isolated(int (*scenario_)(void)) {
   pid = fork();
 
   if(0x0 == pid) {
+    /* The child's own output is of no use and a damaged kernel can assert
+     * without end, so send it nowhere */
+    sink = freopen("/dev/null", "w", stdout);
+    (void) sink;
     (void) alarm(CT_ISOLATED_SECONDS);
     _exit(scenario_());
   }
@@ -3603,6 +3611,16 @@ static void ct_section_count(void) {
 
   unit_end();
 
+
+  /* xTaskGetAllTaskInfo() and xTaskGetAllRunTimeStats() return one entry per
+   * task and the number of entries in a Base_t. With as many tasks as the
+   * kernel lets exist, both must still describe every task exactly once. Run
+   * in a child process because a kernel that gets this wrong writes past the
+   * array it allocated. */
+  unit_begin("xTaskGetAllTaskInfo - one entry per task with many tasks");
+  unit_assert_equal(ct_isolated(ct_scenario_all_info_many), 0x0);
+  unit_end();
+
   return;
 }
 
@@ -5155,4 +5173,107 @@ static int ct_scenario_find_short_name(void) {
   }
 
   return(0x0);
+}
+
+
+/* Create as many tasks as the kernel allows (at most CT_BIG) and check that
+ * xTaskGetAllTaskInfo() and xTaskGetAllRunTimeStats() describe each of them
+ * exactly once */
+static int ct_scenario_all_info_many(void) {
+  Byte_t name[CONFIG_TASK_NAME_BYTES];
+  unsigned long i = 0x0u;
+  unsigned long created = 0x0u;
+
+
+  ct_fresh();
+
+  for(i = 0x0u; i < CT_BIG; i++) {
+    ct_name_num(name, 'Y', i);
+    ctHandles[i] = null;
+
+    if(ERROR(xTaskCreate(&ctHandles[i], name, ct_task, null))) {
+      break;
+    }
+
+    created++;
+  }
+
+  if(0x0u == created) {
+    return(0x2);
+  }
+
+  if(created > (unsigned long) CT_BASE_MAX) {
+    /* More tasks exist than a Base_t count can report, so no answer can be
+     * right. Ask anyway and then probe the heap, to tell a wrong count (3)
+     * from one that also wrote past the array it returned (6 for the task
+     * information, 7 for the run time statistics). */
+    return(ct_probe_all_many());
+  }
+
+  if(0x0u != ct_check_all_info(ctHandles, created)) {
+    return(0x4);
+  }
+
+  if(0x0u != ct_check_all_stats(ctHandles, created)) {
+    return(0x5);
+  }
+
+  return(0x0);
+}
+
+
+/* Whether the heap still hands out, and takes back, a block of every size up
+ * to a quarter of the memory region */
+static int ct_heap_is_sound(void) {
+  volatile Addr_t *block = null;
+  Size_t size = 0x0u;
+
+
+  for(size = 0x10u; size <= (Size_t) (CONFIG_MEMORY_REGION_SIZE / 0x4u); size *= 0x2u) {
+    block = null;
+
+    if(ERROR(xMemAlloc(&block, size)) || (null == block)) {
+      return(0x0);
+    }
+
+    if(ERROR(xMemFree(block))) {
+      return(0x0);
+    }
+  }
+
+  return(0x1);
+}
+
+
+/* With more tasks than a Base_t can count: ask for every task's information
+ * and run time statistics, then check that the heap survived each call */
+static int ct_probe_all_many(void) {
+  TaskInfo_t *info = null;
+  TaskRunTimeStats_t *stats = null;
+  Base_t tasks = 0x0u;
+
+
+  if(0x0 == ct_heap_is_sound()) {
+    return(0x8);
+  }
+
+  if(OK(xTaskGetAllTaskInfo(&info, &tasks)) && (null != info)) {
+    (void) xMemFree(info);
+  }
+
+  if(0x0 == ct_heap_is_sound()) {
+    return(0x6);
+  }
+
+  tasks = 0x0u;
+
+  if(OK(xTaskGetAllRunTimeStats(&stats, &tasks)) && (null != stats)) {
+    (void) xMemFree(stats);
+  }
+
+  if(0x0 == ct_heap_is_sound()) {
+    return(0x7);
+  }
+
+  return(0x3);
 }
