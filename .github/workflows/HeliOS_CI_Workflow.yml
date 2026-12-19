@@ -14,6 +14,7 @@ name: HeliOS CI
 
 # One pipeline for every push and pull request:
 #   host       - unit tests (also under the sanitizers), public header check and Cppcheck on Linux
+#   format     - Uncrustify formatting, committed back to develop on a push to develop
 #   docs       - the developer's guide PDF, committed back to develop on a push to develop
 #   platformio - the bundled examples built for Arduino, STM32, Teensy and ESP8266 boards
 
@@ -92,9 +93,85 @@ jobs:
             cut -d'|' -f1 cppcheck.txt | sort | uniq -c | awk '{print "| " $2 " | " $1 " |"}'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # Formats src, drivers and test with make uncrustify. On a push to develop the
+  # changes are tested and committed; on other branches and pull requests they
+  # are only reported.
+  format:
+    name: Source formatting
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      # The version that generated extras/uncrustify/defaults.cfg. Other
+      # versions do not know some of its options and can format differently.
+      UNCRUSTIFY_VERSION: 0.81.0
+    steps:
+      - name: Check out HeliOS
+        uses: actions/checkout@v7
+
+      - name: Restore Uncrustify
+        id: uncrustify
+        uses: actions/cache@v6
+        with:
+          path: ~/uncrustify
+          key: uncrustify-${{ env.UNCRUSTIFY_VERSION }}-${{ runner.os }}-ubuntu-24.04
+
+      - name: Build Uncrustify
+        if: steps.uncrustify.outputs.cache-hit != 'true'
+        run: |
+          git clone --quiet --depth 1 --branch "uncrustify-${UNCRUSTIFY_VERSION}" \
+            https://github.com/uncrustify/uncrustify.git "$RUNNER_TEMP/uncrustify-src"
+          cmake -S "$RUNNER_TEMP/uncrustify-src" -B "$RUNNER_TEMP/uncrustify-build" \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/uncrustify"
+          cmake --build "$RUNNER_TEMP/uncrustify-build" --parallel
+          cmake --install "$RUNNER_TEMP/uncrustify-build"
+
+      - name: Format the sources
+        id: format
+        run: |
+          export PATH="$HOME/uncrustify/bin:$PATH"
+          uncrustify --version
+          make uncrustify
+          if git diff --quiet; then
+            echo "The sources are already formatted."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          git diff --name-only | while read -r file; do
+            echo "::notice file=${file},title=Uncrustify::make uncrustify changes this file"
+          done
+          {
+            echo "### Uncrustify"
+            echo
+            echo '```'
+            git diff --stat
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Test the formatted sources
+        if: steps.format.outputs.changed == 'true'
+        run: |
+          make
+          make test
+          make check-kernel
+
+      - name: Commit the formatting to develop
+        if: steps.format.outputs.changed == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        run: |
+          git fetch --quiet --depth=1 origin develop
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::warning title=Uncrustify::develop moved during this run, so the formatting was not committed. The next run formats it."
+            exit 0
+          fi
+          git config user.name 'Manny Peterson'
+          git config user.email '12462046+MannyPeterson@users.noreply.github.com'
+          git commit --quiet -am "HeliOS CI Workflow"
+          git push origin HEAD:develop
+
   docs:
     name: Developer's guide PDF
-    needs: host
+    needs: [host, format]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -165,9 +242,18 @@ jobs:
           name: HeliOS_Developers_Guide
           path: temp/latex/refman.pdf
 
+      # The format job may have committed to develop already, so the PDF goes on
+      # top of the latest develop, unless a newer commit changed what the PDF is
+      # built from; the next run commits that one.
       - name: Commit the PDF to develop
         if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
         run: |
+          git fetch --quiet --depth=1 origin develop
+          if ! git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- src/HeliOS.h src/config.h VERSION extras/HeliOS_OG_Logo_Light.png; then
+            echo "::warning title=Developer's guide::A newer commit on develop changed the guide's sources, so this PDF was not committed. The next run commits it."
+            exit 0
+          fi
+          git checkout --quiet FETCH_HEAD
           cp temp/latex/refman.pdf doc/HeliOS_Developers_Guide.pdf
           git config user.name 'Manny Peterson'
           git config user.email '12462046+MannyPeterson@users.noreply.github.com'
