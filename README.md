@@ -83,7 +83,7 @@ HeliOS 0.5.0 focuses on capability, portability, and developer experience.
 - Memory revamp: variable‑sized allocator, better alignment, richer stats
 - Object validity flags across kernel types for runtime safety
 - More Arduino cores: megaAVR (Nano Every), Renesas (Uno R4) and Mbed (Nano 33 BLE, Nano RP2040 Connect, Portenta H7)
-- New CI workflows and expanded harness‑based testing
+- One CI pipeline: unit tests, static analysis, and example builds on Arduino, STM32, Teensy and ESP8266 boards
 - Documentation and templates refreshed across the project
 
 ## Upgrading from 0.4.x

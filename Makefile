@@ -126,7 +126,6 @@ version:
 	sed -i "s/#define OS_PATCH_VERSION_NO 0x[0-9a-fA-F]*u \/\* [0-9]* \*\//#define OS_PATCH_VERSION_NO $$PATCH_HEX \/\* $$PATCH \*\//" src/defines.h && echo "✓ src/defines.h (PATCH)"; \
 	sed -i "s/\"version\":\"[^\"]*\"/\"version\":\"$$VERSION\"/" library.json && echo "✓ library.json"; \
 	sed -i "s/^version=.*/version=$$VERSION/" library.properties && echo "✓ library.properties"; \
-	sed -i "s/PROJECT_NUMBER = Kernel [0-9.]*'/PROJECT_NUMBER = Kernel $$VERSION'/" .github/workflows/HeliOS_CI_Workflow.yml && echo "✓ .github/workflows/HeliOS_CI_Workflow.yml"; \
 
 # Uncrustify configuration target
 config:

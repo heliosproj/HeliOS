@@ -1,158 +1,274 @@
-name: HeliOS CI Workflow
+name: HeliOS CI
+
+# One pipeline for every push and pull request:
+#   host       - unit tests, public header check and Cppcheck on Linux
+#   docs       - the developer's guide PDF, committed back to develop on a push to develop
+#   platformio - the bundled examples built for Arduino, STM32, Teensy and ESP8266 boards
 
 on:
-
   push:
-    branches: [ develop ]
   pull_request:
-    branches: [ develop ]
-
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  build-test-doc: 
-    runs-on: ubuntu-22.04
-
+  host:
+    name: Unit tests and static analysis
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout HeliOS...
-        uses: actions/checkout@v3
+      - name: Check out HeliOS
+        uses: actions/checkout@v7
 
-      - name: Build HeliOS unit tests...
-        shell: bash
-        run: |
-          cd ${{github.workspace}}
-          make
+      - name: Build the unit tests
+        run: make
 
-      - name: Run HeliOS unit tests...
-        shell: bash
-        run: |
-          cd ${{github.workspace}}
-          make test
+      - name: Run the unit tests
+        run: make test
 
-      - name: Check HeliOS.h public header...
-        shell: bash
-        run: |
-          cd ${{github.workspace}}
-          make check-header
+      - name: Check the HeliOS.h public header
+        run: make check-header
 
-      - name: Install Cppcheck...
-        shell: bash
-        run: |
-          sudo apt update
-          sudo apt -y install cppcheck
-      
-      - name: Run Cppcheck...
-        shell: bash
-        run: |
-          cppcheck --quiet --language=c --platform=unix64 --max-ctu-depth=8 --cppcheck-build-dir=${{github.workspace}}/build --template="::{severity} file={file},line={line},col={column}::{message}" --enable=all --std=c89 -DPOSIX_ARCH_OTHER ${{github.workspace}}/src/
+      - name: Upload the unit test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-report
+          path: test/test-report.json
+          if-no-files-found: ignore
 
-      - name: Install Doxygen and LaTeX...
-        shell: bash
+      - name: Install Cppcheck
         run: |
-          sudo apt update
-          sudo apt -y install doxygen-latex
+          sudo apt-get update
+          sudo apt-get install -y cppcheck
 
-      - name: Create Doxygen config...
-        shell: bash
+      # Cppcheck reports but does not fail the build. Errors and warnings become
+      # annotations; style, performance and portability notes stay in the log.
+      - name: Run Cppcheck
         run: |
-          mkdir ${{github.workspace}}/temp          
-          doxygen -g ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^$/d' ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^#.*/d' ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^  .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          sed -i 's/ \+/ /g' ${{github.workspace}}/temp/HeliOS.conf 
-          sed -i '/^PROJECT_NAME .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'PROJECT_NAME = HeliOS' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^PROJECT_NUMBER .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'PROJECT_NUMBER = Kernel 0.5.0' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^PROJECT_LOGO .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'PROJECT_LOGO = ${{github.workspace}}/temp/HeliOS_OG_Logo_Light.png' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^OUTPUT_DIRECTORY .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'OUTPUT_DIRECTORY = ${{github.workspace}}/temp' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^OPTIMIZE_OUTPUT_FOR_C .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'OPTIMIZE_OUTPUT_FOR_C = YES' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^GENERATE_HTML .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'GENERATE_HTML = NO' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^GENERATE_LATEX .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'GENERATE_LATEX = YES' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^COMPACT_LATEX .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'COMPACT_LATEX = YES' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^GENERATE_RTF .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'GENERATE_RTF = NO' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^GENERATE_MAN .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'GENERATE_MAN = NO' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^GENERATE_XML .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'GENERATE_XML = NO' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^REPEAT_BRIEF .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'REPEAT_BRIEF = NO' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^FULL_PATH_NAMES .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'FULL_PATH_NAMES = NO' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^INPUT .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'INPUT = ${{github.workspace}}/src/config.h ${{github.workspace}}/src/HeliOS.h' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^FILE_PATTERNS .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'FILE_PATTERNS = *.h' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^RECURSIVE .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'RECURSIVE = NO' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^CLASS_DIAGRAMS .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'CLASS_DIAGRAMS = NO' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^HAVE_DOT .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'HAVE_DOT = NO' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^PROJECT_BRIEF .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'PROJECT_BRIEF = ' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^SHOW_HEADERFILE .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'SHOW_HEADERFILE = NO' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^SHOW_INCLUDE_FILES .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'SHOW_INCLUDE_FILES = NO' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^QUIET .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'QUIET = NO' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^WARNINGS .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'WARNINGS = YES' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^WARN_LOGFILE .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'WARN_LOGFILE = ' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^INLINE_SOURCES .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'INLINE_SOURCES = NO' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^VERBATIM_HEADERS .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'VERBATIM_HEADERS = NO' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^ENABLE_PREPROCESSING .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'ENABLE_PREPROCESSING = YES' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^DEFINED .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'DEFINED = DOXYGEN_SHOULD_SKIP_THIS' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^ABBREVIATE_BRIEF .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'ABBREVIATE_BRIEF = ' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^MACRO_EXPANSION .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'MACRO_EXPANSION = YES' >> ${{github.workspace}}/temp/HeliOS.conf
-          sed -i '/^PREDEFINED .*/d' ${{github.workspace}}/temp/HeliOS.conf
-          echo 'PREDEFINED = \"DOXYGEN=1\"' >> ${{github.workspace}}/temp/HeliOS.conf
-          sort -o ${{github.workspace}}/temp/HeliOS.conf ${{github.workspace}}/temp/HeliOS.conf
-          cat ${{github.workspace}}/temp/HeliOS.conf
+          mkdir -p build/cppcheck
+          cppcheck --quiet --language=c --platform=unix64 --max-ctu-depth=8 --enable=all --std=c89 \
+            --suppress=missingIncludeSystem --cppcheck-build-dir=build/cppcheck -DPOSIX_ARCH_OTHER \
+            --template='{severity}|{file}|{line}|{column}|{message}' src/ 2> cppcheck.txt
+          awk -F'|' '{
+              msg = $5; for (i = 6; i <= NF; i++) msg = msg "|" $i
+              if ($1 == "error" || $1 == "warning")
+                printf "::warning file=%s,line=%s,col=%s,title=Cppcheck %s::%s\n", $2, $3, $4, $1, msg
+              else
+                printf "%s:%s:%s: %s: %s\n", $2, $3, $4, $1, msg
+            }' cppcheck.txt
+          {
+            echo "### Cppcheck"
+            echo
+            echo "| Severity | Findings |"
+            echo "|---|---|"
+            cut -d'|' -f1 cppcheck.txt | sort | uniq -c | awk '{print "| " $2 " | " $1 " |"}'
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Resize HeliOS logo...
-        shell: bash
-        run: |
-          convert -resize 1600 ${{github.workspace}}/extras/HeliOS_OG_Logo_Light.png ${{github.workspace}}/temp/HeliOS_OG_Logo_Light.png
+  docs:
+    name: Developer's guide PDF
+    needs: host
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out HeliOS
+        uses: actions/checkout@v7
 
-      - name: Generate LaTeX...
-        shell: bash
+      - name: Install Doxygen, LaTeX and ImageMagick
         run: |
-          doxygen ${{github.workspace}}/temp/HeliOS.conf
-          sed -i 's~^\\begin{center}\%~\\begin{center}\%\n\\includegraphics{HeliOS_OG_Logo_Light.png}\\\\\n\\vspace*{1cm}~' ${{github.workspace}}/temp/latex/refman.tex
-          sed -i 's~Generated by Doxygen [0123456789]*.[0123456789]*.[0123456789]*~HeliOS Developer\x27s Guide~' ${{github.workspace}}/temp/latex/refman.tex
-          sed -i 's~Generated by Doxygen~(C)Copyright 2020-2026 Manny Peterson~' ${{github.workspace}}/temp/latex/refman.tex
+          sudo apt-get update
+          sudo apt-get install -y doxygen-latex imagemagick
 
-      - name: Generate PDF from LaTeX...
-        shell: bash
+      # Doxygen keeps the last value it reads for a setting, so these lines
+      # override the generated defaults.
+      - name: Create the Doxygen configuration
         run: |
-          cd ${{github.workspace}}/temp/latex
-          make
-          cd ${{github.workspace}}
+          mkdir -p temp
+          doxygen -g temp/HeliOS.conf > /dev/null
+          cat >> temp/HeliOS.conf <<EOF
+          PROJECT_NAME = HeliOS
+          PROJECT_NUMBER = Kernel $(tr -d '[:space:]' < VERSION)
+          PROJECT_BRIEF =
+          PROJECT_LOGO = ${GITHUB_WORKSPACE}/temp/HeliOS_OG_Logo_Light.png
+          OUTPUT_DIRECTORY = ${GITHUB_WORKSPACE}/temp
+          INPUT = ${GITHUB_WORKSPACE}/src/config.h ${GITHUB_WORKSPACE}/src/HeliOS.h
+          FILE_PATTERNS = *.h
+          RECURSIVE = NO
+          OPTIMIZE_OUTPUT_FOR_C = YES
+          GENERATE_HTML = NO
+          GENERATE_LATEX = YES
+          COMPACT_LATEX = YES
+          GENERATE_RTF = NO
+          GENERATE_MAN = NO
+          GENERATE_XML = NO
+          REPEAT_BRIEF = NO
+          ABBREVIATE_BRIEF =
+          FULL_PATH_NAMES = NO
+          SHOW_HEADERFILE = NO
+          SHOW_INCLUDE_FILES = NO
+          INLINE_SOURCES = NO
+          VERBATIM_HEADERS = NO
+          CLASS_GRAPH = TEXT
+          HAVE_DOT = NO
+          QUIET = NO
+          WARNINGS = YES
+          WARN_LOGFILE =
+          ENABLE_PREPROCESSING = YES
+          MACRO_EXPANSION = YES
+          PREDEFINED = \"DOXYGEN=1\"
+          EOF
 
-      - name: Push PDF to repository...
-        if: github.event_name != 'pull_request'
-        shell: bash
+      - name: Resize the HeliOS logo
+        run: convert -resize 1600 extras/HeliOS_OG_Logo_Light.png temp/HeliOS_OG_Logo_Light.png
+
+      - name: Generate LaTeX
         run: |
-          cp ${{github.workspace}}/temp/latex/refman.pdf ${{github.workspace}}/doc/HeliOS_Developers_Guide.pdf
-          git config --global user.name 'Manny Peterson'
-          git config --global user.email '12462046+MannyPeterson@users.noreply.github.com'
-          git add ${{github.workspace}}/doc/HeliOS_Developers_Guide.pdf
+          doxygen temp/HeliOS.conf
+          sed -i 's~^\\begin{center}\%~\\begin{center}\%\n\\includegraphics{HeliOS_OG_Logo_Light.png}\\\\\n\\vspace*{1cm}~' temp/latex/refman.tex
+          sed -i 's~Generated by Doxygen [0123456789]*.[0123456789]*.[0123456789]*~HeliOS Developer\x27s Guide~' temp/latex/refman.tex
+          sed -i 's~Generated by Doxygen~(C)Copyright 2020-2026 Manny Peterson~' temp/latex/refman.tex
+
+      - name: Generate the PDF
+        run: make -C temp/latex
+
+      - name: Upload the PDF
+        uses: actions/upload-artifact@v7
+        with:
+          name: HeliOS_Developers_Guide
+          path: temp/latex/refman.pdf
+
+      - name: Commit the PDF to develop
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        run: |
+          cp temp/latex/refman.pdf doc/HeliOS_Developers_Guide.pdf
+          git config user.name 'Manny Peterson'
+          git config user.email '12462046+MannyPeterson@users.noreply.github.com'
+          git add doc/HeliOS_Developers_Guide.pdf
+          if git diff --cached --quiet; then
+            echo "The developer's guide is unchanged."
+            exit 0
+          fi
           git commit -m "HeliOS CI Workflow"
-          git push
+          git push origin HEAD:develop
+
+  platformio:
+    name: PlatformIO ${{ matrix.name }}
+    runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Arduino AVR
+            id: avr
+            boards: uno nanoatmega328new megaatmega2560 leonardo
+          - name: Arduino megaAVR
+            id: megaavr
+            boards: nano_every uno_wifi_rev2
+          - name: Arduino SAM and SAMD
+            id: sam
+            boards: due zero nano_33_iot mkrwifi1010
+          - name: Arduino Uno R4
+            id: renesas
+            boards: uno_r4_minima uno_r4_wifi
+          - name: Arduino Mbed
+            id: mbed
+            boards: nano33ble nanorp2040connect pico portenta_h7_m7
+          - name: STM32
+            id: stm32
+            boards: nucleo_f767zi nucleo_f411re nucleo_l476rg nucleo_g071rb bluepill_f103c8
+          - name: Teensy
+            id: teensy
+            boards: teensy41 teensy36 teensy31 teensylc
+          - name: ESP8266
+            id: esp8266
+            boards: nodemcuv2 d1_mini
+          - name: Arduino Uno on Windows
+            id: windows
+            os: windows-latest
+            boards: uno
+          - name: Arduino Uno on macOS
+            id: macos
+            os: macos-latest
+            boards: uno
+    steps:
+      - name: Check out HeliOS
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Cache PlatformIO downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/.cache
+          key: pio-${{ runner.os }}-${{ matrix.id }}-v1
+
+      - name: Install PlatformIO Core
+        run: pip install --upgrade platformio
+
+      # Builds every example for every board in the group. A board whose static
+      # RAM use exceeds its RAM fails the job: PlatformIO links such firmware
+      # without complaint, but it cannot run.
+      - name: Build the examples for ${{ matrix.boards }}
+        shell: python
+        env:
+          BOARDS: ${{ matrix.boards }}
+          PYTHONUTF8: '1'
+        run: |
+          import os, re, subprocess, sys
+          from pathlib import Path
+
+          boards = os.environ["BOARDS"].split()
+          examples = sorted(p for p in Path("examples").iterdir() if p.is_dir())
+          rows, failures = [], 0
+          for example in examples:
+              command = ["pio", "ci", "--lib=."] + ["--board=" + b for b in boards] + [str(example)]
+              print("::group::" + example.name, flush=True)
+              run = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+              print(run.stdout, flush=True)
+              print("::endgroup::", flush=True)
+              output = re.sub(r"\x1b\[[0-9;]*m", "", run.stdout)
+              # pio ci prints a per-board table only when it builds more than one board.
+              status = dict(re.findall(r"^(\S+)\s+(SUCCESS|FAILED)\s", output, re.M))
+              if len(boards) == 1 and boards[0] not in status:
+                  status[boards[0]] = "SUCCESS" if run.returncode == 0 else "FAILED"
+              if run.returncode != 0 and all(status.get(b) == "SUCCESS" for b in boards):
+                  status = {}
+              ram, board = {}, None
+              for line in output.splitlines():
+                  started = re.match(r"Processing (\S+) ", line)
+                  if started:
+                      board = started.group(1)
+                  used = re.match(r"RAM:.*\(used (\d+) bytes from (\d+) bytes\)", line)
+                  if used and board:
+                      ram[board] = (int(used.group(1)), int(used.group(2)))
+              for b in boards:
+                  used, total = ram.get(b, (None, None))
+                  if status.get(b) != "SUCCESS":
+                      result = "build failed"
+                      print("::error title=%s on %s::The build failed" % (example.name, b))
+                  elif used is not None and used > total:
+                      result = "RAM overflow"
+                      print("::error title=%s on %s::Static RAM use is %d bytes, more than the board's %d" % (example.name, b, used, total))
+                  else:
+                      result = "ok"
+                  failures += result != "ok"
+                  rows.append("| %s | %s | %s | %s |" % (example.name, b, result, "%d / %d" % (used, total) if used is not None else "not reported"))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("### %s\n\n| Example | Board | Result | Static RAM (bytes) |\n|---|---|---|---|\n" % os.environ["BOARDS"])
+              summary.write("\n".join(rows) + "\n")
+          sys.exit(1 if failures else 0)
