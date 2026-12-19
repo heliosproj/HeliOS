@@ -590,6 +590,9 @@ static void test_byte_compare_edge_cases(void) {
     0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55,
     0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55
   };
+  Byte_t large1[256];
+  Byte_t large2[256];
+  Word_t i;
 
   unit_print("--- Section 4.2: __ByteCompare__ Edge Cases ---");
 
@@ -620,10 +623,6 @@ static void test_byte_compare_edge_cases(void) {
 
   /* Test 4.2.6: Large comparison */
   unit_begin("__ByteCompare__ - Large byte sequence");
-  Byte_t large1[256];
-  Byte_t large2[256];
-  Word_t i;
-
   for(i = 0x0u; i < BYTE_CMP_LEN_LARGE; i++) {
     large1[i] = (Byte_t) (i & 0xFFu);
     large2[i] = (Byte_t) (i & 0xFFu);
@@ -828,6 +827,8 @@ static void test_convert_to_fat83_null_pointers(void) {
 static void test_cluster_to_sector_basic(void) {
   Volume_t vol;
   Word_t sector;
+  Word_t testCluster;
+  Word_t expectedSector;
 
   unit_print("--- Section 6.1: __ClusterToSector__ Basic Tests ---");
 
@@ -865,8 +866,8 @@ static void test_cluster_to_sector_basic(void) {
 
   /* Test 6.1.5: Verify formula - dataStartSector + ((cluster - 2) * sectorsPerCluster) */
   unit_begin("__ClusterToSector__ - Verify calculation formula");
-  Word_t testCluster = 50;
-  Word_t expectedSector = vol.dataStartSector + ((testCluster - 2) * vol.sectorsPerCluster);
+  testCluster = 50;
+  expectedSector = vol.dataStartSector + ((testCluster - 2) * vol.sectorsPerCluster);
   sector = __ClusterToSector__(&vol, testCluster);
   unit_assert_equal(sector, expectedSector);
   unit_end();
@@ -929,6 +930,9 @@ static void test_cluster_to_sector_configurations(void) {
 
 
 static void test_cluster_to_sector_null_pointer(void) {
+  Volume_t vol;
+  Word_t sector;
+
   unit_print("--- Section 6.3: __ClusterToSector__ Null Pointer Tests ---");
 
   /* Test 6.3.1: Null volume pointer */
@@ -938,8 +942,6 @@ static void test_cluster_to_sector_null_pointer(void) {
 
   /* Test 6.3.2: Valid volume for reference */
   unit_begin("__ClusterToSector__ - Valid volume pointer (reference test)");
-  Volume_t vol;
-  Word_t sector;
   vol.sectorsPerCluster = TEST_SECTORS_PER_CLUSTER_8;
   vol.dataStartSector = 544; /* 32 + (2 * 256) */
   sector = __ClusterToSector__(&vol, TEST_CLUSTER_FIRST_DATA);
@@ -1009,7 +1011,6 @@ static void test_mount_state_basic(void) {
 
 
 static void test_mount_state_multiple_devices(void) {
-  Base_t isMounted;
   Return_t result;
 
   unit_print("--- Section 7.2: Mount State Multiple Devices ---");

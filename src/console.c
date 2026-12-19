@@ -89,6 +89,7 @@
     }
     FUNCTION_EXIT;
   }
+  /* Returns 0x0u if equal, 0x1u if s1_ is greater and 0xFFu (-1 as an unsigned Base_t) if s1_ is less. */
   Base_t __strncmp__(const Byte_t *s1_, const Byte_t *s2_, const Size_t size_) {
     Size_t i = 0x0u;
     if(__PointerIsNull__(s1_) || __PointerIsNull__(s2_) || (0x0u == size_)) {
@@ -96,14 +97,14 @@
     }
     while((i < size_) && (CHAR_NULL != s1_[i]) && (CHAR_NULL != s2_[i])) {
       if(s1_[i] != s2_[i]) {
-        return ((s1_[i] < s2_[i]) ? -0x1 : 0x1);
+        return ((s1_[i] < s2_[i]) ? 0xFFu : 0x1u);
       }
       i++;
     }
     if((i < size_) && (s1_[i] == s2_[i])) {
       return (0x0u);
     }
-    return ((i < size_) ? ((s1_[i] < s2_[i]) ? -0x1 : 0x1) : 0x0u);
+    return ((i < size_) ? ((s1_[i] < s2_[i]) ? 0xFFu : 0x1u) : 0x0u);
   }
   Return_t __strcat__(Byte_t *dest_, const Byte_t *src_, const Size_t size_) {
     FUNCTION_ENTER;

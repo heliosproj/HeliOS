@@ -1180,6 +1180,7 @@ static void test_watchdog_timer_comprehensive(void) {
  * ============================================================================
  */
 void task_harness_task(Task_t *task_, TaskParm_t *parm_) {
+  (void) parm_;
   xTaskNotifyStateClear(task_);
   xTaskSuspendAll();
 
@@ -1188,6 +1189,8 @@ void task_harness_task(Task_t *task_, TaskParm_t *parm_) {
 
 
 void task_harness_task2(Task_t *task_, TaskParm_t *parm_) {
+  (void) task_;
+  (void) parm_;
   sleep(TASK_WAIT_SECONDS);
   xTaskSuspendAll();
 

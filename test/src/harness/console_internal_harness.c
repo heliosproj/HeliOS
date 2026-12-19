@@ -213,14 +213,14 @@ static void test_strlen_edge_cases(void) {
   Size_t len;
   Byte_t longString[256];
   Size_t i;
+  Byte_t nullOnly[1] = {
+    '\0'
+  };
 
   unit_print("--- Section 1.2: __strnlen__ Edge Cases ---");
 
   /* Test 1.2.1: String with only null terminator */
   unit_begin("__strnlen__ - Only null terminator");
-  Byte_t nullOnly[1] = {
-    '\0'
-  };
   len = __strnlen__(nullOnly, 1);
   unit_assert_equal(len, 0);
   unit_end();
@@ -560,6 +560,9 @@ static void test_strcmp_basic(void) {
 
 static void test_strcmp_edge_cases(void) {
   Base_t cmp;
+  Byte_t long1[128];
+  Byte_t long2[128];
+  Size_t i;
 
   unit_print("--- Section 4.2: __strncmp__ Edge Cases ---");
 
@@ -595,10 +598,6 @@ static void test_strcmp_edge_cases(void) {
 
   /* Test 4.2.6: Very long strings */
   unit_begin("__strncmp__ - Very long equal strings");
-  Byte_t long1[128];
-  Byte_t long2[128];
-  Size_t i;
-
   for(i = 0; i < 127; i++) {
     long1[i] = 'x';
     long2[i] = 'x';
@@ -804,6 +803,7 @@ static void test_strcat_basic(void) {
 
 static void test_strcat_edge_cases(void) {
   Byte_t dest[TEST_BUFFER_SIZE_SMALL];
+  Byte_t fullDest[5];
   Return_t result;
 
   unit_print("--- Section 6.2: __strcat__ Edge Cases ---");
@@ -832,7 +832,6 @@ static void test_strcat_edge_cases(void) {
 
   /* Test 6.2.4: Destination already at max */
   unit_begin("__strcat__ - Destination already at max length");
-  Byte_t fullDest[5];
   __strcpy__(fullDest, (const Byte_t *) "1234", 5); /* Exactly 4 chars + null */
   result = __strcat__(fullDest, (const Byte_t *) "x", 5);
   unit_assert_ok(result); /* Succeeds but appends nothing */
@@ -1145,6 +1144,7 @@ static void test_path_join_basic(void) {
 
 static void test_path_join_edge_cases(void) {
   Byte_t dest[TEST_PATH_BUFFER_SIZE];
+  Byte_t smallDest[10];
   Return_t result;
 
   unit_print("--- Section 9.2: __path_join__ Edge Cases ---");
@@ -1177,7 +1177,6 @@ static void test_path_join_edge_cases(void) {
 
   /* Test 9.2.5: Result too long for buffer */
   unit_begin("__path_join__ - Result too long for buffer");
-  Byte_t smallDest[10];
   result = __path_join__(smallDest, (const Byte_t *) "/very/long/base/path", (const Byte_t *) "and/more/path", 10, 21, 14);
   unit_assert_not_ok(result);
   unit_end();
@@ -1480,6 +1479,7 @@ static void test_path_dirname_basic(void) {
 
 static void test_path_dirname_edge_cases(void) {
   Byte_t dest[TEST_PATH_BUFFER_SIZE];
+  Byte_t smallDest[5];
   Return_t result;
 
   unit_print("--- Section 12.2: __path_dirname__ Edge Cases ---");
@@ -1506,7 +1506,6 @@ static void test_path_dirname_edge_cases(void) {
 
   /* Test 12.2.4: Buffer too small */
   unit_begin("__path_dirname__ - Buffer too small");
-  Byte_t smallDest[5];
   result = __path_dirname__(smallDest, (const Byte_t *) "/home/user/very/long/path", 5, 26);
   unit_assert_not_ok(result); /* Should fail */
   unit_end();
@@ -1593,6 +1592,7 @@ static void test_path_basename_basic(void) {
 
 static void test_path_basename_edge_cases(void) {
   Byte_t dest[TEST_PATH_BUFFER_SIZE];
+  Byte_t smallDest[5];
   Return_t result;
 
   unit_print("--- Section 13.2: __path_basename__ Edge Cases ---");
@@ -1627,7 +1627,6 @@ static void test_path_basename_edge_cases(void) {
 
   /* Test 13.2.5: Buffer too small */
   unit_begin("__path_basename__ - Buffer too small");
-  Byte_t smallDest[5];
   result = __path_basename__(smallDest, (const Byte_t *) "/very_long_filename.txt", 5, 24);
   unit_assert_not_ok(result); /* Should fail */
   unit_end();
@@ -1720,7 +1719,6 @@ static void test_non_null_terminated_strings(void) {
   Return_t result;
   Byte_t *ptr;
   Size_t i;
-  Base_t detected_overrun;
 
   unit_print("=== SECTION 14: NON-NULL-TERMINATED STRING TESTS ===");
   unit_print("=== CRITICAL: Testing buffer overrun detection ===");

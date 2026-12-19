@@ -69,7 +69,7 @@ void memory_harness(void) {
   Size_t size3 = 256;
   Size_t sizes[100];
   Size_t retrieved_size = 0;
-  Size_t i, j;
+  Size_t i;
   Size_t total_allocated = 0;
   Size_t used_memory = 0;
   Size_t used_before = 0;

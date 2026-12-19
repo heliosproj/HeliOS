@@ -39,6 +39,7 @@ Return_t TO_FUNCTION(DEVICE_NAME, _self_register)(void) {
 }
 Return_t TO_FUNCTION(DEVICE_NAME, _init)(Device_t *device_) {
   FUNCTION_ENTER;
+  (void) device_;
   state.currentPosition = 0x0u;
   state.bytesRead = 0x0u;
   state.bytesWritten = 0x0u;
@@ -51,6 +52,7 @@ Return_t TO_FUNCTION(DEVICE_NAME, _init)(Device_t *device_) {
 }
 Return_t TO_FUNCTION(DEVICE_NAME, _config)(Device_t *device_, Size_t *size_, Addr_t *config_) {
   FUNCTION_ENTER;
+  (void) device_;
   if(__PointerIsNotNull__(config_) && __PointerIsNotNull__(size_)) {
     Byte_t command = *(Byte_t *) config_;
     if(BLOCK_IO_CMD_SET_REQUEST == command) {
@@ -118,6 +120,7 @@ Return_t TO_FUNCTION(DEVICE_NAME, _read)(Device_t *device_, Size_t *size_, Addr_
   FUNCTION_ENTER;
   Byte_t *buffer = null;
   Size_t bytesToRead = 0x0u;
+  (void) device_;
   if(__ValidateBufferParams__(size_, data_)) {
     if(OK(__ValidateAndTruncateSize__(*size_, &bytesToRead))) {
       if(OK(__KernelAllocateMemory__((volatile Addr_t **) &buffer, bytesToRead))) {
@@ -140,6 +143,7 @@ Return_t TO_FUNCTION(DEVICE_NAME, _read)(Device_t *device_, Size_t *size_, Addr_
 Return_t TO_FUNCTION(DEVICE_NAME, _write)(Device_t *device_, Size_t *size_, Addr_t *data_) {
   FUNCTION_ENTER;
   Size_t bytesToWrite = 0x0u;
+  (void) device_;
   if(__ValidateBufferParams__(size_, data_)) {
     if(OK(__ValidateAndTruncateSize__(*size_, &bytesToWrite))) {
       __memcpy__(&ramdisk[state.currentPosition], data_, bytesToWrite);
@@ -156,6 +160,7 @@ Return_t TO_FUNCTION(DEVICE_NAME, _write)(Device_t *device_, Size_t *size_, Addr
 }
 Return_t TO_FUNCTION(DEVICE_NAME, _simple_read)(Device_t *device_, Byte_t *data_) {
   FUNCTION_ENTER;
+  (void) device_;
   if(__PointerIsNotNull__(data_)) {
     if(state.currentPosition < CONFIG_RAMDISK_SIZE_BYTES) {
       *data_ = ramdisk[state.currentPosition];
@@ -171,6 +176,7 @@ Return_t TO_FUNCTION(DEVICE_NAME, _simple_read)(Device_t *device_, Byte_t *data_
 }
 Return_t TO_FUNCTION(DEVICE_NAME, _simple_write)(Device_t *device_, Byte_t data_) {
   FUNCTION_ENTER;
+  (void) device_;
   if(state.currentPosition < CONFIG_RAMDISK_SIZE_BYTES) {
     ramdisk[state.currentPosition] = data_;
     __UpdateWriteStats__(0x1u);

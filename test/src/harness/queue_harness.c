@@ -41,7 +41,6 @@ void queue_harness(void) {
   Queue_t *queue3 = null;
   Queue_t *queues[MAX_QUEUES_STRESS];
   QueueMessage_t *message = null;
-  QueueMessage_t *message2 = null;
   Base_t result;
   Base_t length;
   Base_t isEmpty;
