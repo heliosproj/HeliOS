@@ -870,11 +870,11 @@
    * functions, configuration, and metadata.
    *
    * Device Registration Process:
-   * 1. Device driver provides a DRIVERNAME_self_register() function 2.
-   * Application calls xDeviceRegisterDevice() with this function pointer 3.
-   * HeliOS calls the registration function to obtain driver information 4.
-   * Driver is added to the internal device list with its unique ID (UID) 5.
-   * Device becomes available for I/O operations
+   * 1. Device driver provides a DRIVERNAME_self_register() function
+   * 2. Application calls xDeviceRegisterDevice() with this function pointer
+   * 3. HeliOS calls the registration function to obtain driver information
+   * 4. Driver is added to the internal device list with its unique ID (UID)
+   * 5. Device becomes available for I/O operations
    *
    * Device Driver Requirements:
    * - Each driver must have a globally unique identifier (UID)
@@ -1286,11 +1286,12 @@
    * - Custom devices implement application-specific write semantics
    *
    * Data Flow:
-   * 1. Application prepares data in heap-allocated buffer 2. xDeviceWrite()
-   * validates device UID, state, and permissions 3. Data is copied from user
-   * heap to kernel memory 4. Driver's write callback is invoked with kernel
-   * memory 5. Driver performs hardware-specific write operations 6. Driver
-   * returns number of bytes written via size_ parameter
+   * 1. Application prepares data in heap-allocated buffer
+   * 2. xDeviceWrite() validates device UID, state, and permissions
+   * 3. Data is copied from user heap to kernel memory
+   * 4. Driver's write callback is invoked with kernel memory
+   * 5. Driver performs hardware-specific write operations
+   * 6. Driver returns number of bytes written via size_ parameter
    *
    * @warning The data buffer MUST be allocated from the user heap using
    * xMemAlloc(). Stack-allocated buffers or static data will cause memory
@@ -1541,12 +1542,14 @@
    * - Custom devices implement application-specific read semantics
    *
    * Data Flow:
-   * 1. Application calls xDeviceRead() with device UID 2. xDeviceRead()
-   * validates device UID, state, and permissions 3. Driver's read callback is
-   * invoked 4. Driver allocates buffer from heap (via xMemAlloc internally) 5.
-   * Driver fills buffer with data from device 6. Driver returns buffer pointer
-   * and size to HeliOS 7. HeliOS returns buffer to application 8. Application
-   * processes data then MUST free buffer with xMemFree()
+   * 1. Application calls xDeviceRead() with device UID
+   * 2. xDeviceRead() validates device UID, state, and permissions
+   * 3. Driver's read callback is invoked
+   * 4. Driver allocates buffer from heap (via xMemAlloc internally)
+   * 5. Driver fills buffer with data from device
+   * 6. Driver returns buffer pointer and size to HeliOS
+   * 7. HeliOS returns buffer to application
+   * 8. Application processes data then MUST free buffer with xMemFree()
    *
    * @warning The caller is RESPONSIBLE FOR FREEING the returned buffer using
    * xMemFree(). Failing to free the buffer will cause memory leaks. The driver
@@ -1663,10 +1666,10 @@
    * flow control)
    *
    * Typical device initialization sequence:
-   * 1. Register device driver with xDeviceRegisterDevice() 2. Initialize device
-   * with xDeviceInitDevice() 3. Optionally configure device with
-   * xDeviceConfigDevice() 4. Begin I/O operations with xDeviceRead() /
-   * xDeviceWrite()
+   * 1. Register device driver with xDeviceRegisterDevice()
+   * 2. Initialize device with xDeviceInitDevice()
+   * 3. Optionally configure device with xDeviceConfigDevice()
+   * 4. Begin I/O operations with xDeviceRead() / xDeviceWrite()
    *
    * Example 1: Initialize UART device
    * @code
@@ -1796,10 +1799,11 @@
    * - Operational parameters (timeouts, buffer sizes, thresholds)
    *
    * Typical configuration workflow:
-   * 1. Allocate configuration structure with xMemAlloc() 2. Populate structure
-   * with desired settings 3. Call xDeviceConfigDevice() to apply and read back
-   * 4. Verify returned configuration matches expectations 5. Free configuration
-   * structure with xMemFree()
+   * 1. Allocate configuration structure with xMemAlloc()
+   * 2. Populate structure with desired settings
+   * 3. Call xDeviceConfigDevice() to apply and read back
+   * 4. Verify returned configuration matches expectations
+   * 5. Free configuration structure with xMemFree()
    *
    * @warning Configuration data MUST be allocated from user heap via
    * xMemAlloc(). Stack-allocated or static configuration structures will cause
@@ -2922,9 +2926,10 @@
    * - Decoupling hardware drivers from application logic
    *
    * Queue Operation Flow:
-   * 1. Producer task sends message with xQueueSend() 2. Message is stored in
-   * queue if space available 3. Consumer task receives message with
-   * xQueueReceive() 4. Message is removed from queue
+   * 1. Producer task sends message with xQueueSend()
+   * 2. Message is stored in queue if space available
+   * 3. Consumer task receives message with xQueueReceive()
+   * 4. Message is removed from queue
    *
    * @note The limit parameter must be at least CONFIG_QUEUE_MINIMUM_LIMIT
    * (default 5). This ensures reasonable queue capacity and prevents overly
@@ -3577,9 +3582,10 @@
    * that fits within the size limit.
    *
    * Message Sending Process:
-   * 1. Check if queue has space (not full) 2. Copy message data into queue
-   * storage 3. Increment queue message count 4. Return success or failure
-   * immediately (non-blocking)
+   * 1. Check if queue has space (not full)
+   * 2. Copy message data into queue storage
+   * 3. Increment queue message count
+   * 4. Return success or failure immediately (non-blocking)
    *
    * Common Message Patterns:
    * - **Commands**: Single byte command codes (e.g., 0x01 = START, 0x02 = STOP)
@@ -3896,16 +3902,19 @@
    * because message size is variable.
    *
    * Message Receiving Process:
-   * 1. Check if queue has messages (not empty) 2. Allocate QueueMessage_t *
-   * structure from heap 3. Copy oldest message data into structure 4. Remove
-   * message from queue 5. Return message structure to caller 6. Caller
-   * processes message then frees with xMemFree()
+   * 1. Check if queue has messages (not empty)
+   * 2. Allocate QueueMessage_t * structure from heap
+   * 3. Copy oldest message data into structure
+   * 4. Remove message from queue
+   * 5. Return message structure to caller
+   * 6. Caller processes message then frees with xMemFree()
    *
    * Typical Consumer Pattern:
-   * 1. Check if messages are waiting (optional optimization) 2. Call
-   * xQueueReceive() to get message 3. Check return value - success means
-   * message received 4. Process message->message bytes (size is in
-   * message->size) 5. Free message structure with xMemFree()
+   * 1. Check if messages are waiting (optional optimization)
+   * 2. Call xQueueReceive() to get message
+   * 3. Check return value - success means message received
+   * 4. Process message->message bytes (size is in message->size)
+   * 5. Free message structure with xMemFree()
    *
    * @warning The returned message structure is allocated from the heap and MUST
    * be freed by the caller using xMemFree(). Failing to free messages will
@@ -4232,12 +4241,12 @@
    * - Lightweight: Lower overhead than message queues for byte-oriented data
    *
    * Stream Lifecycle:
-   * 1. Create stream with xStreamCreate() (allocates kernel resources) 2.
-   * Producer tasks send bytes with xStreamSend() 3. Consumer tasks receive
-   * bytes with xStreamReceive() 4. Optionally query status with
-   * xStreamBytesAvailable(), xStreamIsEmpty(), xStreamIsFull() 5. Optionally
-   * clear stream with xStreamReset() 6. Delete stream with xStreamDelete() when
-   * no longer needed
+   * 1. Create stream with xStreamCreate() (allocates kernel resources)
+   * 2. Producer tasks send bytes with xStreamSend()
+   * 3. Consumer tasks receive bytes with xStreamReceive()
+   * 4. Optionally query status with xStreamBytesAvailable(), xStreamIsEmpty(), xStreamIsFull()
+   * 5. Optionally clear stream with xStreamReset()
+   * 6. Delete stream with xStreamDelete() when no longer needed
    *
    * Example 1: UART receive buffer
    * @code
@@ -4678,10 +4687,11 @@
    * - **FIFO ordering**: Bytes returned in the order they were sent
    *
    * Typical consumer workflow:
-   * 1. Call xStreamReceive() to get all waiting bytes 2. Check if any bytes
-   * were retrieved (bytes_ > 0) 3. Process the received data 4. Free the
-   * allocated buffer with xMemFree() 5. Repeat as needed for continuous data
-   * flow
+   * 1. Call xStreamReceive() to get all waiting bytes
+   * 2. Check if any bytes were retrieved (bytes_ > 0)
+   * 3. Process the received data
+   * 4. Free the allocated buffer with xMemFree()
+   * 5. Repeat as needed for continuous data flow
    *
    * Example 1: UART receive processing
    * @code
@@ -6210,10 +6220,11 @@
    * controls how frequently they are scheduled for execution.
    *
    * Task Lifecycle:
-   * 1. Create task with xTaskCreate() (starts in TaskStateSuspended) 2.
-   * Optionally set task period with xTaskChangePeriod() 3. Resume task with
-   * xTaskResume() (transitions to TaskStateRunning) 4. Task executes when
-   * scheduler runs 5. Delete task with xTaskDelete() when no longer needed
+   * 1. Create task with xTaskCreate() (starts in TaskStateSuspended)
+   * 2. Optionally set task period with xTaskChangePeriod()
+   * 3. Resume task with xTaskResume() (transitions to TaskStateRunning)
+   * 4. Task executes when scheduler runs
+   * 5. Delete task with xTaskDelete() when no longer needed
    *
    * @warning This function must be called BEFORE xTaskStartScheduler() is
    * invoked. It cannot be called from within a task while the scheduler is
@@ -8706,9 +8717,9 @@
    * xTaskNotificationIsWaiting() to check availability first.
    *
    * **Notification lifecycle:**
-   * 1. Sender calls xTaskNotifyGive() - notification becomes pending 2.
-   * Receiver calls xTaskNotifyTake() - notification is consumed and removed 3.
-   * If no notification pending, xTaskNotifyTake() returns ReturnError
+   * 1. Sender calls xTaskNotifyGive() - notification becomes pending
+   * 2. Receiver calls xTaskNotifyTake() - notification is consumed and removed
+   * 3. If no notification pending, xTaskNotifyTake() returns ReturnError
    *
    * **Common use cases:**
    * - Event-driven processing: Wait for and process notifications from other
@@ -9051,16 +9062,16 @@
    *
    * Supported Event Types:
    * 1. Task Timers: Task wakes when its timer expires (via xTaskResetTimer())
-   * 2. Direct-to-Task Notifications: Task wakes when another task sends a
-   * notification (via xTaskNotifyGive())
+   * 2. Direct-to-Task Notifications: Task wakes when another task sends a notification (via xTaskNotifyGive())
    *
    * Event-Driven Workflow:
-   * 1. Task calls xTaskWait() to enter waiting state 2. Task stops executing
-   * and does not consume CPU 3. Another task or timer triggers an event 4.
-   * Scheduler automatically schedules the waiting task 5. Task executes and
-   * processes the event 6. Task consumes the event (xTaskNotifyTake() or
-   * xTaskNotificationStateClear()) 7. Task automatically returns to waiting
-   * state
+   * 1. Task calls xTaskWait() to enter waiting state
+   * 2. Task stops executing and does not consume CPU
+   * 3. Another task or timer triggers an event
+   * 4. Scheduler automatically schedules the waiting task
+   * 5. Task executes and processes the event
+   * 6. Task consumes the event (xTaskNotifyTake() or xTaskNotificationStateClear())
+   * 7. Task automatically returns to waiting state
    *
    * @note Event-driven tasks are more efficient than polling-based tasks as
    * they only execute when needed, reducing CPU usage and power consumption.
@@ -9363,9 +9374,8 @@
    * not start the scheduler itself; it only changes the scheduler's state flag.
    *
    * This function is used in two scenarios:
-   * 1. After calling xTaskSuspendAll() to re-enable scheduling 2. During system
-   * initialization to set the scheduler to running state before calling
-   * xTaskStartScheduler()
+   * 1. After calling xTaskSuspendAll() to re-enable scheduling
+   * 2. During system initialization to set the scheduler to running state before calling xTaskStartScheduler()
    *
    * Typical Usage Pattern:
    * - Call xTaskSuspendAll() to stop scheduler and regain control
@@ -9426,8 +9436,8 @@
    * - Debug or diagnostic operations that require full control
    *
    * To resume task execution:
-   * 1. Call xTaskResumeAll() to set scheduler state to running 2. Call
-   * xTaskStartScheduler() to re-enter the scheduling loop
+   * 1. Call xTaskResumeAll() to set scheduler state to running
+   * 2. Call xTaskStartScheduler() to re-enter the scheduling loop
    *
    * @warning When the scheduler is suspended, no tasks will execute, including
    * timer tasks and periodic operations. Ensure critical system functions are
@@ -10297,9 +10307,10 @@
    * without race conditions.
    *
    * Typical expiration handling workflow:
-   * 1. Check if timer has expired with xTimerHasTimerExpired() 2. If expired,
-   * perform the timed action 3. Reset the timer with xTimerReset() to clear
-   * expiration and restart timing 4. Repeat the cycle
+   * 1. Check if timer has expired with xTimerHasTimerExpired()
+   * 2. If expired, perform the timed action
+   * 3. Reset the timer with xTimerReset() to clear expiration and restart timing
+   * 4. Repeat the cycle
    *
    * Key characteristics:
    * - **Sticky expiration**: Remains expired until xTimerReset() or
@@ -11008,11 +11019,12 @@
    * xFSMount() before files can be created or accessed.
    *
    * The formatting process:
-   * 1. Validates block device is registered and operational 2. Calculates
-   * optimal FAT32 parameters based on device size 3. Writes boot sector with
-   * filesystem parameters 4. Initializes two file allocation tables (FAT1 and
-   * FAT2 for redundancy) 5. Creates empty root directory 6. Sets volume label
-   * if provided
+   * 1. Validates block device is registered and operational
+   * 2. Calculates optimal FAT32 parameters based on device size
+   * 3. Writes boot sector with filesystem parameters
+   * 4. Initializes two file allocation tables (FAT1 and FAT2 for redundancy)
+   * 5. Creates empty root directory
+   * 6. Sets volume label if provided
    *
    * Common scenarios:
    * - **Initial setup**: Format new RAM disk or flash storage
@@ -11145,11 +11157,12 @@
    * to operate on.
    *
    * Mount process:
-   * 1. Validates block device UID and availability 2. Reads boot sector from
-   * block device 3. Validates FAT32 boot sector signature and parameters 4.
-   * Allocates volume structure in kernel memory 5. Stores filesystem parameters
-   * for subsequent operations 6. Returns volume handle for use in
-   * file/directory operations
+   * 1. Validates block device UID and availability
+   * 2. Reads boot sector from block device
+   * 3. Validates FAT32 boot sector signature and parameters
+   * 4. Allocates volume structure in kernel memory
+   * 5. Stores filesystem parameters for subsequent operations
+   * 6. Returns volume handle for use in file/directory operations
    *
    * Common usage patterns:
    * - **System initialization**: Mount filesystem during startup
@@ -11284,9 +11297,11 @@
    * when the filesystem is no longer needed.
    *
    * Unmount process:
-   * 1. Validates volume handle 2. Flushes any cached filesystem data to block
-   * device 3. Updates FAT tables if necessary 4. Frees volume structure from
-   * kernel memory 5. Invalidates volume handle
+   * 1. Validates volume handle
+   * 2. Flushes any cached filesystem data to block device
+   * 3. Updates FAT tables if necessary
+   * 4. Frees volume structure from kernel memory
+   * 5. Invalidates volume handle
    *
    * Common scenarios:
    * - **System shutdown**: Unmount all volumes before power-off
@@ -11693,10 +11708,11 @@
    * Always close files when finished to prevent data loss and resource leaks.
    *
    * Close process:
-   * 1. Flushes any buffered write data to block device 2. Updates file
-   * directory entry (size, attributes) 3. Updates File Allocation Table if file
-   * size changed 4. Frees file handle from kernel memory 5. Invalidates file
-   * handle
+   * 1. Flushes any buffered write data to block device
+   * 2. Updates file directory entry (size, attributes)
+   * 3. Updates File Allocation Table if file size changed
+   * 4. Frees file handle from kernel memory
+   * 5. Invalidates file handle
    *
    * Common scenarios:
    * - **Normal completion**: Close file after successful read/write operations
@@ -13685,9 +13701,10 @@
    * free resources when finished.
    *
    * Directory reading workflow:
-   * 1. Open directory with xDirOpen() 2. Read entries with xDirRead() in a loop
-   * 3. Optionally rewind with xDirRewind() to re-read 4. Close with xDirClose()
-   * when finished
+   * 1. Open directory with xDirOpen()
+   * 2. Read entries with xDirRead() in a loop
+   * 3. Optionally rewind with xDirRewind() to re-read
+   * 4. Close with xDirClose() when finished
    *
    * Common use cases:
    * - **File listing**: Display all files in a directory
