@@ -25,6 +25,7 @@
   #include "device_harness.h"
   #include "fs_harness.h"
   #include "fs_internal_harness.h"
+  #include "fs_contract_harness.h"
   #include "console_harness.h"
   #include "console_internal_harness.h"
   #include "memory_contract_harness.h"

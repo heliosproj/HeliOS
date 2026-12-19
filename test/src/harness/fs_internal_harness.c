@@ -42,7 +42,7 @@
 #define BYTE_CMP_LEN_ZERO 0x0u
 #define BYTE_CMP_LEN_ONE 0x1u
 #define BYTE_CMP_LEN_SMALL 0x5u
-#define BYTE_CMP_LEN_MEDIUM 0xBu
+#define BYTE_CMP_LEN_PATTERN 0x8u /* strlen("TESTDATA") */
 #define BYTE_CMP_LEN_LARGE 0x100u
 /* Test constants - FAT 8.3 Conversion */
 #define FAT83_NAME_LENGTH 11
@@ -522,17 +522,18 @@ static void test_byte_compare_basic(void) {
 
   /* Test 4.1.1: Identical strings */
   unit_begin("__ByteCompare__ - Identical byte sequences");
-  unit_assert_true(__ByteCompare__(pattern1, pattern2, BYTE_CMP_LEN_MEDIUM));
+  unit_assert_true(__ByteCompare__(pattern1, pattern2, BYTE_CMP_LEN_PATTERN));
   unit_end();
 
-  /* Test 4.1.2: Different at end */
+  /* Test 4.1.2: Different at end - the patterns differ only in their last
+   * character (index 7), which is the last byte compared */
   unit_begin("__ByteCompare__ - Different byte at end");
-  unit_assert_false(__ByteCompare__(pattern1, pattern3, BYTE_CMP_LEN_MEDIUM));
+  unit_assert_false(__ByteCompare__(pattern1, pattern3, BYTE_CMP_LEN_PATTERN));
   unit_end();
 
-  /* Test 4.1.3: Different at start */
+  /* Test 4.1.3: Different at start (index 0) */
   unit_begin("__ByteCompare__ - Different byte at start");
-  unit_assert_false(__ByteCompare__(pattern1, pattern4, BYTE_CMP_LEN_MEDIUM));
+  unit_assert_false(__ByteCompare__(pattern1, pattern4, BYTE_CMP_LEN_PATTERN));
   unit_end();
 
   /* Test 4.1.4: Partial match - compare only matching portion */
@@ -709,17 +710,19 @@ static void test_convert_to_fat83_edge_cases(void) {
   unit_end();
 
   /* Test 5.2.3: Basename truncation (more than 8 chars) */
-  unit_begin("__ConvertToFAT83__ - Basename truncation 'verylongname.txt'");
+  /* HeliOS has no long file name support, so a name that does not fit 8.3
+   * must be refused. Truncating it silently makes "verylongname.txt" and
+   * "verylongnameX.txt" the same file. */
+  unit_begin("__ConvertToFAT83__ - Basename over 8 chars is refused");
   result = __ConvertToFAT83__((const Byte_t *) "verylongname.txt", fat83);
-  unit_assert_ok(result);
-  unit_assert_true(__ByteCompare__(fat83, (const Byte_t *) "VERYLONGTXT", FAT83_NAME_LENGTH));
+  unit_assert_not_ok(result);
   unit_end();
 
-  /* Test 5.2.4: Extension truncation (more than 3 chars) */
-  unit_begin("__ConvertToFAT83__ - Extension truncation 'file.longext'");
+  /* Test 5.2.4: Extension over 3 chars ("file.longext" and "file.lonely"
+   * would otherwise be the same file) */
+  unit_begin("__ConvertToFAT83__ - Extension over 3 chars is refused");
   result = __ConvertToFAT83__((const Byte_t *) "file.longext", fat83);
-  unit_assert_ok(result);
-  unit_assert_true(__ByteCompare__(fat83, (const Byte_t *) "FILE    LON", FAT83_NAME_LENGTH));
+  unit_assert_not_ok(result);
   unit_end();
 
   /* Test 5.2.5: Single character filename */
@@ -730,21 +733,19 @@ static void test_convert_to_fat83_edge_cases(void) {
   unit_end();
 
   /* Test 5.2.6: Multiple dots (use last one) */
-  unit_begin("__ConvertToFAT83__ - Multiple dots 'my.file.txt'");
+  /* Test 5.2.6: An 8.3 name has at most one dot. "MY      TXT" would drop
+   * "file" (so "my.file.txt" and "my.other.txt" collide) and "MY.FILE TXT"
+   * holds a '.', which FAT does not allow in a short name. */
+  unit_begin("__ConvertToFAT83__ - Multiple dots 'my.file.txt' refused");
   result = __ConvertToFAT83__((const Byte_t *) "my.file.txt", fat83);
-  unit_assert_ok(result);
-  /* Should use last dot, so basename is "my.file" (truncated to "MY.FILE" then "MY") */
-  /* and extension is "txt" */
-  unit_assert_true(__ByteCompare__(fat83, (const Byte_t *) "MY      TXT", FAT83_NAME_LENGTH) ||
-    __ByteCompare__(fat83, (const Byte_t *) "MY.FILE TXT", FAT83_NAME_LENGTH));
+  unit_assert_not_ok(result);
   unit_end();
 
-  /* Test 5.2.7: Dot at start (hidden file in Unix) */
-  unit_begin("__ConvertToFAT83__ - Dot at start '.hidden'");
+  /* Test 5.2.7: Dot at start. The base name is empty, which would make
+   * DIR_Name[0] a space - not allowed by the FAT specification. */
+  unit_begin("__ConvertToFAT83__ - Dot at start '.hidden' refused");
   result = __ConvertToFAT83__((const Byte_t *) ".hidden", fat83);
-  unit_assert_ok(result);
-  /* Behavior may vary - basename could be empty or "." */
-  unit_print("Edge case - implementation specific behavior");
+  unit_assert_not_ok(result);
   unit_end();
 
   /* Test 5.2.8: Numbers and special chars */
@@ -1040,11 +1041,13 @@ static void test_mount_state_edge_cases(void) {
   /* Test 7.3.1: Add same device twice */
   unit_begin("Mount State - Add same device twice");
   unit_assert_ok(__AddMountedDevice__(TEST_DEVICE_UID_1));
-  /* Adding same device again - implementation specific behavior */
+  /* A device is either mounted or not: the second add may be refused or be a
+   * no-op, but one removal must leave the device unmounted. */
   result = __AddMountedDevice__(TEST_DEVICE_UID_1);
-  unit_print("Duplicate mount - implementation specific behavior");
-  /* Device should still be mounted regardless */
+  (void) result;
   unit_assert_true(__IsDeviceMounted__(TEST_DEVICE_UID_1));
+  unit_assert_ok(__RemoveMountedDevice__(TEST_DEVICE_UID_1));
+  unit_assert_false(__IsDeviceMounted__(TEST_DEVICE_UID_1));
   unit_end();
 
   /* Cleanup and restart */

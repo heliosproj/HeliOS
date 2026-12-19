@@ -103,6 +103,7 @@ extern void __FSStateClear__(void);
 extern void __BlockDeviceStateClear__(void);
 extern void __RAMDiskStateClear__(void);
 /* Helper function prototypes */
+static Word_t fs_kernel_free(void);
 static void test_driver_registration_and_mount(void);
 static void test_basic_file_operations(void);
 static void test_directory_operations(void);
@@ -144,6 +145,21 @@ void fs_harness(void) {
   __FSStateClear__();
   __BlockDeviceStateClear__();
   __RAMDiskStateClear__();
+}
+
+
+/* Free kernel memory, to check that handles give their memory back */
+static Word_t fs_kernel_free(void) {
+  MemoryRegionStats_t *stats = null;
+  Word_t v = 0x0u;
+
+
+  if(OK(xMemGetKernelStats(&stats)) && (null != stats)) {
+    v = stats->availableSpaceInBytes;
+    (void) xMemFree((Addr_t *) stats);
+  }
+
+  return(v);
 }
 
 
@@ -265,6 +281,22 @@ static void test_basic_file_operations(void) {
   /* Test 2.4: File sync */
   unit_begin("File sync flushes data to storage");
   unit_assert_ok(xFileSync(file));
+  {
+    DirEntry_t *synced = null;
+
+
+    /* HeliOS.h xFileSync(): the directory entry is updated, so the file and
+     * its size are visible on the volume before it is closed */
+    unit_assert_ok(xFileGetInfo(vol, (const Byte_t *) "/test.txt", &synced));
+    unit_assert_not_null(synced);
+
+    if(null != synced) {
+      unit_assert_equal(TEST_FILE_SIZE, synced->size);
+      unit_assert_ok(xMemFree(synced));
+    }
+  }
+  unit_assert_ok(xFileTell(file, &position));
+  unit_assert_equal(TEST_FILE_SIZE, position);
   unit_end();
 
 
@@ -330,11 +362,29 @@ static void test_basic_file_operations(void) {
   /* Test 2.12: File truncate */
   unit_begin("File truncate reduces file size");
   file = null;
-  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/test.txt", FS_MODE_WRITE));
+
+
+  /* READ|WRITE: FS_MODE_WRITE alone truncates to zero on open (HeliOS.h
+   * xFileOpen), which would turn this into an extension */
+  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/test.txt", FS_MODE_READ | FS_MODE_WRITE));
   unit_assert_not_null(file);
   unit_assert_ok(xFileTruncate(file, TEST_TRUNCATE_SIZE));
   unit_assert_ok(xFileGetSize(file, &fileSize));
   unit_assert_equal(TEST_TRUNCATE_SIZE, fileSize);
+  unit_assert_ok(xFileClose(file));
+  file = null;
+  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/test.txt", FS_MODE_READ));
+  unit_assert_ok(xFileGetSize(file, &fileSize));
+  unit_assert_equal(TEST_TRUNCATE_SIZE, fileSize);
+  readData = null;
+  unit_assert_ok(xFileRead(file, TEST_TRUNCATE_SIZE, &readData));
+  unit_assert_not_null(readData);
+
+  if(null != readData) {
+    unit_assert_equal(0, strncmp(TEST_FILE_DATA, (char *) readData, TEST_TRUNCATE_SIZE));
+    unit_assert_ok(xMemFree(readData));
+  }
+
   unit_assert_ok(xFileClose(file));
   unit_end();
 
@@ -347,6 +397,19 @@ static void test_basic_file_operations(void) {
   unit_assert_ok(xFileWrite(file, TEST_APPEND_SIZE, (const Byte_t *) TEST_APPEND_DATA));
   unit_assert_ok(xFileGetSize(file, &fileSize));
   unit_assert_equal(EXPECTED_APPEND_TOTAL, fileSize);
+  unit_assert_ok(xFileClose(file));
+  file = null;
+  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/test.txt", FS_MODE_READ));
+  readData = null;
+  unit_assert_ok(xFileRead(file, EXPECTED_APPEND_TOTAL, &readData));
+  unit_assert_not_null(readData);
+
+  if(null != readData) {
+    unit_assert_equal(0, strncmp(TEST_FILE_DATA, (char *) readData, TEST_TRUNCATE_SIZE));
+    unit_assert_equal(0, strncmp(TEST_APPEND_DATA, (char *) readData + TEST_TRUNCATE_SIZE, TEST_APPEND_SIZE));
+    unit_assert_ok(xMemFree(readData));
+  }
+
   unit_assert_ok(xFileClose(file));
   unit_end();
 
@@ -367,6 +430,13 @@ static void test_directory_operations(void) {
   Base_t exists = 0x0u;
   File_t *file = null;
   int entryCount = 0x0u;
+  int file1Count = 0x0u;
+  int file2Count = 0x0u;
+  int dotCount = 0x0u;
+  char firstName[16] = {
+    0x0
+  };
+  Word_t kernelFree = 0x0u;
 
 
   unit_print("--- Section 3: Directory Operations ---");
@@ -381,13 +451,27 @@ static void test_directory_operations(void) {
   /* Test 3.1: Directory creation */
   unit_begin("Directory creation succeeds");
   unit_assert_ok(xDirMake(vol, (const Byte_t *) "/testdir"));
+  {
+    DirEntry_t *info = null;
+
+
+    unit_assert_ok(xFileGetInfo(vol, (const Byte_t *) "/testdir", &info));
+    unit_assert_not_null(info);
+
+    if(null != info) {
+      unit_assert_true(info->isDirectory);
+      unit_assert_ok(xMemFree(info));
+    }
+  }
   unit_end();
 
 
-  /* Test 3.2: Directory exists */
-  unit_begin("Directory existence check confirms creation");
+  /* Test 3.2: HeliOS.h xFileExists(): "This function returns true only for
+   * files, not directories." */
+  unit_begin("xFileExists reports false for a directory");
+  exists = true;
   unit_assert_ok(xFileExists(vol, (const Byte_t *) "/testdir", &exists));
-  unit_assert_true(exists);
+  unit_assert_false(exists);
   unit_end();
 
 
@@ -407,6 +491,7 @@ static void test_directory_operations(void) {
 
   /* Test 3.4: Directory open */
   unit_begin("Directory open for reading succeeds");
+  kernelFree = fs_kernel_free();
   unit_assert_ok(xDirOpen(&dir, vol, (const Byte_t *) "/testdir"));
   unit_assert_not_null(dir);
   unit_end();
@@ -416,16 +501,34 @@ static void test_directory_operations(void) {
   unit_begin("Directory read returns all entries");
   entryCount = 0x0u;
 
-  /* Read all directory entries */
-  while(OK(xDirRead(dir, &entry))) {
+  /* Read all directory entries; the cap stops a listing that never ends */
+  while((entryCount < 64) && OK(xDirRead(dir, &entry))) {
     unit_assert_not_null(entry);
+
+    if(null != entry) {
+      if(0 == entryCount) {
+        strncpy(firstName, (const char *) entry->name, sizeof(firstName) - 1);
+      }
+
+      if(0 == strcmp((const char *) entry->name, "FILE1.TXT")) {
+        file1Count++;
+      } else if(0 == strcmp((const char *) entry->name, "FILE2.TXT")) {
+        file2Count++;
+      } else if((0 == strcmp((const char *) entry->name, ".")) || (0 == strcmp((const char *) entry->name, ".."))) {
+        dotCount++;
+      }
+
+      unit_assert_ok(xMemFree(entry));
+    }
+
     entryCount++;
-    unit_assert_ok(xMemFree(entry));
     entry = null;
   }
 
-  /* Should have at least 2 files (may have . and .. entries too) */
-  unit_assert_true(entryCount >= MIN_DIR_ENTRIES);
+  /* Each file exactly once; "." and ".." are the only other entries */
+  unit_assert_equal(1, file1Count);
+  unit_assert_equal(1, file2Count);
+  unit_assert_equal(MIN_DIR_ENTRIES, entryCount - dotCount);
   unit_end();
 
 
@@ -435,13 +538,19 @@ static void test_directory_operations(void) {
   entry = null;
   unit_assert_ok(xDirRead(dir, &entry));
   unit_assert_not_null(entry);
-  unit_assert_ok(xMemFree(entry));
+
+  if(null != entry) {
+    unit_assert_equal(0, strcmp(firstName, (const char *) entry->name));
+    unit_assert_ok(xMemFree(entry));
+  }
+
   unit_end();
 
 
   /* Test 3.7: Directory close */
   unit_begin("Directory close releases resources");
   unit_assert_ok(xDirClose(dir));
+  unit_assert_equal(kernelFree, fs_kernel_free());
   unit_end();
 
 
@@ -457,6 +566,9 @@ static void test_directory_operations(void) {
   /* Test 3.9: Remove non-empty directory fails */
   unit_begin("Directory removal fails for non-empty directory");
   unit_assert_not_ok(xDirRemove(vol, (const Byte_t *) "/testdir"));
+  exists = false;
+  unit_assert_ok(xFileExists(vol, (const Byte_t *) "/testdir/file1.txt", &exists));
+  unit_assert_true(exists);
   unit_end();
 
 
@@ -513,7 +625,14 @@ static void test_file_management(void) {
   unit_begin("File information retrieval returns file details");
   unit_assert_ok(xFileGetInfo(vol, (const Byte_t *) "/manage.txt", &info));
   unit_assert_not_null(info);
-  unit_assert_ok(xMemFree(info));
+
+  if(null != info) {
+    unit_assert_equal(0, strcmp("MANAGE.TXT", (const char *) info->name));
+    unit_assert_equal(TEST_MANAGE_SIZE, info->size);
+    unit_assert_false(info->isDirectory);
+    unit_assert_ok(xMemFree(info));
+  }
+
   unit_end();
 
 
@@ -681,8 +800,21 @@ static void test_null_pointer_and_edge_cases(void) {
   unit_assert_not_null(file);
 
 
-  /* Note: Actual behavior depends on implementation - may or may not allow read
-   */
+  /* HeliOS.h xFileRead(): "Attempting to read from a write-only file will
+   * fail." The file holds data, so only the mode can refuse the read. */
+  unit_assert_ok(xFileWrite(file, TEST_APPEND_SIZE, (const Byte_t *) TEST_APPEND_DATA));
+  unit_assert_ok(xFileSeek(file, 0, FS_SEEK_SET));
+  {
+    Byte_t *data = null;
+
+
+    unit_assert_not_ok(xFileRead(file, TEST_APPEND_SIZE, &data));
+    unit_assert_null(data);
+
+    if(null != data) {
+      (void) xMemFree(data);
+    }
+  }
   unit_assert_ok(xFileClose(file));
   unit_end();
 
@@ -716,6 +848,7 @@ static void test_null_pointer_and_edge_cases(void) {
 
 
     unit_assert_not_ok(xFSMount(&vol2));
+    unit_assert_null(vol2);
   } unit_end();
 
 
@@ -727,10 +860,13 @@ static void test_null_pointer_and_edge_cases(void) {
   /* These should fail after unmount */
   file = null;
   unit_assert_not_ok(xFileOpen(&file, vol, (const Byte_t *) "/test.txt", FS_MODE_READ));
+  unit_assert_null(file);
   dir = null;
   unit_assert_not_ok(xDirOpen(&dir, vol, (const Byte_t *) "/"));
+  unit_assert_null(dir);
   exists = 0x0u;
   unit_assert_not_ok(xFileExists(vol, (const Byte_t *) "/test.txt", &exists));
+  unit_assert_false(exists);
   unit_end();
 }
 
@@ -864,6 +1000,8 @@ static void test_cluster_boundary_operations(void) {
 
   /* Write more data to cross cluster boundary */
   unit_assert_ok(xFileWrite(file, CLUSTER_SPAN_SIZE, writeData + testSize));
+  unit_assert_ok(xFileTell(file, &position));
+  unit_assert_equal(testSize + CLUSTER_SPAN_SIZE, position);
   unit_end();
 
 
@@ -974,9 +1112,17 @@ static void test_partial_io_operations(void) {
   unit_assert_equal(PARTIAL_IO_SIZE, position);
 
 
-  /* Try to read at EOF - should fail */
+  /* HeliOS.h xFileRead(): "Reading 0 bytes or reading past EOF is not an
+   * error—it returns ReturnOK with zero bytes allocated." */
   readData = null;
-  unit_assert_not_ok(xFileRead(file, PARTIAL_READ_FIRST, &readData));
+  unit_assert_ok(xFileRead(file, PARTIAL_READ_FIRST, &readData));
+
+  if(null != readData) {
+    (void) xMemFree(readData);
+  }
+
+  unit_assert_ok(xFileTell(file, &position));
+  unit_assert_equal(PARTIAL_IO_SIZE, position);
   unit_assert_ok(xFileClose(file));
   unit_end();
 
@@ -1108,10 +1254,15 @@ static void test_file_mode_validation(void) {
   unit_assert_not_null(file2);
 
 
-  /* Read should work */
+  /* Read should work and return what Test 10.2 wrote */
   unit_assert_ok(xFileRead(file2, MODE_READ_SIZE, &readData));
   unit_assert_not_null(readData);
-  unit_assert_ok(xMemFree(readData));
+
+  if(null != readData) {
+    unit_assert_equal(0, strncmp(MODE_WRITE_DATA, (char *) readData, MODE_READ_SIZE));
+    unit_assert_ok(xMemFree(readData));
+  }
+
   unit_assert_ok(xFileClose(file2));
   unit_end();
 
@@ -1237,6 +1388,17 @@ static void test_multiple_file_operations(void) {
   unit_assert_ok(xFileWrite(file1, MULTI_FILE1_SIZE, (const Byte_t *) MULTI_FILE1_DATA));
   unit_assert_ok(xFileWrite(file2, MULTI_FILE2_SIZE, (const Byte_t *) MULTI_FILE2_DATA));
   unit_assert_ok(xFileWrite(file3, MULTI_FILE3_SIZE, (const Byte_t *) MULTI_FILE3_DATA));
+  {
+    Word_t pos = 0x0u;
+
+
+    unit_assert_ok(xFileTell(file1, &pos));
+    unit_assert_equal(MULTI_FILE1_SIZE, pos);
+    unit_assert_ok(xFileTell(file2, &pos));
+    unit_assert_equal(MULTI_FILE2_SIZE, pos);
+    unit_assert_ok(xFileTell(file3, &pos));
+    unit_assert_equal(MULTI_FILE3_SIZE, pos);
+  }
   unit_end();
 
 
@@ -1245,6 +1407,19 @@ static void test_multiple_file_operations(void) {
   unit_assert_ok(xFileSeek(file1, 0, FS_SEEK_SET));
   unit_assert_ok(xFileSeek(file2, 0, FS_SEEK_SET));
   unit_assert_ok(xFileSeek(file3, 0, FS_SEEK_SET));
+  {
+    Word_t pos = 0xFFu;
+
+
+    unit_assert_ok(xFileTell(file1, &pos));
+    unit_assert_equal(0, pos);
+    pos = 0xFFu;
+    unit_assert_ok(xFileTell(file2, &pos));
+    unit_assert_equal(0, pos);
+    pos = 0xFFu;
+    unit_assert_ok(xFileTell(file3, &pos));
+    unit_assert_equal(0, pos);
+  }
   unit_end();
 
 
@@ -1315,6 +1490,22 @@ static void test_file_sync_operations(void) {
   unit_assert_ok(xFileSync(file));
 
 
+  /* The directory entry must hold the size now, before the file is closed
+   * (HeliOS.h xFileSync(): "Directory entry is updated") */
+  {
+    DirEntry_t *synced = null;
+
+
+    unit_assert_ok(xFileGetInfo(vol, (const Byte_t *) "/synctest.txt", &synced));
+    unit_assert_not_null(synced);
+
+    if(null != synced) {
+      unit_assert_equal(15, synced->size);
+      unit_assert_ok(xMemFree(synced));
+    }
+  }
+
+
   /* Close and reopen to verify data was persisted */
   unit_assert_ok(xFileClose(file));
   file = null;
@@ -1348,6 +1539,18 @@ static void test_file_sync_operations(void) {
   unit_assert_ok(xFileGetSize(file, &fileSize));
   unit_assert_equal(10, fileSize);
   unit_assert_ok(xFileClose(file));
+  file = null;
+  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/multisync.txt", FS_MODE_READ));
+  readData = null;
+  unit_assert_ok(xFileRead(file, 10, &readData));
+  unit_assert_not_null(readData);
+
+  if(null != readData) {
+    unit_assert_equal(0, strncmp("Part1Part2", (char *) readData, 10));
+    unit_assert_ok(xMemFree(readData));
+  }
+
+  unit_assert_ok(xFileClose(file));
   unit_end();
 
 
@@ -1368,6 +1571,8 @@ static void test_file_write_seek_cluster(void) {
   Word_t i = 0x0u;
   Word_t position = 0x0u;
   Word_t clusterSize = 4096; /* 512 bytes/sector * 8 sectors/cluster */
+  Word_t freeBefore = 0x0u;
+  VolumeInfo_t *volInfo = null;
 
 
   unit_print("--- Section 14: File Write Seek Cluster ---");
@@ -1432,6 +1637,15 @@ static void test_file_write_seek_cluster(void) {
   /* Test 14.2: Write extending file with proper cluster navigation */
   unit_begin("Write extending file with cluster chain navigation");
   file = null;
+  unit_assert_ok(xFSGetVolumeInfo(vol, &volInfo));
+  unit_assert_not_null(volInfo);
+
+  if(null != volInfo) {
+    freeBefore = volInfo->freeClusters;
+    unit_assert_ok(xMemFree(volInfo));
+    volInfo = null;
+  }
+
   unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/extend.txt", FS_MODE_CREATE | FS_MODE_WRITE));
   unit_assert_not_null(file);
 
@@ -1450,6 +1664,44 @@ static void test_file_write_seek_cluster(void) {
   unit_assert_ok(xFileTell(file, &position));
   unit_assert_equal(clusterSize + 520, position);
   unit_assert_ok(xFileClose(file));
+
+
+  /* The file is clusterSize + 520 bytes long, so it needs two clusters and
+   * its data reads back from where it was written */
+  file = null;
+  unit_assert_ok(xFileOpen(&file, vol, (const Byte_t *) "/extend.txt", FS_MODE_READ));
+  position = 0x0u;
+  unit_assert_ok(xFileGetSize(file, &position));
+  unit_assert_equal(clusterSize + 520, position);
+  unit_assert_ok(xFileSeek(file, clusterSize + 500, FS_SEEK_SET));
+  readData = null;
+  unit_assert_ok(xFileRead(file, 20, &readData));
+  unit_assert_not_null(readData);
+
+  if(null != readData) {
+    unit_assert_equal(0, strncmp("Extended data here!!", (char *) readData, 20));
+    unit_assert_ok(xMemFree(readData));
+  }
+
+  unit_assert_ok(xFileSeek(file, 0, FS_SEEK_SET));
+  readData = null;
+  unit_assert_ok(xFileRead(file, 20, &readData));
+  unit_assert_not_null(readData);
+
+  if(null != readData) {
+    unit_assert_equal(0, strncmp("Initial data for ext", (char *) readData, 20));
+    unit_assert_ok(xMemFree(readData));
+  }
+
+  unit_assert_ok(xFileClose(file));
+  unit_assert_ok(xFSGetVolumeInfo(vol, &volInfo));
+  unit_assert_not_null(volInfo);
+
+  if(null != volInfo) {
+    unit_assert_equal(2, freeBefore - volInfo->freeClusters);
+    unit_assert_ok(xMemFree(volInfo));
+  }
+
   unit_end();
 
 
@@ -1519,9 +1771,8 @@ static void test_volume_info_with_files(void) {
   unit_assert_true(afterFreeClusters < initialFreeClusters);
 
 
-  /* Cluster count difference should be at least 2 (for 8KB file with 4KB
-   * clusters) */
-  unit_assert_true((initialFreeClusters - afterFreeClusters) >= 2);
+  /* An 8KB file with 4KB clusters uses exactly 2 clusters */
+  unit_assert_equal(2, initialFreeClusters - afterFreeClusters);
   unit_assert_ok(xMemFree(volInfo2));
   unit_assert_ok(xMemFree(largeData));
   unit_end();

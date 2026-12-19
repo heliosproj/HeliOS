@@ -61,6 +61,8 @@ int main(int argc, char **argv) {
   reset();
   fs_internal_harness();
   reset();
+  fs_contract_harness();
+  reset();
   console_harness();
   reset();
   console_internal_harness();
