@@ -13,7 +13,7 @@
           vol->blockDeviceUID = CONFIG_FS_BLOCK_DEVICE_UID;
           vol->mounted = false;
           vol->bytesPerSector = CONFIG_DEFAULT_SECTOR_SIZE;
-          vol->valid = VALID;
+          vol->valid = OBJECT_VALID;
           if(OK(__ReadSector__(vol, 0x0u, &bootSectorData))) {
             bs = (FAT32BootSector_t *) bootSectorData;
             vol->bytesPerSector = __ReadLE16__(bs->bytesPerSector);
@@ -34,19 +34,19 @@
                   __AssertOnElse__();
                 }
               } else {
-                vol->valid = INVALID;
+                vol->valid = OBJECT_INVALID;
                 __KernelFreeMemory__(bootSectorData);
                 __KernelFreeMemory__(vol);
                 __AssertOnElse__();
               }
             } else {
-              vol->valid = INVALID;
+              vol->valid = OBJECT_INVALID;
               __KernelFreeMemory__(bootSectorData);
               __KernelFreeMemory__(vol);
               __AssertOnElse__();
             }
           } else {
-            vol->valid = INVALID;
+            vol->valid = OBJECT_INVALID;
             __KernelFreeMemory__(vol);
             __AssertOnElse__();
           }
@@ -66,7 +66,7 @@
     if(__ObjectIsValid__(volume_)) {
       __RemoveMountedDevice__(volume_->blockDeviceUID);
       volume_->mounted = false;
-      volume_->valid = INVALID;
+      volume_->valid = OBJECT_INVALID;
       if(OK(__KernelFreeMemory__(volume_))) {
         __ReturnOk__();
       } else {
@@ -88,7 +88,7 @@
     if(__ObjectIsValid__(volume_) && __PointerIsNotNull__(info_)) {
       if(volume_->mounted) {
         if(OK(xMemAlloc((volatile Addr_t **) &info, sizeof(VolumeInfo_t)))) {
-          info->valid = VALID;
+          info->valid = OBJECT_VALID;
           info->bytesPerSector = volume_->bytesPerSector;
           info->sectorsPerCluster = volume_->sectorsPerCluster;
           info->bytesPerCluster = (Word_t) volume_->bytesPerSector * volume_->sectorsPerCluster;
@@ -139,7 +139,7 @@
     Word_t fatStart = reservedSectors;
     Word_t dataStart = reservedSectors + (numFATs * sectorsPerFAT);
     if(__PointerIsNotNull__(volumeLabel_)) {
-      tempVol.valid = VALID;
+      tempVol.valid = OBJECT_VALID;
       tempVol.blockDeviceUID = CONFIG_FS_BLOCK_DEVICE_UID;
       tempVol.bytesPerSector = bytesPerSector;
       tempVol.sectorsPerCluster = sectorsPerCluster;
@@ -279,7 +279,7 @@
           }
         }
         if(OK(__KernelAllocateMemory__((volatile Addr_t **) &file, sizeof(File_t)))) {
-          file->valid = VALID;
+          file->valid = OBJECT_VALID;
           file->volume = volume_;
           file->mode = mode_;
           file->position = 0x0u;
@@ -381,7 +381,7 @@
         }
       }
       file_->isOpen = false;
-      file_->valid = INVALID;
+      file_->valid = OBJECT_INVALID;
       if(OK(__KernelFreeMemory__(file_))) {
         __ReturnOk__();
       } else {
@@ -790,7 +790,7 @@
         }
         if(validPath) {
           if(OK(__KernelAllocateMemory__((volatile Addr_t **) &dir, sizeof(Dir_t)))) {
-            dir->valid = VALID;
+            dir->valid = OBJECT_VALID;
             dir->volume = volume_;
             dir->entryIndex = 0x0u;
             dir->isOpen = true;
@@ -815,7 +815,7 @@
     FUNCTION_ENTER;
     if(__ObjectIsValid__(dir_)) {
       dir_->isOpen = false;
-      dir_->valid = INVALID;
+      dir_->valid = OBJECT_INVALID;
       if(OK(__KernelFreeMemory__(dir_))) {
         __ReturnOk__();
       } else {
@@ -874,7 +874,7 @@
             if(OK(xMemAlloc((volatile Addr_t **) &dirEntry, sizeof(DirEntry_t)))) {
               Word_t i = 0x0u;
               Word_t j = 0x0u;
-              dirEntry->valid = VALID;
+              dirEntry->valid = OBJECT_VALID;
               for(i = 0x0u; i < FAT_83_BASENAME_LENGTH && fatEntry->name[i] != ' '; i++) {
                 dirEntry->name[j++] = fatEntry->name[i];
               }
@@ -1273,7 +1273,7 @@
           if(OK(xMemAlloc((volatile Addr_t **) &dirEntry, sizeof(DirEntry_t)))) {
             Word_t i = 0x0u;
             Word_t j = 0x0u;
-            dirEntry->valid = VALID;
+            dirEntry->valid = OBJECT_VALID;
             for(i = 0x0u; i < FAT_83_BASENAME_LENGTH && fatEntry.name[i] != ' '; i++) {
               dirEntry->name[j++] = fatEntry.name[i];
             }

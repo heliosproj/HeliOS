@@ -417,7 +417,7 @@ Return_t __MemGetRegionStats__(const volatile MemoryRegion_t *region_, MemoryReg
   Size_t traversedSize = 0x0u;
   if(__PointerIsNotNull__(region_) && __PointerIsNotNull__(stats_)) {
     if(OK(xMemAlloc((volatile Addr_t **) &stats, sizeof(MemoryRegionStats_t)))) {
-      stats->valid = VALID;
+      stats->valid = OBJECT_VALID;
       cursor = region_->first;
       while(__PointerIsNotNull__(cursor)) {
         if(traversedSize <= MEMORY_REGION_SIZE - ALIGNED_HEADER_SIZE - cursor->size) {
@@ -434,7 +434,7 @@ Return_t __MemGetRegionStats__(const volatile MemoryRegion_t *region_, MemoryReg
           }
           cursor = cursor->next;
         } else {
-          stats->valid = INVALID;
+          stats->valid = OBJECT_INVALID;
           xMemFree((const volatile Addr_t *) stats);
           __HeapFreeMemory__((const volatile Addr_t *) stats);
           stats = null;

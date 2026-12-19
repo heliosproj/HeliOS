@@ -24,10 +24,10 @@
     #undef RUNNING
   #endif
   #define RUNNING flag.running
-  #if defined(OVERFLOW)
-    #undef OVERFLOW
+  #if defined(RUNTIMEOVERFLOW)
+    #undef RUNTIMEOVERFLOW
   #endif
-  #define OVERFLOW flag.overflow
+  #define RUNTIMEOVERFLOW flag.overflow
   #if defined(MEMFAULT)
     #undef MEMFAULT
   #endif

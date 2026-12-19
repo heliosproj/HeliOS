@@ -4,6 +4,15 @@
   #include <limits.h>
   #include <stdint.h>
   #include <stddef.h>
+  #if defined(PORT_ARCH_ARDUINO)
+    #undef PORT_ARCH_ARDUINO
+  #endif
+  #if defined(ARDUINO_ARCH_AVR) || defined(ARDUINO_ARCH_MEGAAVR) || defined(ARDUINO_ARCH_SAM) || defined(ARDUINO_ARCH_SAMD) || defined(ARDUINO_ARCH_RENESAS) || \
+  defined(ARDUINO_ARCH_MBED) || defined(ARDUINO_ARCH_ESP8266) || defined(ARDUINO_ARCH_STM32) || defined(ARDUINO_TEENSY_MICROMOD) || defined(ARDUINO_TEENSY40) || \
+  defined(ARDUINO_TEENSY41) || defined(ARDUINO_TEENSY36) || defined(ARDUINO_TEENSY35) || defined(ARDUINO_TEENSY31) || defined(ARDUINO_TEENSY32) || \
+  defined(ARDUINO_TEENSY30) || defined(ARDUINO_TEENSYLC)
+    #define PORT_ARCH_ARDUINO
+  #endif
   #if defined(CHAR_BIT)
     #if CHAR_BIT != 0x8u
       #pragma message("WARNING: System may not have an 8-bit wide byte!")
@@ -90,16 +99,16 @@
   #if !defined(__ReturnOk__)
     #define __ReturnOk__() ret = ReturnOK
   #endif
-  #if defined(VALID)
-    #undef VALID
+  #if defined(OBJECT_VALID)
+    #undef OBJECT_VALID
   #endif
-  #define VALID 0xAAu
-  #if defined(INVALID)
-    #undef INVALID
+  #define OBJECT_VALID 0xAAu
+  #if defined(OBJECT_INVALID)
+    #undef OBJECT_INVALID
   #endif
-  #define INVALID 0x55u
+  #define OBJECT_INVALID 0x55u
   #if !defined(__ObjectIsValid__)
-    #define __ObjectIsValid__(obj_) (__PointerIsNotNull__(obj_) && (VALID == (obj_)->valid))
+    #define __ObjectIsValid__(obj_) (__PointerIsNotNull__(obj_) && (OBJECT_VALID == (obj_)->valid))
   #endif
   #if !defined(__ObjectIsNotValid__)
     #define __ObjectIsNotValid__(obj_) (!__ObjectIsValid__(obj_))

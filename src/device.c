@@ -28,7 +28,7 @@
       __PointerIsNotNull__(write_) && __PointerIsNotNull__(simple_read_) && __PointerIsNotNull__(simple_write_) && __PointerIsNull__(dlist) && OK(
       __KernelAllocateMemory__((volatile Addr_t **) &dlist, sizeof(DeviceList_t))))) {
       if(__PointerIsNotNull__(dlist) && !__ObjectIsValid__(dlist)) {
-        dlist->valid = VALID;
+        dlist->valid = OBJECT_VALID;
         dlist->length = 0x0u;
         dlist->head = null;
       }
@@ -38,7 +38,7 @@
             if(OK(__KernelAllocateMemory__((volatile Addr_t **) &device, sizeof(Device_t)))) {
               if(__PointerIsNotNull__(device)) {
                 if(OK(__memcpy__(device->name, name_, CONFIG_DEVICE_NAME_BYTES))) {
-                  device->valid = VALID;
+                  device->valid = OBJECT_VALID;
                   device->uid = uid_;
                   device->state = state_;
                   device->mode = mode_;

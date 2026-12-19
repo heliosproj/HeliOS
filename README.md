@@ -26,7 +26,7 @@ HeliOS is a portable embedded operating system for resource‑constrained microc
 
 - Simple mental model: cooperative + event‑driven tasking without preemption
 - Predictable and efficient: no context switch overhead, minimal footprint
-- Portable by design: Arduino, CMSIS/ARM Cortex‑M, Teensy, ESP8266
+- Portable by design: Arduino (AVR, megaAVR, SAM, SAMD, Uno R4, Mbed), STM32duino, Teensy, ESP8266, CMSIS/ARM Cortex‑M
 - Batteries included: FAT32 filesystem, console/shell, drivers, utilities
 - Quality first: strict coding standard, extensive tests, CI, and docs
 
@@ -82,6 +82,7 @@ HeliOS 0.5.0 focuses on capability, portability, and developer experience.
 - STM32 USART driver: HAL‑based with blocking/IRQ/DMA support
 - Memory revamp: variable‑sized allocator, better alignment, richer stats
 - Object validity flags across kernel types for runtime safety
+- More Arduino cores: megaAVR (Nano Every), Renesas (Uno R4) and Mbed (Nano 33 BLE, Nano RP2040 Connect, Portenta H7)
 - New CI workflows and expanded harness‑based testing
 - Documentation and templates refreshed across the project
 

@@ -18,7 +18,7 @@ static SchedulerState_t scheduler = SchedulerStateRunning;
             task_->state = TaskStateSuspended; \
           } \
           if(task_->totalRunTime < prev) { \
-            __SetFlag__(OVERFLOW); \
+            __SetFlag__(RUNTIMEOVERFLOW); \
           }
 #else
   #define __TaskRun__(task_) \
@@ -28,7 +28,7 @@ static SchedulerState_t scheduler = SchedulerStateRunning;
           task_->lastRunTime = __PortGetSysTicks__() - start; \
           task_->totalRunTime += task_->lastRunTime; \
           if(task_->totalRunTime < prev) { \
-            __SetFlag__(OVERFLOW); \
+            __SetFlag__(RUNTIMEOVERFLOW); \
           }
 #endif
 Return_t xTaskCreate(Task_t **task_, const Byte_t *name_, void (*callback_)(Task_t *task_, TaskParm_t *parm_), TaskParm_t *taskParameter_) {
@@ -37,7 +37,7 @@ Return_t xTaskCreate(Task_t **task_, const Byte_t *name_, void (*callback_)(Task
   if(__PointerIsNotNull__(task_) && __PointerIsNotNull__(name_) && __PointerIsNotNull__(callback_) && __FlagIsNotSet__(RUNNING)) {
     if(__PointerIsNotNull__(tlist) || (__PointerIsNull__(tlist) && OK(__KernelAllocateMemory__((volatile Addr_t **) &tlist, sizeof(TaskList_t))))) {
       if(__PointerIsNotNull__(tlist) && !__ObjectIsValid__(tlist)) {
-        tlist->valid = VALID;
+        tlist->valid = OBJECT_VALID;
         tlist->nextId = 0x0u;
         tlist->length = 0x0u;
         tlist->head = null;
@@ -45,7 +45,7 @@ Return_t xTaskCreate(Task_t **task_, const Byte_t *name_, void (*callback_)(Task
       if(OK(__KernelAllocateMemory__((volatile Addr_t **) task_, sizeof(Task_t)))) {
         if(__PointerIsNotNull__(*task_)) {
           if(OK(__memcpy__((*task_)->name, name_, CONFIG_TASK_NAME_BYTES))) {
-            (*task_)->valid = VALID;
+            (*task_)->valid = OBJECT_VALID;
             tlist->nextId++;
             (*task_)->id = tlist->nextId;
             (*task_)->state = TaskStateSuspended;
@@ -87,7 +87,7 @@ Return_t xTaskDelete(const Task_t *task_) {
   Task_t *previous = null;
   if(__ObjectIsValid__(task_) && __PointerIsNotNull__(tlist) && __FlagIsNotSet__(RUNNING)) {
     if(OK(__TaskListFindTask__(task_))) {
-      ((Task_t *) task_)->valid = INVALID;
+      ((Task_t *) task_)->valid = OBJECT_INVALID;
       cursor = tlist->head;
       if(__PointerIsNotNull__(cursor) && (task_ == cursor)) {
         tlist->head = cursor->next;
@@ -182,7 +182,7 @@ Return_t xTaskGetAllRunTimeStats(TaskRunTimeStats_t **stats_, Base_t *tasks_) {
         if(__PointerIsNotNull__(*stats_)) {
           cursor = tlist->head;
           while(__PointerIsNotNull__(cursor)) {
-            (*stats_)[task].valid = VALID;
+            (*stats_)[task].valid = OBJECT_VALID;
             (*stats_)[task].id = cursor->id;
             (*stats_)[task].lastRunTime = cursor->lastRunTime;
             (*stats_)[task].totalRunTime = cursor->totalRunTime;
@@ -211,7 +211,7 @@ Return_t xTaskGetTaskRunTimeStats(const Task_t *task_, TaskRunTimeStats_t **stat
     if(OK(__TaskListFindTask__(task_))) {
       if(OK(__HeapAllocateMemory__((volatile Addr_t **) stats_, sizeof(TaskRunTimeStats_t)))) {
         if(__PointerIsNotNull__(*stats_)) {
-          (*stats_)->valid = VALID;
+          (*stats_)->valid = OBJECT_VALID;
           (*stats_)->id = task_->id;
           (*stats_)->lastRunTime = task_->lastRunTime;
           (*stats_)->totalRunTime = task_->totalRunTime;
@@ -262,7 +262,7 @@ Return_t xTaskGetTaskInfo(const Task_t *task_, TaskInfo_t **info_) {
     if(OK(__TaskListFindTask__(task_))) {
       if(OK(__HeapAllocateMemory__((volatile Addr_t **) info_, sizeof(TaskInfo_t)))) {
         if(__PointerIsNotNull__(*info_)) {
-          (*info_)->valid = VALID;
+          (*info_)->valid = OBJECT_VALID;
           if(OK(__memcpy__((*info_)->name, task_->name, CONFIG_TASK_NAME_BYTES))) {
             (*info_)->id = task_->id;
             (*info_)->state = task_->state;
@@ -271,7 +271,7 @@ Return_t xTaskGetTaskInfo(const Task_t *task_, TaskInfo_t **info_) {
             __ReturnOk__();
           } else {
             __AssertOnElse__();
-            (*info_)->valid = INVALID;
+            (*info_)->valid = OBJECT_INVALID;
             __HeapFreeMemory__(*info_);
           }
         } else {
@@ -305,7 +305,7 @@ Return_t xTaskGetAllTaskInfo(TaskInfo_t **info_, Base_t *tasks_) {
           cursor = tlist->head;
           while(__PointerIsNotNull__(cursor)) {
             if(OK(__memcpy__((*info_)[task].name, cursor->name, CONFIG_TASK_NAME_BYTES))) {
-              (*info_)[task].valid = VALID;
+              (*info_)[task].valid = OBJECT_VALID;
               (*info_)[task].id = cursor->id;
               (*info_)[task].state = cursor->state;
               (*info_)[task].lastRunTime = cursor->lastRunTime;
@@ -314,7 +314,7 @@ Return_t xTaskGetAllTaskInfo(TaskInfo_t **info_, Base_t *tasks_) {
               task++;
             } else {
               __AssertOnElse__();
-              (*info_)->valid = INVALID;
+              (*info_)->valid = OBJECT_INVALID;
               __HeapFreeMemory__(*info_);
               FUNCTION_EXIT;
             }
@@ -460,7 +460,7 @@ Return_t xTaskNotifyTake(Task_t *task_, TaskNotification_t **notification_) {
       if(0x0u < task_->notificationBytes) {
         if(OK(__HeapAllocateMemory__((volatile Addr_t **) notification_, sizeof(TaskNotification_t)))) {
           if(__PointerIsNotNull__(*notification_)) {
-            (*notification_)->valid = VALID;
+            (*notification_)->valid = OBJECT_VALID;
             if(OK(__memcpy__((*notification_)->notificationValue, task_->notificationValue, CONFIG_NOTIFICATION_VALUE_BYTES))) {
               if(OK(__memset__(task_->notificationValue, 0x0u, CONFIG_NOTIFICATION_VALUE_BYTES))) {
                 (*notification_)->notificationBytes = task_->notificationBytes;
@@ -468,12 +468,12 @@ Return_t xTaskNotifyTake(Task_t *task_, TaskNotification_t **notification_) {
                 __ReturnOk__();
               } else {
                 __AssertOnElse__();
-                (*notification_)->valid = INVALID;
+                (*notification_)->valid = OBJECT_INVALID;
                 __HeapFreeMemory__(*notification_);
               }
             } else {
               __AssertOnElse__();
-              (*notification_)->valid = INVALID;
+              (*notification_)->valid = OBJECT_INVALID;
               __HeapFreeMemory__(*notification_);
             }
           } else {
@@ -637,7 +637,7 @@ Return_t xTaskStartScheduler(void) {
 #endif
     __SetFlag__(RUNNING);
     while(SchedulerStateRunning == scheduler) {
-      if(__FlagIsSet__(OVERFLOW)) {
+      if(__FlagIsSet__(RUNTIMEOVERFLOW)) {
         __RunTimeReset__();
       }
       cursor = tlist->head;
@@ -684,7 +684,7 @@ void __RunTimeReset__(void) {
     cursor->totalRunTime = cursor->lastRunTime;
     cursor = cursor->next;
   }
-  __UnsetFlag__(OVERFLOW);
+  __UnsetFlag__(RUNTIMEOVERFLOW);
   return;
 }
 Return_t xTaskResumeAll(void) {

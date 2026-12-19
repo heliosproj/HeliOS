@@ -15,7 +15,7 @@ Return_t xQueueCreate(Queue_t **queue_, const Base_t limit_) {
   if(__PointerIsNotNull__(queue_) && (CONFIG_QUEUE_MINIMUM_LIMIT <= limit_)) {
     if(OK(__KernelAllocateMemory__((volatile Addr_t **) queue_, sizeof(Queue_t)))) {
       if(__PointerIsNotNull__(*queue_)) {
-        (*queue_)->valid = VALID;
+        (*queue_)->valid = OBJECT_VALID;
         (*queue_)->length = 0x0u;
         (*queue_)->limit = limit_;
         (*queue_)->locked = false;
@@ -43,7 +43,7 @@ Return_t xQueueDelete(Queue_t *queue_) {
         break;
       }
     }
-    queue_->valid = INVALID;
+    queue_->valid = OBJECT_INVALID;
     if(OK(__KernelFreeMemory__(queue_))) {
       __ReturnOk__();
     } else {
@@ -142,7 +142,7 @@ Return_t xQueueSend(Queue_t *queue_, const Base_t bytes_, const Byte_t *value_) 
       if((queue_->limit > queue_->length) && __QueueLengthCorrect__()) {
         if(OK(__KernelAllocateMemory__((volatile Addr_t **) &message, sizeof(Message_t)))) {
           if(__PointerIsNotNull__(message)) {
-            message->valid = VALID;
+            message->valid = OBJECT_VALID;
             if(OK(__memcpy__(message->messageValue, value_, CONFIG_MESSAGE_VALUE_BYTES))) {
               message->messageBytes = bytes_;
               message->next = null;
@@ -195,13 +195,13 @@ Return_t __QueuePeek__(const Queue_t *queue_, QueueMessage_t **message_) {
     if(__PointerIsNotNull__(queue_->head)) {
       if(OK(__HeapAllocateMemory__((volatile Addr_t **) message_, sizeof(QueueMessage_t)))) {
         if(__PointerIsNotNull__(*message_)) {
-          (*message_)->valid = VALID;
+          (*message_)->valid = OBJECT_VALID;
           (*message_)->messageBytes = queue_->head->messageBytes;
           if(OK(__memcpy__((*message_)->messageValue, queue_->head->messageValue, CONFIG_MESSAGE_VALUE_BYTES))) {
             __ReturnOk__();
           } else {
             __AssertOnElse__();
-            (*message_)->valid = INVALID;
+            (*message_)->valid = OBJECT_INVALID;
             __HeapFreeMemory__(*message_);
           }
         } else {
@@ -241,7 +241,7 @@ Return_t __QueueDropmessage__(Queue_t *queue_) {
       if(__PointerIsNull__(queue_->head)) {
         queue_->tail = null;
       }
-      message->valid = INVALID;
+      message->valid = OBJECT_INVALID;
       if(OK(__KernelFreeMemory__(message))) {
         queue_->length--;
         __ReturnOk__();

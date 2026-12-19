@@ -1,6 +1,6 @@
 #include "sys.h"
 Flags_t flag = {
-  VALID,
+  OBJECT_VALID,
   0x0u,
   0x0u,
   0x0u,
@@ -18,7 +18,7 @@ Return_t xSystemInit(void) {
   FUNCTION_ENTER;
   if(OK(__MemoryInit__())) {
     if(OK(__PortInit__())) {
-      __UnsetFlag__(OVERFLOW);
+      __UnsetFlag__(RUNTIMEOVERFLOW);
       __UnsetFlag__(RUNNING);
       __ReturnOk__();
     } else {
@@ -41,7 +41,7 @@ Return_t xSystemGetSystemInfo(SystemInfo_t **info_) {
   if(__PointerIsNotNull__(info_)) {
     if(OK(__HeapAllocateMemory__((volatile Addr_t **) info_, sizeof(SystemInfo_t)))) {
       if(__PointerIsNotNull__(*info_)) {
-        (*info_)->valid = VALID;
+        (*info_)->valid = OBJECT_VALID;
         if(OK(__memcpy__((*info_)->productName, OS_PRODUCT_NAME, OS_PRODUCT_NAME_SIZE))) {
           (*info_)->majorVersion = OS_MAJOR_VERSION_NO;
           (*info_)->minorVersion = OS_MINOR_VERSION_NO;
@@ -55,12 +55,12 @@ Return_t xSystemGetSystemInfo(SystemInfo_t **info_) {
             __ReturnOk__();
           } else {
             __AssertOnElse__();
-            (*info_)->valid = INVALID;
+            (*info_)->valid = OBJECT_INVALID;
             __HeapFreeMemory__(*info_);
           }
         } else {
           __AssertOnElse__();
-          (*info_)->valid = INVALID;
+          (*info_)->valid = OBJECT_INVALID;
           __HeapFreeMemory__(*info_);
         }
       } else {
