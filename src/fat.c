@@ -493,10 +493,16 @@
         cmd->transferMode = BLOCK_IO_MODE_BLOCKING;
         if(OK(__DeviceConfigDevice__(vol_->blockDeviceUID, &blockSize, (Addr_t *) cmd))) {
           readSize = (Size_t) vol_->bytesPerSector;
-          if(OK(__DeviceRead__(vol_->blockDeviceUID, &readSize, (Addr_t **) data_))) {
+          *data_ = null;
+          if(OK(__DeviceRead__(vol_->blockDeviceUID, &readSize, (Addr_t **) data_)) && __PointerIsNotNull__(*data_) && (readSize >= (Size_t)
+            vol_->bytesPerSector)) {
             __KernelFreeMemory__(cmd);
             __ReturnOk__();
           } else {
+            if(__PointerIsNotNull__(*data_)) {
+              __KernelFreeMemory__(*data_);
+              *data_ = null;
+            }
             __KernelFreeMemory__(cmd);
             __AssertOnElse__();
           }

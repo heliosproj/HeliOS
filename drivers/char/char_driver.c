@@ -187,7 +187,9 @@ Return_t TO_FUNCTION(DEVICE_NAME, _simple_read)(Device_t *device_, Byte_t *data_
         __KernelFreeMemory__(byteData);
         __ReturnOk__();
       } else {
-        __KernelFreeMemory__(byteData);
+        if(null != byteData) {
+          __KernelFreeMemory__(byteData);
+        }
         __AssertOnElse__();
       }
     } else {

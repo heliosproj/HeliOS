@@ -157,6 +157,7 @@ typedef struct ProbeSlot_s {
   Byte_t simpleReadByte;
   Byte_t configMode;
   Size_t configSizeOut;
+  Size_t failSizeOut;
   Byte_t lastConfig[PROBE_CAPTURE_BYTES];
   Size_t lastConfigSize;
   Addr_t *lastConfigPtr;
@@ -291,8 +292,13 @@ static Return_t probeRead(Device_t *device_, Size_t *size_, Addr_t **data_) {
 
   p->lastReadRequest = *size_;
 
-  /* A well behaved driver that fails allocates nothing. */
+  /* A well behaved driver that fails allocates nothing. A careless one may
+   * still have written its size first. */
   if(ERROR(p->readResult)) {
+    if(0x0u < p->failSizeOut) {
+      *size_ = p->failSizeOut;
+    }
+
     return(ReturnError);
   }
 
@@ -377,6 +383,10 @@ static Return_t probeWrite(Device_t *device_, Size_t *size_, Addr_t *data_) {
 
   if(OK(p->writeResult) && (0x0u < p->writeSizeOut)) {
     *size_ = p->writeSizeOut;
+  }
+
+  if(ERROR(p->writeResult) && (0x0u < p->failSizeOut)) {
+    *size_ = p->failSizeOut;
   }
 
   return(p->writeResult);
@@ -3816,6 +3826,203 @@ static void sectionDriverAvailable(void) {
 
 
 /* ============================================================================
+ * SECTION: sizes after failed calls, and short or empty reads from drivers
+ * ============================================================================
+ */
+static Return_t blockSetAddress(const Word_t block_, const Word_t count_) {
+  BlockDeviceCommand_t *cmd = null;
+  Size_t size = sizeof(BlockDeviceCommand_t);
+  Return_t ret = ReturnError;
+
+
+  if(OK(xMemAlloc((volatile Addr_t **) &cmd, sizeof(BlockDeviceCommand_t))) && __PointerIsNotNull__(cmd)) {
+    cmd->command = BLOCK_CMD_SET_ADDRESS;
+    cmd->blockNumber = block_;
+    cmd->blockCount = count_;
+    cmd->transferMode = BLOCK_IO_MODE_BLOCKING;
+    ret = xDeviceConfigDevice(CONFIG_FS_BLOCK_DEVICE_UID, &size, (Addr_t *) cmd);
+    xMemFree(cmd);
+  }
+
+  return(ret);
+}
+
+
+static void sectionFailedSizes(void) {
+  Byte_t *buf = null;
+  Byte_t *data = null;
+  Size_t size = 0x0u;
+  HalfWord_t live = 0x0u;
+  Size_t used = 0x0u;
+
+
+  unit_print("--- Sizes after failed calls, short and empty reads ---");
+
+  /* The caller's size is an input on failure as well as on success: a driver
+   * that writes its size and then fails must not change it. */
+  unit_begin("dev read: a failed read leaves the caller's size alone");
+  unit_assert_true(setupRunningA());
+  probe[0x0u].readResult = ReturnError;
+  probe[0x0u].failSizeOut = PROBE_PARTIAL_BYTES;
+  size = PROBE_PAYLOAD_BYTES;
+  data = null;
+  unit_assert_not_ok(xDeviceRead(PROBE_UID_A, &size, (Addr_t **) &data));
+  unit_assert_equal(size, PROBE_PAYLOAD_BYTES);
+  unit_assert_null(data);
+  unit_end();
+
+
+  unit_begin("dev write: a failed write leaves the caller's size alone");
+  unit_assert_true(setupRunningA());
+  buf = heapPattern(PROBE_PAYLOAD_BYTES, PROBE_SEED_A);
+  probe[0x0u].writeResult = ReturnError;
+  probe[0x0u].failSizeOut = PROBE_PARTIAL_BYTES;
+  size = PROBE_PAYLOAD_BYTES;
+  unit_assert_not_ok(xDeviceWrite(PROBE_UID_A, &size, (Addr_t *) buf));
+  unit_assert_equal(size, PROBE_PAYLOAD_BYTES);
+  unit_end();
+
+
+  unit_begin("dev cfg: a failed config leaves the caller's size alone");
+  unit_assert_true(setupRunningA());
+  buf = heapPattern(PROBE_PAYLOAD_BYTES, PROBE_SEED_A);
+  probe[0x0u].configResult = ReturnError;
+  probe[0x0u].configSizeOut = PROBE_PARTIAL_BYTES;
+  size = PROBE_PAYLOAD_BYTES;
+  unit_assert_not_ok(xDeviceConfigDevice(PROBE_UID_A, &size, (Addr_t *) buf));
+  unit_assert_equal(size, PROBE_PAYLOAD_BYTES);
+  unit_end();
+
+
+  /* BLOCKDEV reports blockSize * blockCount bytes to its caller, so a lower
+   * device that answers with fewer bytes must fail the read rather than hand
+   * out a buffer shorter than the size it claims. */
+  unit_begin("block read: a short read from the lower device fails and leaks nothing");
+  unit_assert_true(setupRunningA());
+  probe[0x0u].initAvailable = true;
+  unit_assert_ok(xDeviceInitDevice(PROBE_UID_A));
+  unit_assert_ok(xDeviceRegisterDevice(BLOCKDEV_self_register));
+  unit_assert_ok(xDeviceInitDevice(CONFIG_FS_BLOCK_DEVICE_UID));
+  unit_assert_ok(blockConfigOver(PROBE_UID_A, BLOCK_PROTOCOL_RAW, 0x200u, 0x10u));
+  unit_assert_ok(blockSetAddress(0x0u, 0x1u));
+  probe[0x0u].readMode = PROBE_READ_KERNEL;
+  probe[0x0u].readSize = 0x100u;
+  live = kernelLive();
+  used = heapUsed();
+  size = 0x200u;
+  data = null;
+  unit_assert_not_ok(xDeviceRead(CONFIG_FS_BLOCK_DEVICE_UID, &size, (Addr_t **) &data));
+  unit_assert_null(data);
+  unit_assert_equal(kernelLive(), live);
+  unit_assert_equal(heapUsed(), used);
+  probe[0x0u].readSize = 0x200u;
+  size = 0x200u;
+  unit_assert_ok(xDeviceRead(CONFIG_FS_BLOCK_DEVICE_UID, &size, (Addr_t **) &data));
+  unit_assert_equal(size, 0x200u);
+  unit_assert_not_null(data);
+  xMemFree(data);
+  unit_end();
+
+
+  unit_begin("block read: an empty read from the lower device fails");
+  unit_assert_true(setupRunningA());
+  probe[0x0u].initAvailable = true;
+  unit_assert_ok(xDeviceInitDevice(PROBE_UID_A));
+  unit_assert_ok(xDeviceRegisterDevice(BLOCKDEV_self_register));
+  unit_assert_ok(xDeviceInitDevice(CONFIG_FS_BLOCK_DEVICE_UID));
+  unit_assert_ok(blockConfigOver(PROBE_UID_A, BLOCK_PROTOCOL_RAW, 0x200u, 0x10u));
+  unit_assert_ok(blockSetAddress(0x0u, 0x1u));
+  probe[0x0u].readMode = PROBE_READ_ZERO_ALLOC;
+  live = kernelLive();
+  size = 0x200u;
+  data = null;
+  unit_assert_not_ok(xDeviceRead(CONFIG_FS_BLOCK_DEVICE_UID, &size, (Addr_t **) &data));
+  unit_assert_null(data);
+  unit_assert_equal(kernelLive(), live);
+  unit_end();
+
+
+  /* "Nothing received" is not an error: CHARDEV0 passes an empty read from
+   * the device under it through as size 0. */
+  unit_begin("char read: nothing received from the lower device is OK with size 0");
+  unit_assert_true(setupRunningA());
+  probe[0x0u].initAvailable = true;
+  unit_assert_ok(xDeviceInitDevice(PROBE_UID_A));
+  unit_assert_ok(xDeviceRegisterDevice(CHARDEV0_self_register));
+  unit_assert_ok(xDeviceInitDevice(CONFIG_CHAR_DEVICE_UID));
+  unit_assert_ok(charConfigOver(PROBE_UID_A, CHAR_PROTOCOL_RAW, CHAR_LINE_RAW));
+  probe[0x0u].readMode = PROBE_READ_EMPTY;
+  live = kernelLive();
+  used = heapUsed();
+  size = 0x4u;
+  data = (Byte_t *) 0x1;
+  unit_assert_ok(xDeviceRead(CONFIG_CHAR_DEVICE_UID, &size, (Addr_t **) &data));
+  unit_assert_equal(size, 0x0u);
+  unit_assert_null(data);
+  probe[0x0u].readMode = PROBE_READ_ZERO_ALLOC;
+  size = 0x4u;
+  data = (Byte_t *) 0x1;
+  unit_assert_ok(xDeviceRead(CONFIG_CHAR_DEVICE_UID, &size, (Addr_t **) &data));
+  unit_assert_equal(size, 0x0u);
+  unit_assert_null(data);
+  unit_assert_equal(kernelLive(), live);
+  unit_assert_equal(heapUsed(), used);
+  unit_end();
+
+
+  /* The FAT layer reads whole sectors from CONFIG_FS_BLOCK_DEVICE_UID, which
+   * can be any driver. One that answers with fewer bytes than a sector must
+   * make the mount fail instead of letting the boot sector be parsed from a
+   * buffer that is too short. */
+  unit_begin("fs mount: a block device that returns short sectors is refused");
+  {
+    Volume_t *volume = null;
+
+
+    reset();
+    probeClear();
+    reg.uid = CONFIG_FS_BLOCK_DEVICE_UID;
+    reg.state = DeviceStateRunning;
+    reg.mode = DeviceModeReadWrite;
+    unit_assert_ok(xDeviceRegisterDevice(PROBE_self_register));
+    probe[0x0u].initAvailable = true;
+    unit_assert_ok(xDeviceInitDevice(CONFIG_FS_BLOCK_DEVICE_UID));
+    probe[0x0u].readMode = PROBE_READ_KERNEL;
+    probe[0x0u].readSize = 0x10u;
+    probe[0x0u].readSeed = 0x0u;
+    live = kernelLive();
+    unit_assert_not_ok(xFSMount(&volume));
+    unit_assert_null(volume);
+    unit_assert_equal(kernelLive(), live);
+    reg.uid = PROBE_UID_A;
+  }
+
+  unit_end();
+
+
+  unit_begin("char simple read: nothing received fails and leaks nothing");
+  {
+    Byte_t byte = 0x0u;
+
+
+    unit_assert_true(setupRunningA());
+    probe[0x0u].initAvailable = true;
+    unit_assert_ok(xDeviceInitDevice(PROBE_UID_A));
+    unit_assert_ok(xDeviceRegisterDevice(CHARDEV0_self_register));
+    unit_assert_ok(xDeviceInitDevice(CONFIG_CHAR_DEVICE_UID));
+    unit_assert_ok(charConfigOver(PROBE_UID_A, CHAR_PROTOCOL_RAW, CHAR_LINE_RAW));
+    probe[0x0u].readMode = PROBE_READ_ZERO_ALLOC;
+    live = kernelLive();
+    unit_assert_not_ok(xDeviceSimpleRead(CONFIG_CHAR_DEVICE_UID, &byte));
+    unit_assert_equal(kernelLive(), live);
+  }
+
+  unit_end();
+  reset();
+}
+
+
+/* ============================================================================
  * SECTION M: CONSOLE (xConsoleInit / vConsoleTask)
  * ============================================================================
  */
@@ -4839,6 +5046,7 @@ void device_contract_harness(void) {
   sectionRamDisk();
   sectionBlockDevice();
   sectionDriverAvailable();
+  sectionFailedSizes();
   sectionConsoleBasics();
   sectionConsoleCommands();
   sectionConsoleFs();

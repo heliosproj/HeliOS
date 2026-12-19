@@ -913,6 +913,10 @@
    * does I/O through another device should check that device with
    * xDeviceIsAvailable() before it marks itself available.
    *
+   * A failed callback must not leave a buffer allocated. Whatever it did to
+   * the size, the syscall leaves the caller's size unchanged when the
+   * callback fails.
+   *
    * A driver's self-register function, in a driver source file that includes
    * the kernel headers:
    * @code
@@ -1099,8 +1103,7 @@
    * @param[in]     uid_  UID of a registered device.
    * @param[in,out] size_ On input, the number of bytes to write; must not be
    *                      zero. On success, the number of bytes the driver
-   *                      reports as written. On failure it is unchanged unless
-   *                      the driver changed it before failing.
+   *                      reports as written. Unchanged if the call fails.
    * @param[in]     data_ The bytes to write. Not changed.
    *
    * @return ReturnOK if the driver accepted the data. ReturnError if uid_ is
@@ -1190,8 +1193,7 @@
    * @param[in]     uid_  UID of a registered device.
    * @param[in,out] size_ On input, the number of bytes wanted (passed to the
    *                      driver). On success, the number of bytes in *data_,
-   *                      which may be zero. On failure it is unchanged unless
-   *                      the driver changed it before failing.
+   *                      which may be zero. Unchanged if the call fails.
    * @param[out]    data_ Receives the address of a heap buffer holding the
    *                      bytes read, or null if zero bytes were read. Free it
    *                      with xMemFree(). On failure no buffer is left
@@ -1285,8 +1287,8 @@
    *                        not be zero. On success, the number of bytes the
    *                        driver returned, never more than the input value.
    *                        If the driver reports zero or more than the input
-   *                        value, the call fails and *size_ is set back to
-   *                        the input value.
+   *                        value, the call fails. Unchanged if the call
+   *                        fails.
    * @param[in,out] config_ On input, the request for the driver. On success,
    *                        its first *size_ bytes hold the driver's answer and
    *                        the rest are unchanged. Not changed if the call
