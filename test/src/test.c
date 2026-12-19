@@ -68,6 +68,8 @@ int main(int argc, char **argv) {
   memory_contract_harness();
   reset();
   ipc_contract_harness();
+  reset();
+  device_contract_harness();
   unit_exit();
 
   return(0);

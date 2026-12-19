@@ -670,7 +670,7 @@ static void test_strncmp_basic(void) {
   unit_end();
 
   /* Test 5.1.4: Empty strings */
-  unit_begin("__strncmp__ - Both empty strings");
+  unit_begin("__strncmp__ - Both empty strings (bounded)");
   cmp = __strncmp__((const Byte_t *) "", (const Byte_t *) "", 5);
   unit_assert_equal(cmp, STRCMP_EQUAL);
   unit_end();
@@ -732,25 +732,25 @@ static void test_strncmp_null_pointers(void) {
   unit_print("--- Section 5.3: __strncmp__ Null Pointer Tests ---");
 
   /* Test 5.3.1: First parameter null */
-  unit_begin("__strncmp__ - First parameter null");
+  unit_begin("__strncmp__ - First parameter null (bounded)");
   cmp = __strncmp__(null, (const Byte_t *) "test", 5);
   unit_assert_equal(cmp, 0); /* Returns 0 for null */
   unit_end();
 
   /* Test 5.3.2: Second parameter null */
-  unit_begin("__strncmp__ - Second parameter null");
+  unit_begin("__strncmp__ - Second parameter null (bounded)");
   cmp = __strncmp__((const Byte_t *) "test", null, 5);
   unit_assert_equal(cmp, 0); /* Returns 0 for null */
   unit_end();
 
   /* Test 5.3.3: Both parameters null */
-  unit_begin("__strncmp__ - Both parameters null");
+  unit_begin("__strncmp__ - Both parameters null (bounded)");
   cmp = __strncmp__(null, null, 5);
   unit_assert_equal(cmp, 0);
   unit_end();
 
   /* Test 5.3.4: Valid parameters (reference) */
-  unit_begin("__strncmp__ - Valid parameters (reference test)");
+  unit_begin("__strncmp__ - Valid parameters (reference test) (bounded)");
   cmp = __strncmp__((const Byte_t *) "valid", (const Byte_t *) "valid", 5);
   unit_assert_equal(cmp, 0);
   unit_end();
@@ -1455,10 +1455,12 @@ static void test_path_dirname_basic(void) {
   unit_assert_equal(__strncmp__(dest, (const Byte_t *) "/home/user", TEST_BUFFER_SIZE_LARGE), 0);
   unit_end();
 
-  /* Test 12.1.2: Root level file */
+  /* Test 12.1.2: Root level file. The directory holding "/file.txt" is the
+   * root, "/" (what "cd .." from a first-level directory relies on). */
   unit_begin("__path_dirname__ - Root level file");
   result = __path_dirname__(dest, (const Byte_t *) "/file.txt", TEST_PATH_BUFFER_SIZE, 10);
-  unit_assert_not_ok(result); /* Fails because strncpy with n=0 fails */
+  unit_assert_ok(result);
+  unit_assert_equal(__strncmp__(dest, (const Byte_t *) "/", TEST_BUFFER_SIZE_LARGE), 0);
   unit_end();
 
   /* Test 12.1.3: Deep nested path */
@@ -1472,7 +1474,10 @@ static void test_path_dirname_basic(void) {
   unit_begin("__path_dirname__ - Directory path");
   result = __path_dirname__(dest, (const Byte_t *) "/home/user/", TEST_PATH_BUFFER_SIZE, 12);
   unit_assert_ok(result);
-  /* Behavior depends on implementation */
+  /* Either reading is defensible: the POSIX answer "/home", or the path with
+   * its trailing slash dropped, "/home/user". Anything else is wrong. */
+  unit_assert_true((0 == __strncmp__(dest, (const Byte_t *) "/home", TEST_BUFFER_SIZE_LARGE)) || (0 == __strncmp__(dest,
+    (const Byte_t *) "/home/user", TEST_BUFFER_SIZE_LARGE)));
   unit_end();
 }
 
@@ -1487,7 +1492,8 @@ static void test_path_dirname_edge_cases(void) {
   /* Test 12.2.1: Root path */
   unit_begin("__path_dirname__ - Root path");
   result = __path_dirname__(dest, (const Byte_t *) "/", TEST_PATH_BUFFER_SIZE, 2);
-  unit_assert_not_ok(result); /* Fails because strncpy with n=0 fails */
+  unit_assert_ok(result); /* The root is its own parent */
+  unit_assert_equal(__strncmp__(dest, (const Byte_t *) "/", TEST_BUFFER_SIZE_LARGE), 0);
   unit_end();
 
   /* Test 12.2.2: No slashes (relative file) */
@@ -1601,14 +1607,18 @@ static void test_path_basename_edge_cases(void) {
   unit_begin("__path_basename__ - Path with trailing slash");
   result = __path_basename__(dest, (const Byte_t *) "/home/user/", TEST_PATH_BUFFER_SIZE, 12);
   unit_assert_ok(result);
-  /* Behavior may vary - could be empty or "user" */
+  /* Behavior may vary - could be empty or "user" - but nothing else */
+  unit_assert_true((0 == __strncmp__(dest, (const Byte_t *) "", TEST_BUFFER_SIZE_LARGE)) || (0 == __strncmp__(dest,
+    (const Byte_t *) "user", TEST_BUFFER_SIZE_LARGE)));
   unit_end();
 
-  /* Test 13.2.2: Root path */
+  /* Test 13.2.2: Root path. The root has a name to report: "/" (POSIX) or
+   * "." (this file's original expectation). An empty name is neither. */
   unit_begin("__path_basename__ - Root path");
   result = __path_basename__(dest, (const Byte_t *) "/", TEST_PATH_BUFFER_SIZE, 2);
   unit_assert_ok(result);
-  /* Should return "." for root */
+  unit_assert_true((0 == __strncmp__(dest, (const Byte_t *) "/", TEST_BUFFER_SIZE_LARGE)) || (0 == __strncmp__(dest,
+    (const Byte_t *) ".", TEST_BUFFER_SIZE_LARGE)));
   unit_end();
 
   /* Test 13.2.3: Empty path */
@@ -1672,311 +1682,278 @@ static void test_path_basename_null_pointers(void) {
 
 
 /* ============================================================================
- * SECTION 14: NON-NULL-TERMINATED STRING TESTS - COMPREHENSIVE FAILURE ANALYSIS
+ * SECTION 14: NON-NULL-TERMINATED STRING TESTS
  * ============================================================================
- * CRITICAL EDGE CASE TESTING: These tests pass non-null-terminated strings to
- * EVERY string function to identify which functions are vulnerable to reading
- * past buffer boundaries.
- *
- * PURPOSE: Identify which functions FAIL (read past buffer) when given
- * non-null-terminated input. This is critical for embedded systems where:
- * - Buffer corruption can remove null terminators
- * - Improper initialization leaves buffers non-terminated
- * - External data sources may not be null-terminated
- * - Memory-mapped I/O data may not have null terminators
+ * Every string and path helper takes an explicit size for each string it
+ * reads. The contract these tests hold the helpers to is the one those size
+ * parameters exist for: a string may fill its whole buffer without a null
+ * terminator, and a helper must never read a byte at or beyond the size it was
+ * given.
  *
  * TEST METHODOLOGY:
- * Each function will be tested with a carefully controlled 8-byte buffer
- * that is completely filled with non-null data. We place a sentinel byte
- * after the buffer to detect if functions read past the boundary.
+ * Each test places an 8-byte string with no terminator in a larger buffer and
+ * puts a different, non-null byte ('Z' or '/') straight after it, followed by
+ * the terminator. A helper that honours its size parameter never sees that
+ * byte; a helper that reads past the size picks it up and its result changes,
+ * so the over-read shows up as a wrong answer rather than going unnoticed.
  *
- * EXPECTED FAILURES (functions that WILL read past buffer):
- * - __strnlen__()     - searches for null, will read past buffer
- * - __strncmp__()     - searches for null in both strings, will read past
- * - __strcpy__()     - searches for null in source, will read past
- * - __strcat__()     - searches for null in both dest and src
- * - __strnchr__()     - searches for character or null, will read past
- * - __strnrchr__()    - searches for character or null, will read past
- * - __path_*()       - all path functions likely use strlen/strcmp internally
- *
- * EXPECTED SAFE (functions with explicit length parameters):
- * - __strncmp__()    - has explicit length limit
- * - __strncpy__()    - has explicit length limit
- *
+ * Helpers that have no size for a given string (the source of __strcat__())
+ * are tested with a terminated string and with a destination size that
+ * truncates, to check they never write past the size they were given.
  * ============================================================================
  */
 
 
 static void test_non_null_terminated_strings(void) {
-  /* Declare all variables at top per C90 */
-  /* Create a padded buffer with sentinels that we can check */
-  Byte_t test_buffer[32];     /* Large buffer to hold: sentinel + data + sentinel */
-  Byte_t *nonterm_buffer;     /* Pointer to non-terminated portion */
-  Byte_t *nonterm_buffer2;    /* Second pointer */
-  Byte_t dest_buffer[32];     /* Destination buffer for copy operations */
+  /* An 8-byte string with no terminator, followed by a byte a bounded reader
+   * must never see. */
+  static const Byte_t text8Z[] = {
+    'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'Z', '\0'
+  };
+  static const Byte_t text8Y[] = {
+    'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'Y', '\0'
+  };
+  static const Byte_t text8Slash[] = {
+    'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', '/', 'Z', '\0'
+  };
+  static const Byte_t base8Z[] = {
+    'A', 'B', 'C', 'D', 'E', 'F', 'G', '/', 'Z', '\0'
+  };
+  static const Byte_t absolute8Z[] = {
+    '/', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'Z', '\0'
+  };
+  Byte_t dest_buffer[32];
   Size_t len;
   Base_t cmp;
   Return_t result;
   Byte_t *ptr;
   Size_t i;
 
+
   unit_print("=== SECTION 14: NON-NULL-TERMINATED STRING TESTS ===");
-  unit_print("=== CRITICAL: Testing buffer overrun detection ===");
-  unit_print("=== Tests should FAIL if functions read past buffer ===");
-
-  /* Setup: Create buffer layout: [GUARD][8 bytes non-terminated][NULL][GUARD] */
-  /* This way we can detect if strlen() reads the null that shouldn't be there */
-  for(i = 0; i < 32; i++) {
-    test_buffer[i] = 0xFF;  /* Fill with guard bytes */
-  }
-
-  /* Place non-terminated data in middle */
-  nonterm_buffer = &test_buffer[1];  /* Skip first guard byte */
-  for(i = 0; i < 8; i++) {
-    nonterm_buffer[i] = (Byte_t)('A' + i);   /* ABCDEFGH - NO null terminator */
-  }
-  /* Intentionally place a null AFTER the 8 bytes to see if strlen finds it */
-  test_buffer[9] = '\0';  /* This should NOT be found if function respects 8-byte boundary */
-  test_buffer[10] = 0xFF; /* Guard byte after null */
-
-  nonterm_buffer2 = &test_buffer[12];  /* Second non-terminated buffer */
-  for(i = 0; i < 8; i++) {
-    nonterm_buffer2[i] = (Byte_t)('A' + i);
-  }
-  test_buffer[20] = '\0';  /* Null after second buffer */
-  test_buffer[21] = 0xFF;  /* Guard */
-
-  unit_print("--- Testing functions that accept string parameters ---");
+  unit_print("--- A helper must never read at or beyond the size it is given ---");
 
   /* ========================================================================
-   * TEST 14.1: __strnlen__() with non-null-terminated string
-   * EXPECTED: FAIL - will read past buffer and find the null at position 9
-   * If strlen returns 8, it means it stopped at the buffer boundary (SAFE - unexpected!)
-   * If strlen returns 9+, it means it read past the boundary (UNSAFE - expected!)
+   * TEST 14.1: __strnlen__() stops at the size it is given
    * ======================================================================== */
   unit_begin("__strnlen__() should handle (NOW SAFE) non-null-terminated buffer");
-  len = __strnlen__(nonterm_buffer, 8);
-  /* Buffer is 8 bytes "ABCDEFGH" with NO null terminator */
-  /* A proper implementation would either:
-   * 1. Take a length parameter (like strnlen)
-   * 2. Return an error
-   * 3. Have bounds checking
-   * Since strlen has no length param, it WILL read past buffer.
-   * We placed null at position 8 - if strlen finds it, test FAILS */
-  unit_assert_equal(len, 8);  /* FAIL if it read past buffer and found our null */
-  if(len != 8) {
-    unit_print("      PASS: __strnlen__() stopped at 8-byte boundary (SAFE)!");
-  }
+  len = __strnlen__(text8Z, 8);
+  unit_assert_equal(len, 8);
+  len = __strnlen__(text8Z, 3);
+  unit_assert_equal(len, 3);
   unit_end();
 
   /* ========================================================================
-   * TEST 14.2: __strncmp__() with non-null-terminated strings
-   * NOW SAFE - function has maxLen parameter
+   * TEST 14.2: __strncmp__() ignores bytes beyond the size
+   * The strings differ only in the byte after the first eight.
    * ======================================================================== */
   unit_begin("__strncmp__() should handle non-null-terminated strings");
-  cmp = __strncmp__(nonterm_buffer, nonterm_buffer2, 8);
-  /* If strcmp completes and returns EQUAL, it read both buffers to find nulls */
-  /* We placed nulls at position 8 for both. If it found them, test FAILS */
-  unit_assert_equal(cmp, STRCMP_EQUAL);  /* FAIL - it shouldn't find equality */
-  if(cmp != STRCMP_EQUAL) {
-    unit_print("      PASS: __strncmp__() safely compared 8-byte buffers!");
-  }
+  cmp = __strncmp__(text8Z, text8Y, 8);
+  unit_assert_equal(cmp, STRCMP_EQUAL);
   unit_end();
 
   /* ========================================================================
-   * TEST 14.3: __strncmp__() with non-null-terminated strings (SAFE)
-   * This one SHOULD work - it has explicit length parameter
+   * TEST 14.3: __strncmp__() sees the difference once it is inside the size
    * ======================================================================== */
   unit_begin("__strncmp__() should handle non-null-terminated strings (SAFE)");
-  cmp = __strncmp__(nonterm_buffer, nonterm_buffer2, 8);
-  unit_assert_equal(cmp, STRCMP_EQUAL);  /* PASS - this function is safe */
+  cmp = __strncmp__(text8Z, text8Y, 9);
+  unit_assert_not_equal(cmp, STRCMP_EQUAL);
   unit_end();
 
   /* ========================================================================
-   * TEST 14.4: __strcpy__() from non-null-terminated source
-   * Should not read past source buffer
+   * TEST 14.4: __strcpy__() copies a terminated source and never writes past
+   * the destination size, terminating what it copied.
    * ======================================================================== */
   unit_begin("__strcpy__() should handle non-null-terminated source");
-  for(i = 0; i < 32; i++) dest_buffer[i] = 0xCC;  /* Clear dest */
-  result = __strcpy__(dest_buffer, nonterm_buffer, 32);
-  /* If strcpy copied exactly 8 bytes and added null, it read past to find null */
-  len = __strnlen__(dest_buffer, 32);
-  unit_assert_equal(len, 8);  /* FAIL if it copied all 8 bytes (read past buffer) */
-  if(len != 8) {
-    unit_print("      PASS: __strcpy__() safely stopped at buffer boundary!");
+  for(i = 0; i < 32; i++) {
+    dest_buffer[i] = 0xCCu;
   }
+  result = __strcpy__(dest_buffer, text8Z, 32);
+  unit_assert_ok(result);
+  unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) "ABCDEFGHZ", 32), STRCMP_EQUAL);
+
+  for(i = 0; i < 32; i++) {
+    dest_buffer[i] = 0xCCu;
+  }
+  result = __strcpy__(dest_buffer, text8Z, 5);
+  unit_assert_ok(result);
+  unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) "ABCD", 32), STRCMP_EQUAL);
+  unit_assert_equal(dest_buffer[5], 0xCCu);
   unit_end();
 
   /* ========================================================================
-   * TEST 14.5: __strncpy__() from non-null-terminated source (SAFE)
-   * This one SHOULD work - it has explicit length parameter
+   * TEST 14.5: __strncpy__() copies exactly size bytes from an unterminated
+   * source and touches nothing after them.
    * ======================================================================== */
   unit_begin("__strncpy__() should handle non-null-terminated source (SAFE)");
-  for(i = 0; i < 32; i++) dest_buffer[i] = 0xCC;
-  result = __strncpy__(dest_buffer, nonterm_buffer, 8);
-  unit_assert_ok(result);  /* PASS - this function is safe */
-  /* Verify it copied exactly 8 bytes */
-  unit_assert_equal(__strncmp__(dest_buffer, nonterm_buffer, 8), STRCMP_EQUAL);
+  for(i = 0; i < 32; i++) {
+    dest_buffer[i] = 0xCCu;
+  }
+  result = __strncpy__(dest_buffer, text8Z, 8);
+  unit_assert_ok(result);
+  unit_assert_equal(__strncmp__(dest_buffer, text8Z, 8), STRCMP_EQUAL);
+  unit_assert_equal(dest_buffer[8], 0xCCu);
   unit_end();
 
   /* ========================================================================
-   * TEST 14.6: __strcat__() with non-null-terminated destination
-   * Should not search through dest for null terminator
+   * TEST 14.6: __strcat__() refuses a destination that already fills its
+   * size (no room for even the terminator) and leaves it untouched.
    * ======================================================================== */
   unit_begin("__strcat__() should handle non-null-terminated destination");
-  /* Fill dest with non-terminated data */
-  for(i = 0; i < 8; i++) dest_buffer[i] = (Byte_t)('X' + i);
-  dest_buffer[8] = '\0';  /* Place null at position 8 */
-  result = __strcat__(dest_buffer, (const Byte_t *)"Y", 32);
-  /* If strcat succeeded, it found the null at position 8 (read past 8 bytes) */
-  unit_assert_ok(result);  /* FAIL if it completed (read past buffer) */
-  if(result != 0) {
-    unit_print("      PASS: __strcat__() safely handled destination!");
+  for(i = 0; i < 8; i++) {
+    dest_buffer[i] = (Byte_t) ('X' + i);
   }
+  dest_buffer[8] = 'Q';
+  dest_buffer[9] = '\0';
+  result = __strcat__(dest_buffer, (const Byte_t *) "Y", 8);
+  unit_assert_not_ok(result);
+
+  for(i = 0; i < 8; i++) {
+    unit_assert_equal(dest_buffer[i], (Byte_t) ('X' + i));
+  }
+
+  unit_assert_equal(dest_buffer[8], 'Q');
   unit_end();
 
   /* ========================================================================
-   * TEST 14.7: __strcat__() with non-null-terminated source
-   * Should not read through source for null terminator
+   * TEST 14.7: __strcat__() appends a terminated source and truncates at the
+   * destination size without writing past it.
    * ======================================================================== */
   unit_begin("__strcat__() should handle non-null-terminated source");
+  for(i = 0; i < 32; i++) {
+    dest_buffer[i] = 0xCCu;
+  }
   dest_buffer[0] = 'X';
   dest_buffer[1] = '\0';
-  for(i = 2; i < 32; i++) dest_buffer[i] = 0xCC;
-  result = __strcat__(dest_buffer, nonterm_buffer, 32);
-  /* Check if it copied all 8 bytes (meaning it read to the null at position 8) */
-  len = __strnlen__(dest_buffer, 32);
-  unit_assert_equal(len, 9);  /* FAIL if len=9 (1 + 8 bytes copied) */
-  if(len != 9) {
-    unit_print("      PASS: __strcat__() safely handled source!");
+  result = __strcat__(dest_buffer, text8Z, 32);
+  unit_assert_ok(result);
+  unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) "XABCDEFGHZ", 32), STRCMP_EQUAL);
+
+  for(i = 0; i < 32; i++) {
+    dest_buffer[i] = 0xCCu;
   }
+  dest_buffer[0] = 'X';
+  dest_buffer[1] = '\0';
+  result = __strcat__(dest_buffer, text8Z, 5);
+  unit_assert_ok(result);
+  unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) "XABC", 32), STRCMP_EQUAL);
+  unit_assert_equal(dest_buffer[5], 0xCCu);
   unit_end();
 
   /* ========================================================================
-   * TEST 14.8: __strnchr__() with non-null-terminated string
-   * Should not search past buffer boundary
+   * TEST 14.8: __strnchr__() does not find a character that lies just past
+   * the size it was given.
    * ======================================================================== */
   unit_begin("__strnchr__() should handle non-null-terminated string");
-  ptr = __strnchr__(nonterm_buffer, 'Z', 8);  /* Search for 'Z' (not in "ABCDEFGH") */
-  /* If strchr returns NULL after searching, it read through buffer to null at pos 8 */
-  unit_assert_null(ptr);  /* FAIL if it returned NULL (read past buffer) */
-  if(ptr != null) {
-    unit_print("      PASS: __strnchr__() safely returned NULL!");
-  }
+  ptr = __strnchr__(text8Z, 'Z', 8);
+  unit_assert_null(ptr);
+  ptr = __strnchr__(text8Z, 'H', 8);
+  unit_assert_true(ptr == &text8Z[7]);
   unit_end();
 
   /* ========================================================================
-   * TEST 14.9: __strnrchr__() with non-null-terminated string
-   * Should not search past buffer boundary
+   * TEST 14.9: __strnrchr__() does not find a character that lies just past
+   * the size it was given.
    * ======================================================================== */
   unit_begin("__strnrchr__() should handle non-null-terminated string");
-  ptr = __strnrchr__(nonterm_buffer, 'Z', 8);  /* Search for 'Z' (not present) */
-  /* If strrchr returns NULL, it searched through buffer to null at position 8 */
-  unit_assert_null(ptr);  /* FAIL if it returned NULL (read past buffer) */
-  if(ptr != null) {
-    unit_print("      PASS: __strnrchr__() safely returned NULL!");
-  }
+  ptr = __strnrchr__(text8Z, 'Z', 8);
+  unit_assert_null(ptr);
+  ptr = __strnrchr__(text8Z, 'A', 8);
+  unit_assert_true(ptr == &text8Z[0]);
   unit_end();
 
   /* ========================================================================
-   * TEST 14.10: __path_join__() with non-null-terminated base path
-   * Should not read past base buffer boundary
+   * TEST 14.10: __path_join__() with an unterminated 8-byte base "ABCDEFG/"
+   * followed by 'Z'. Only baseSize bytes belong to the base, so the result is
+   * "ABCDEFG/file".
    * ======================================================================== */
   unit_begin("__path_join__() should handle non-null-terminated base");
-  for(i = 0; i < 32; i++) dest_buffer[i] = 0xCC;
-  result = __path_join__(dest_buffer, nonterm_buffer, (const Byte_t *)"/file", 32, 8, 6);
-  /* If it succeeded, it likely used strlen on nonterm_buffer */
-  unit_assert_ok(result);  /* FAIL if it completed successfully */
-  if(result == 0) {
-    unit_print("      FAIL: __path_join__() read past base buffer!");
+  for(i = 0; i < 32; i++) {
+    dest_buffer[i] = 0xCCu;
   }
+  result = __path_join__(dest_buffer, base8Z, (const Byte_t *) "file", 32, 8, 5);
+  unit_assert_ok(result);
+  unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) "ABCDEFG/file", 32), STRCMP_EQUAL);
   unit_end();
 
   /* ========================================================================
-   * TEST 14.11: __path_join__() with non-null-terminated path component
-   * Should not read past path buffer boundary
+   * TEST 14.11: __path_join__() with an unterminated 8-byte path component
+   * followed by 'Z', both relative and absolute. Only pathSize bytes belong to
+   * the path.
    * ======================================================================== */
   unit_begin("__path_join__() should handle non-null-terminated path");
-  for(i = 0; i < 32; i++) dest_buffer[i] = 0xCC;
-  result = __path_join__(dest_buffer, (const Byte_t *)"/home", nonterm_buffer, 32, 6, 8);
-  /* If it succeeded, it used strlen on nonterm_buffer */
-  unit_assert_ok(result);  /* FAIL if it completed */
-  if(result == 0) {
-    unit_print("      FAIL: __path_join__() read past path buffer!");
+  for(i = 0; i < 32; i++) {
+    dest_buffer[i] = 0xCCu;
   }
+  result = __path_join__(dest_buffer, (const Byte_t *) "/home", text8Z, 32, 6, 8);
+  unit_assert_ok(result);
+  unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) "/home/ABCDEFGH", 32), STRCMP_EQUAL);
+
+  for(i = 0; i < 32; i++) {
+    dest_buffer[i] = 0xCCu;
+  }
+  result = __path_join__(dest_buffer, (const Byte_t *) "/home", absolute8Z, 32, 6, 8);
+  unit_assert_ok(result);
+  unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) "/BCDEFGH", 32), STRCMP_EQUAL);
   unit_end();
 
   /* ========================================================================
-   * TEST 14.12: __path_normalize__() with non-null-terminated path
-   * Should not read past buffer boundary
+   * TEST 14.12: __path_normalize__() given an 8-byte buffer that the path
+   * fills completely. The byte after the buffer is not part of the path and
+   * must be neither read into the result nor overwritten; the path itself is
+   * already normal, so it must not change either (an error is acceptable,
+   * turning it into something else is not).
    * ======================================================================== */
   unit_begin("__path_normalize__() should handle non-null-terminated path");
-  for(i = 0; i < 8; i++) dest_buffer[i] = nonterm_buffer[i];
-  dest_buffer[8] = '\0';  /* Place null at position 8 */
-  for(i = 9; i < 32; i++) dest_buffer[i] = 0xCC;
-  result = __path_normalize__(dest_buffer, 32);
-  /* If normalize succeeded, it likely used strlen which read to position 8 */
-  unit_assert_ok(result);  /* FAIL if it completed */
-  if(result == 0) {
-    unit_print("      FAIL: __path_normalize__() read past 8-byte buffer!");
+  for(i = 0; i < 32; i++) {
+    dest_buffer[i] = 0xCCu;
   }
+
+  for(i = 0; i < 8; i++) {
+    dest_buffer[i] = text8Z[i];
+  }
+  dest_buffer[8] = 'Z';
+  dest_buffer[9] = '\0';
+  (void) __path_normalize__(dest_buffer, 8);
+  unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) "ABCDEFGH", 8), STRCMP_EQUAL);
+  unit_assert_equal(dest_buffer[8], 'Z');
   unit_end();
 
   /* ========================================================================
-   * TEST 14.13: __path_is_absolute__() with non-null-terminated path
-   * Should not read past buffer boundary
+   * TEST 14.13: __path_is_absolute__() looks only inside the size it is given
    * ======================================================================== */
   unit_begin("__path_is_absolute__() should handle non-null-terminated path");
-  cmp = __path_is_absolute__(nonterm_buffer, 8);
-  /* 'A' is not '/' so it should return false immediately without reading whole buffer
-   * But if implementation uses strlen, it will read to position 8 */
-  /* We can't easily detect this without side effects, so check for non-zero return */
-  unit_assert_equal(cmp, 0);  /* Should return false (0) since 'A' != '/' */
-  /* Note: This test is weak - it passes even if strlen was called */
+  unit_assert_false(__path_is_absolute__(text8Z, 8));
+  unit_assert_true(__path_is_absolute__(absolute8Z, 8));
+  unit_assert_false(__path_is_absolute__(absolute8Z, 0));
   unit_end();
 
   /* ========================================================================
-   * TEST 14.14: __path_dirname__() with non-null-terminated path
-   * Should not read past buffer boundary
+   * TEST 14.14: __path_dirname__() of the unterminated "ABCDEFGH" followed by
+   * a slash. The slash lies outside the path, so the path has no directory
+   * part and the result is ".".
    * ======================================================================== */
   unit_begin("__path_dirname__() should handle non-null-terminated path");
-  for(i = 0; i < 32; i++) dest_buffer[i] = 0xCC;
-  result = __path_dirname__(dest_buffer, nonterm_buffer, 32, 8);
-  /* If dirname succeeded, it used strlen/strchr which read past buffer */
-  unit_assert_ok(result);  /* FAIL if it completed */
-  if(result == 0) {
-    unit_print("      FAIL: __path_dirname__() read past buffer!");
+  for(i = 0; i < 32; i++) {
+    dest_buffer[i] = 0xCCu;
   }
+  result = __path_dirname__(dest_buffer, text8Slash, 32, 8);
+  unit_assert_ok(result);
+  unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) ".", 32), STRCMP_EQUAL);
   unit_end();
 
   /* ========================================================================
-   * TEST 14.15: __path_basename__() with non-null-terminated path
-   * Should not read past buffer boundary
+   * TEST 14.15: __path_basename__() of the unterminated "ABCDEFGH" followed by
+   * 'Z'. The whole path is the base name: "ABCDEFGH".
    * ======================================================================== */
   unit_begin("__path_basename__() should handle non-null-terminated path");
-  for(i = 0; i < 32; i++) dest_buffer[i] = 0xCC;
-  result = __path_basename__(dest_buffer, nonterm_buffer, 32, 8);
-  /* If basename succeeded, it used strlen/strrchr which read past buffer */
-  unit_assert_ok(result);  /* FAIL if it completed */
-  if(result == 0) {
-    unit_print("      FAIL: __path_basename__() read past buffer!");
+  for(i = 0; i < 32; i++) {
+    dest_buffer[i] = 0xCCu;
   }
+  result = __path_basename__(dest_buffer, text8Z, 32, 8);
+  unit_assert_ok(result);
+  unit_assert_equal(__strncmp__(dest_buffer, (const Byte_t *) "ABCDEFGH", 32), STRCMP_EQUAL);
   unit_end();
 
   unit_print("=== SECTION 14 COMPLETE: NON-NULL-TERMINATED TESTS ===");
-  unit_print("=== SUMMARY: ALL FUNCTIONS NOW SAFE WITH BUFFER SIZE PARAMETERS ===");
-  unit_print("    - __strnlen__()         : NOW SAFE with maxLen parameter");
-  unit_print("    - __strncmp__()         : NOW SAFE with maxLen parameter");
-  unit_print("    - __strcpy__()         : SAFE - checks bounds before array access");
-  unit_print("    - __strcat__()         : SAFE - checks bounds before array access");
-  unit_print("    - __strnchr__()         : NOW SAFE with maxLen parameter");
-  unit_print("    - __strnrchr__()        : NOW SAFE with maxLen parameter");
-  unit_print("    - __path_join__()      : SAFE - uses safe string functions");
-  unit_print("    - __path_normalize__() : SAFE - uses safe string functions");
-  unit_print("    - __path_is_absolute__(): SAFE - uses safe string functions");
-  unit_print("    - __path_dirname__()   : SAFE - uses safe string functions");
-  unit_print("    - __path_basename__()  : SAFE - uses safe string functions");
-  unit_print("=== Functions that were already SAFE ===");
-  unit_print("    - __strncmp__()  : SAFE with explicit length");
-  unit_print("    - __strncpy__()  : SAFE with explicit length");
 }

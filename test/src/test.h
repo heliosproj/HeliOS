@@ -29,6 +29,7 @@
   #include "console_internal_harness.h"
   #include "memory_contract_harness.h"
   #include "ipc_contract_harness.h"
+  #include "device_contract_harness.h"
 
   #ifdef __cplusplus
     extern "C" {

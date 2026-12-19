@@ -78,8 +78,11 @@ static void test_device_registration_and_init(void) {
   unit_end();
 
 
-  /* Test 1.2: Device availability after init */
+  /* Test 1.2: Device availability after init (the device must actually be
+   * initialized here, and the result must be written by the call) */
   unit_begin("Device is not available after initialization");
+  unit_assert_ok(xDeviceInitDevice(LOOPBACK_DEVICE_ID));
+  isAvailable = true;
   unit_assert_ok(xDeviceIsAvailable(LOOPBACK_DEVICE_ID, &isAvailable));
   unit_assert_false(isAvailable);
   unit_end();
