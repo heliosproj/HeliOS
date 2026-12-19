@@ -74,6 +74,8 @@ int main(int argc, char **argv) {
   ipc_contract_harness();
   reset();
   device_contract_harness();
+  reset();
+  layout_harness();
   unit_exit();
 
   return(0);

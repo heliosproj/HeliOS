@@ -465,91 +465,53 @@
    *
    */
   /**
-   * @brief Data structure for FAT32 volume metadata
+   * @brief Data type for a mounted FAT32 volume
    *
-   * @sa Volume_t *
+   * A Volume_t is an opaque handle. xFSMount() creates one and xFSUnmount()
+   * releases it; an application only passes the pointer to the filesystem
+   * syscalls and never reads or writes what it points to.
+   *
    * @sa xFSMount()
    * @sa xFSUnmount()
    *
    */
-
   #ifndef VOLUME_T_
     #define VOLUME_T_
-    typedef struct Volume_s {
-      Base_t valid;
-      HalfWord_t blockDeviceUID;
-      Word_t fatStartSector;
-      Word_t dataStartSector;
-      Word_t rootDirCluster;
-      Byte_t sectorsPerCluster;
-      HalfWord_t bytesPerSector;
-      HalfWord_t reservedSectors;
-      Byte_t numFATs;
-      Word_t sectorsPerFAT;
-      Base_t mounted;
-    } Volume_t;
+    typedef VOID_TYPE Volume_t;
   #endif /* ifndef VOLUME_T_ */
 
 
   /**
-   * @brief Data type for a FAT32 volume
+   * @brief Data type for an open file
    *
-   * @sa Volume_t
-   * @sa xFSMount()
-   * @sa xFSUnmount()
+   * A File_t is an opaque handle. xFileOpen() creates one and xFileClose()
+   * releases it; an application only passes the pointer to the file syscalls
+   * and never reads or writes what it points to.
    *
-   */
-  /**
-   * @brief Data structure for file handle
-   *
-   * @sa File_t *
    * @sa xFileOpen()
    * @sa xFileClose()
    *
    */
-
   #ifndef FILE_T_
     #define FILE_T_
-    typedef struct File_s {
-      Base_t valid;
-      struct Volume_s *volume;
-      Word_t firstCluster;
-      Word_t currentCluster;
-      Word_t fileSize;
-      Word_t position;
-      Byte_t mode;
-      Base_t isOpen;
-      Base_t isDirty;
-    } File_t;
+    typedef VOID_TYPE File_t;
   #endif /* ifndef FILE_T_ */
 
 
   /**
-   * @brief Data type for a file handle
+   * @brief Data type for an open directory
    *
-   * @sa File_t
-   * @sa xFileOpen()
-   * @sa xFileClose()
+   * A Dir_t is an opaque handle. xDirOpen() creates one and xDirClose()
+   * releases it; an application only passes the pointer to the directory
+   * syscalls and never reads or writes what it points to.
    *
-   */
-  /**
-   * @brief Data structure for directory handle
-   *
-   * @sa Dir_t *
    * @sa xDirOpen()
    * @sa xDirClose()
    *
    */
-
   #ifndef DIR_T_
     #define DIR_T_
-    typedef struct Dir_s {
-      Base_t valid;
-      struct Volume_s *volume;
-      Word_t currentCluster;
-      HalfWord_t entryIndex;
-      Base_t isOpen;
-    } Dir_t;
+    typedef VOID_TYPE Dir_t;
   #endif /* ifndef DIR_T_ */
 
 
