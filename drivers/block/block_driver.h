@@ -1,3 +1,17 @@
+/*UNCRUSTIFY-OFF*/
+/**
+ * @file block_driver.h
+ * @author Manny Peterson <manny@heliosproj.org>
+ * @brief Block device driver (BLOCKDEV) for sector-based storage
+ *
+ * @copyright
+ * HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ *
+ */
+/*UNCRUSTIFY-ON*/
 #ifndef BLOCK_DRIVER_H_
   #define BLOCK_DRIVER_H_
   #include "config.h"

@@ -1,3 +1,17 @@
+/*UNCRUSTIFY-OFF*/
+/**
+ * @file types.h
+ * @author Manny Peterson <manny@heliosproj.org>
+ * @brief Kernel source for enumerated, structured and data type definitions
+ *
+ * @copyright
+ * HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ *
+ */
+/*UNCRUSTIFY-ON*/
 #ifndef TYPES_H_
   #define TYPES_H_
   #include "posix.h"

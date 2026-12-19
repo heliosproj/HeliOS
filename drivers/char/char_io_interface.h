@@ -1,3 +1,17 @@
+/*UNCRUSTIFY-OFF*/
+/**
+ * @file char_io_interface.h
+ * @author Manny Peterson <manny@heliosproj.org>
+ * @brief Interface between the character device driver and the I/O drivers beneath it
+ *
+ * @copyright
+ * HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ *
+ */
+/*UNCRUSTIFY-ON*/
 #ifndef CHAR_IO_INTERFACE_H_
   #define CHAR_IO_INTERFACE_H_
   #include "types.h"

@@ -1,3 +1,17 @@
+/*UNCRUSTIFY-OFF*/
+/**
+ * @file driver.c
+ * @author Manny Peterson <manny@heliosproj.org>
+ * @brief A template for kernel mode device drivers
+ *
+ * @copyright
+ * HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ *
+ */
+/*UNCRUSTIFY-ON*/
 #include "driver.h"
 Return_t TO_FUNCTION(DEVICE_NAME, _self_register)(void) {
   FUNCTION_ENTER;

@@ -1,3 +1,15 @@
+#
+# @file HeliOS_CI_Workflow.yml
+# @author Manny Peterson <manny@heliosproj.org>
+# @brief GitHub Actions workflow for HeliOS continuous integration
+#
+# @copyright
+# HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+
+
 name: HeliOS CI
 
 # One pipeline for every push and pull request:

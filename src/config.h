@@ -3,13 +3,13 @@
  * @file config.h
  * @author Manny Peterson <manny@heliosproj.org>
  * @brief Kernel source for build configuration
- * 
+ *
  * @copyright
- * (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
- *  
+ * HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
+ *
  *  SPDX-License-Identifier: GPL-2.0-or-later
- *  
- * 
+ *
+ *
  */
 /*UNCRUSTIFY-ON*/
 #ifndef CONFIG_H_

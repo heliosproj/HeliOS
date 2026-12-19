@@ -1,3 +1,17 @@
+/*UNCRUSTIFY-OFF*/
+/**
+ * @file fat.h
+ * @author Manny Peterson <manny@heliosproj.org>
+ * @brief Kernel source for FAT32 on-disk structures and helpers
+ *
+ * @copyright
+ * HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ *
+ */
+/*UNCRUSTIFY-ON*/
 #ifndef FAT_H_
   #define FAT_H_
   #include "config.h"

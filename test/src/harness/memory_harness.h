@@ -1,12 +1,15 @@
 /*UNCRUSTIFY-OFF*/
 /**
  * @file memory_harness.h
- * @author Test Harness
+ * @author Manny Peterson <manny@heliosproj.org>
  * @brief Comprehensive memory management test harness
  *
  * @copyright
- * HeliOS Embedded Operating System Test Suite
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ *
  */
 /*UNCRUSTIFY-ON*/
 #ifndef MEMORY_HARNESS_H_

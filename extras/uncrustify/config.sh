@@ -1,13 +1,16 @@
 #!/bin/bash
 
+#
 # @file config.sh
 # @author Manny Peterson <manny@heliosproj.org>
 # @brief A shell script to build Uncrustify configuration file
-# 
+#
 # @copyright
 # HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
-#  
-#  SPDX-License-Identifier: GPL-2.0-or-later
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+
 
 CONFIG=$(cat <<- END
 disable_processing_cmt:"*UNCRUSTIFY-OFF*"

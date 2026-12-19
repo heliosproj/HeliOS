@@ -1,3 +1,17 @@
+/*UNCRUSTIFY-OFF*/
+/**
+ * @file queue.h
+ * @author Manny Peterson <manny@heliosproj.org>
+ * @brief Kernel source for message queue inter-task communication
+ *
+ * @copyright
+ * HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ *
+ */
+/*UNCRUSTIFY-ON*/
 #ifndef QUEUE_H_
   #define QUEUE_H_
   #include "config.h"

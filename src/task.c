@@ -1,3 +1,17 @@
+/*UNCRUSTIFY-OFF*/
+/**
+ * @file task.c
+ * @author Manny Peterson <manny@heliosproj.org>
+ * @brief Kernel source for tasks and task management
+ *
+ * @copyright
+ * HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ *
+ */
+/*UNCRUSTIFY-ON*/
 #include "task.h"
 #if defined(CONFIG_ENABLE_CONSOLE)
   #include "console.h"
