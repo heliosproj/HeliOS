@@ -170,7 +170,7 @@ if(OK(startFilesystem(&volume))) {
 
 Two things to size for your target:
 
-- **Memory.** The filesystem allocates its buffers from the HeliOS heap and does not fit in the default memory regions. Built for a 64-bit host, the example above needs ``CONFIG_MEMORY_REGION_SIZE`` of ``0x2000u`` (8 KB per region); it fails at the first file write with ``0x1000u``.
+- **Memory.** The filesystem allocates its buffers and objects from the HeliOS memory regions and does not fit in the default 512-byte regions. Set ``CONFIG_MEMORY_REGION_SIZE`` to at least ``0x800u`` (2 KB per region), plus room for your application's own tasks and objects. Built for a 64-bit host, the example above runs with ``0x800u`` and more than 500 bytes of kernel memory to spare.
 - **RAM disk.** The RAM disk is a static array of ``CONFIG_RAMDISK_SIZE_BYTES`` (1 MB by default), and ``xFSFormat()`` lays out the volume with fixed settings in ``/src/config.h`` (``CONFIG_FAT_DEFAULT_TOTAL_SECTORS`` and the ``CONFIG_FS_FORMAT_*`` options) that match the 1 MB disk. A smaller disk needs smaller settings: for example, a 64 KB RAM disk works with ``CONFIG_RAMDISK_SIZE_BYTES=0x10000u``, ``CONFIG_FAT_DEFAULT_TOTAL_SECTORS=0x80u``, ``CONFIG_FS_FORMAT_SECTORS_PER_FAT=0x1u`` and ``CONFIG_FS_FORMAT_SECTORS_PER_CLUSTER=0x1u``.
 
 The unit tests in ``/test/src/harness/fs_harness.c`` exercise the rest of the file and directory API.
@@ -235,12 +235,12 @@ The build guide demonstrates building and deploying HeliOS 0.5.0 on an **ST NUCL
 1. Download the [latest release](https://github.com/heliosproj/HeliOS/releases)
 2. Extract into your project's source directory
 3. Download CMSIS headers and your vendor's HAL/BSP headers
-4. Edit **`/src/port.h`** line 30 to include your vendor's HAL header:
+4. In **`/src/port.h`**, find the ``CMSIS_ARCH_CORTEXM`` section (search for **`stm32f429xx.h`**) and change the include to your vendor's HAL header:
    ```c
    #elif defined(CMSIS_ARCH_CORTEXM)
    #include "stm32f4xx_hal.h"  // Example for STM32F4
    ```
-5. In the same file, lines 33 and 34:
+5. In the same section, search for **`SYSTEM_CORE_CLOCK_FREQUENCY`** and **`SYSTEM_CORE_CLOCK_PRESCALER`**:
    - Set **`SYSTEM_CORE_CLOCK_FREQUENCY`** to your core clock frequency
    - Set **`SYSTEM_CORE_CLOCK_PRESCALER`** to your desired prescaler value
 6. Add **`-DCMSIS_ARCH_CORTEXM`** to your compiler flags
@@ -281,7 +281,7 @@ Download the latest release from the [GitHub releases page](https://github.com/h
 
 ## Version History
 
-* **0.5.0** - Complete FAT32 filesystem implementation with block device layer, file/directory operations, RAM disk driver, and internal kernel APIs
+* **0.5.0** - FAT32 filesystem with block device layer and RAM disk driver, console subsystem, unified block and character driver architecture, STM32 USART driver, revamped memory allocator, object validity flags, more Arduino cores (megaAVR, Renesas, Mbed), a single CI pipeline, and refreshed documentation
 * **0.4.1** - Fixed PlatformIO library.json and updated documentation
 * **0.4.0** - Consistent return types for all syscalls, enhanced memory consistency checking, comprehensive developer's guide, improved documentation
 * **0.3.5** - Device drivers, stream buffers, task watchdog timer, improved memory defragmentation, enhanced documentation
