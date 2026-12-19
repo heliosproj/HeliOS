@@ -20,11 +20,13 @@
   #else
     #pragma message("WARNING: Unable to determine if system has an 8-bit wide byte. CHAR_BIT not defined?")
   #endif
-  #if !defined(true)
-    #define true 0xFFu
-  #endif
-  #if !defined(false)
-    #define false 0x00u
+  #if !defined(__cplusplus)
+    #if !defined(true)
+      #define true 0xFFu
+    #endif
+    #if !defined(false)
+      #define false 0x00u
+    #endif
   #endif
   #if !defined(null)
     #if defined(__cplusplus)

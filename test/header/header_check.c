@@ -17,6 +17,9 @@
  * so they cannot catch errors in HeliOS.h itself. "make check-header" compiles this file as C and as C++ with each set of optional features. */
 #include "HeliOS.h"
 
+/* A standard header included after HeliOS.h: in C++ it fails to compile if HeliOS.h redefines the true and false keywords. */
+#include <stdio.h>
+
 
 static void taskMain(Task_t *task_, TaskParm_t *parm_) {
   (void) task_;
