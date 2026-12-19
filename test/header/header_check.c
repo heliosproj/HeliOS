@@ -26,10 +26,20 @@ static void taskMain(Task_t *task_, TaskParm_t *parm_) {
 
 int main(void) {
   Task_t *task = null;
+  Volume_t *volume = null;
+  File_t *file = null;
 
   if(OK(xSystemInit())) {
     if(OK(xTaskCreate(&task, (const Byte_t *) "TASKMAIN", taskMain, null))) {
       (void) xTaskDelete(task);
+    }
+
+    /* Only compiled, never run: the filesystem also needs the block device and RAM disk drivers. */
+    if(OK(xFSMount(&volume))) {
+      if(OK(xFileOpen(&file, volume, (const Byte_t *) "/check.txt", FS_MODE_CREATE | FS_MODE_WRITE))) {
+        (void) xFileSeek(file, 0x0u, FS_SEEK_SET);
+        (void) xFileClose(file);
+      }
     }
   }
 

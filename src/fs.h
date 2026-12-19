@@ -15,34 +15,6 @@
     #include "sys.h"
     #include "task.h"
     #include "timer.h"
-    #if defined(FS_MODE_READ)
-      #undef FS_MODE_READ
-    #endif
-    #define FS_MODE_READ 0x01u
-    #if defined(FS_MODE_WRITE)
-      #undef FS_MODE_WRITE
-    #endif
-    #define FS_MODE_WRITE 0x02u
-    #if defined(FS_MODE_APPEND)
-      #undef FS_MODE_APPEND
-    #endif
-    #define FS_MODE_APPEND 0x04u
-    #if defined(FS_MODE_CREATE)
-      #undef FS_MODE_CREATE
-    #endif
-    #define FS_MODE_CREATE 0x08u
-    #if defined(FS_SEEK_SET)
-      #undef FS_SEEK_SET
-    #endif
-    #define FS_SEEK_SET 0x00u
-    #if defined(FS_SEEK_CUR)
-      #undef FS_SEEK_CUR
-    #endif
-    #define FS_SEEK_CUR 0x01u
-    #if defined(FS_SEEK_END)
-      #undef FS_SEEK_END
-    #endif
-    #define FS_SEEK_END 0x02u
     #if !defined(CONFIG_FS_MAX_PATH_LENGTH)
       #define CONFIG_FS_MAX_PATH_LENGTH 0x100u
     #endif
