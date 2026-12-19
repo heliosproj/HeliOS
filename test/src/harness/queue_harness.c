@@ -16,11 +16,11 @@
 
 
 /* Test constants */
-#define QUEUE_MIN_CAPACITY 0x7 /* Minimum queue capacity in bytes */
+#define QUEUE_MIN_CAPACITY 0x7 /* Limit (in messages) of the smallest test queue */
 #define QUEUE_SMALL_CAPACITY 10 /* Small test queue capacity */
 #define QUEUE_MEDIUM_CAPACITY 20 /* Medium test queue capacity */
 #define QUEUE_LARGE_CAPACITY 50 /* Large test queue capacity */
-#define QUEUE_INVALID_CAPACITY 0x4 /* Too small - below minimum */
+#define QUEUE_INVALID_CAPACITY (CONFIG_QUEUE_MINIMUM_LIMIT - 0x1u) /* Too small - below minimum */
 #define MESSAGE_SIZE 0x8 /* Size of test messages */
 #define MAX_QUEUES_STRESS 30 /* Number of queues for stress testing */
 #define STRESS_CYCLE_COUNT 20 /* Number of stress test cycles */
@@ -33,6 +33,31 @@
 #define TEST_MESSAGE_6 "MESSAGE6"
 #define TEST_MESSAGE_7 "MESSAGE7"
 #define TEST_MESSAGE_8 "MESSAGE8"
+
+
+static Base_t queueReceiveIs(Queue_t *queue_, const char digit_);
+
+
+/* Receive one message and check that it is TEST_MESSAGE_<digit_> with
+ * MESSAGE_SIZE bytes, then free it */
+static Base_t queueReceiveIs(Queue_t *queue_, const char digit_) {
+  QueueMessage_t *message = null;
+  Base_t match = false;
+
+
+  if(OK(xQueueReceive(queue_, &message)) && (null != message)) {
+    if((MESSAGE_SIZE == message->messageBytes) && (0x0 == memcmp(message->messageValue, "MESSAGE", 0x7u)) &&
+      ((Byte_t) digit_ == message->messageValue[0x7u])) {
+      match = true;
+    }
+
+    if(ERROR(xMemFree(message))) {
+      match = false;
+    }
+  }
+
+  return(match);
+}
 
 
 void queue_harness(void) {
@@ -202,8 +227,8 @@ void queue_harness(void) {
   unit_print("--- Section 2: Queue Creation ---");
 
 
-  /* Test 2.1: Queue creation enforces minimum capacity */
-  unit_begin("Queue creation enforces minimum capacity of 7 bytes");
+  /* Test 2.1: Queue creation enforces CONFIG_QUEUE_MINIMUM_LIMIT */
+  unit_begin("Queue creation rejects a limit below the minimum");
   unit_assert_not_ok(xQueueCreate(&queue, QUEUE_INVALID_CAPACITY));
   unit_assert_null(queue);
   unit_end();
@@ -211,7 +236,7 @@ void queue_harness(void) {
 
   /* Test 2.2: Queue creation with minimum capacity succeeds */
   unit_begin("Queue creation with minimum capacity succeeds");
-  unit_assert_ok(xQueueCreate(&queue, QUEUE_MIN_CAPACITY));
+  unit_assert_ok(xQueueCreate(&queue, CONFIG_QUEUE_MINIMUM_LIMIT));
   unit_assert_not_null(queue);
   xQueueDelete(queue);
   queue = null;
@@ -392,10 +417,9 @@ void queue_harness(void) {
   unit_assert_ok(xQueueSend(queue, MESSAGE_SIZE, (Byte_t *) TEST_MESSAGE_7));
 
 
-  /* Drain all messages */
+  /* Drain all messages, in FIFO order */
   for(i = 0x0u; i < 7; i++) {
-    unit_assert_ok(xQueueReceive(queue, &message));
-    unit_assert_ok(xMemFree(message));
+    unit_assert_true(queueReceiveIs(queue, (char) ('1' + i)));
   }
 
   unit_assert_ok(xQueueIsQueueEmpty(queue, &isEmpty));
@@ -653,10 +677,20 @@ void queue_harness(void) {
   unit_end();
 
 
-  /* Test 8.5: Unlock on unlocked queue returns error */
-  unit_begin("Unlock on already unlocked queue returns error");
-  unit_assert_not_ok(xQueueUnLockQueue(queue));
+  /* Test 8.5: Unlock on unlocked queue has no effect. HeliOS.h
+   * xQueueUnLockQueue(): "Unlocking an already-unlocked queue is safe and has
+   * no effect." The return value is not specified, so it is not checked. */
+  unit_begin("Unlock on already unlocked queue has no effect");
+  xQueueUnLockQueue(queue);
+  unit_assert_ok(xQueueGetLength(queue, &length));
+  unit_assert_equal(length, 3);
   unit_assert_ok(xQueueSend(queue, MESSAGE_SIZE, (Byte_t *) TEST_MESSAGE_5));
+  unit_assert_ok(xQueueGetLength(queue, &length));
+  unit_assert_equal(length, 4);
+  unit_assert_true(queueReceiveIs(queue, '2'));
+  unit_assert_true(queueReceiveIs(queue, '3'));
+  unit_assert_true(queueReceiveIs(queue, '4'));
+  unit_assert_true(queueReceiveIs(queue, '5'));
   unit_end();
 
 
@@ -782,10 +816,8 @@ void queue_harness(void) {
   for(i = 0x0u; i < STRESS_CYCLE_COUNT; i++) {
     unit_assert_ok(xQueueSend(queue, MESSAGE_SIZE, (Byte_t *) TEST_MESSAGE_1));
     unit_assert_ok(xQueueSend(queue, MESSAGE_SIZE, (Byte_t *) TEST_MESSAGE_2));
-    unit_assert_ok(xQueueReceive(queue, &message));
-    unit_assert_ok(xMemFree(message));
-    unit_assert_ok(xQueueReceive(queue, &message));
-    unit_assert_ok(xMemFree(message));
+    unit_assert_true(queueReceiveIs(queue, '1'));
+    unit_assert_true(queueReceiveIs(queue, '2'));
   }
 
   xQueueDelete(queue);
@@ -976,12 +1008,13 @@ void queue_harness(void) {
   unit_assert_ok(xQueueCreate(&queue2, QUEUE_SMALL_CAPACITY));
   unit_assert_ok(xQueueSend(queue, MESSAGE_SIZE, (Byte_t *) TEST_MESSAGE_5));
   unit_assert_ok(xQueueSend(queue2, MESSAGE_SIZE, (Byte_t *) TEST_MESSAGE_6));
-  unit_assert_ok(xQueueReceive(queue, &message));
-  unit_assert_ok(xMemFree(message));
-  unit_assert_ok(xQueueReceive(queue2, &message));
-  unit_assert_ok(xMemFree(message));
+  unit_assert_true(queueReceiveIs(queue, '4'));
+  unit_assert_true(queueReceiveIs(queue2, '6'));
   unit_assert_ok(xQueueSend(queue, MESSAGE_SIZE, (Byte_t *) TEST_MESSAGE_7));
   unit_assert_ok(xQueueSend(queue2, MESSAGE_SIZE, (Byte_t *) TEST_MESSAGE_8));
+  unit_assert_true(queueReceiveIs(queue, '5'));
+  unit_assert_true(queueReceiveIs(queue, '7'));
+  unit_assert_true(queueReceiveIs(queue2, '8'));
   xQueueDelete(queue2);
   queue2 = null;
   unit_end();
@@ -1077,8 +1110,7 @@ void queue_harness(void) {
 
   /* Drain */
   for(i = 0x0u; i < 7; i++) {
-    unit_assert_ok(xQueueReceive(queue, &message));
-    unit_assert_ok(xMemFree(message));
+    unit_assert_true(queueReceiveIs(queue, '1'));
   }
 
 
@@ -1098,8 +1130,7 @@ void queue_harness(void) {
 
   /* Drain previous messages */
   for(i = 0x0u; i < 7; i++) {
-    unit_assert_ok(xQueueReceive(queue, &message));
-    unit_assert_ok(xMemFree(message));
+    unit_assert_true(queueReceiveIs(queue, '2'));
   }
 
 
@@ -1110,8 +1141,7 @@ void queue_harness(void) {
 
 
   /* Receive one */
-  unit_assert_ok(xQueueReceive(queue, &message));
-  unit_assert_ok(xMemFree(message));
+  unit_assert_true(queueReceiveIs(queue, '3'));
 
 
   /* Send more */
@@ -1128,10 +1158,14 @@ void queue_harness(void) {
   unit_begin("Repeated fill/drain cycles work correctly");
 
   for(j = 0x0u; j < 5; j++) {
-    /* Drain */
+    /* Drain: two MESSAGE3 and five MESSAGE4 from test 15.2 first, then the
+     * MESSAGE1 fills of this loop */
     for(i = 0x0u; i < 7; i++) {
-      unit_assert_ok(xQueueReceive(queue, &message));
-      unit_assert_ok(xMemFree(message));
+      if(0x0u == j) {
+        unit_assert_true(queueReceiveIs(queue, (char) ((2 > i) ? '3' : '4')));
+      } else {
+        unit_assert_true(queueReceiveIs(queue, '1'));
+      }
     }
 
 

@@ -291,21 +291,25 @@ static void test_timer_activation_and_state(void) {
   } unit_end();
 
 
-  /* Test 3.5: Start already started timer requires stop first */
-  unit_begin("Starting already started timer requires stop first");
+  /* Test 3.5: Starting an already started timer is not an error. HeliOS.h
+   * xTimerStart(): "xTimerStart() is idempotent-calling it multiple times on
+   * an already-running timer has no effect and is not an error." */
+  unit_begin("Starting an already started timer is not an error");
 
 
   /* Timer is already started from previous test, attempt to start again */
-  unit_assert_not_ok(xTimerStart(timer));
+  unit_assert_ok(xTimerStart(timer));
   unit_assert_ok(xTimerIsTimerActive(timer, &isActive));
   unit_assert_true(isActive);
   unit_end();
 
 
-  /* Test 3.6: Stop already stopped timer requires start first */
-  unit_begin("Stopping already stopped timer requires start first");
+  /* Test 3.6: Stopping an already stopped timer is not an error. HeliOS.h
+   * xTimerStop(): "xTimerStop() is idempotent-calling it multiple times on an
+   * already-stopped timer has no effect and is not an error." */
+  unit_begin("Stopping an already stopped timer is not an error");
   unit_assert_ok(xTimerStop(timer));
-  unit_assert_not_ok(xTimerStop(timer));
+  unit_assert_ok(xTimerStop(timer));
   unit_assert_ok(xTimerIsTimerActive(timer, &isActive));
   unit_assert_false(isActive);
   unit_end();
@@ -401,10 +405,14 @@ static void test_timer_expiration_detection(void) {
   unit_print("--- Section 5: Timer Expiration Detection ---");
 
 
-  /* Test 5.1: Timer not expired before start */
+  /* Test 5.1: Timer not expired before start. HeliOS.h
+   * xTimerHasTimerExpired(): res_ is "zero (false) if timer has not expired
+   * or is not active"; ReturnError only for an invalid timer handle. */
   unit_begin("Timer not expired before start");
   unit_assert_ok(xTimerCreate(&timer, TIMER_PERIOD_1_SECOND));
-  unit_assert_not_ok(xTimerHasTimerExpired(timer, &hasExpired));
+  hasExpired = true;
+  unit_assert_ok(xTimerHasTimerExpired(timer, &hasExpired));
+  unit_assert_false(hasExpired);
   unit_end();
 
 
@@ -432,11 +440,15 @@ static void test_timer_expiration_detection(void) {
   unit_end();
 
 
-  /* Test 5.5: Stop prevents expiration */
+  /* Test 5.5: Stop prevents expiration. HeliOS.h xTimerStop():
+   * "xTimerHasTimerExpired() will return false for stopped timers regardless
+   * of elapsed time." */
   unit_begin("Stop prevents expiration");
   unit_assert_ok(xTimerStop(timer));
   sleep(TIMER_WAIT_MEDIUM);
-  unit_assert_not_ok(xTimerHasTimerExpired(timer, &hasExpired));
+  hasExpired = true;
+  unit_assert_ok(xTimerHasTimerExpired(timer, &hasExpired));
+  unit_assert_false(hasExpired);
   unit_end();
 
 
@@ -581,6 +593,11 @@ static void test_multiple_timers(void) {
   unit_assert_ok(xTimerDelete(timer2));
   unit_assert_ok(xTimerIsTimerActive(timer1, &isActive1));
   unit_assert_ok(xTimerIsTimerActive(timer3, &isActive3));
+  unit_assert_true(isActive1 && isActive3);
+  unit_assert_ok(xTimerGetPeriod(timer1, &period1));
+  unit_assert_ok(xTimerGetPeriod(timer3, &period3));
+  unit_assert_equal(period1, TIMER_PERIOD_SHORT);
+  unit_assert_equal(period3, TIMER_PERIOD_1_SECOND);
   unit_end();
 
 
@@ -616,7 +633,7 @@ static void test_timer_stress_operations(void) {
     }
   }
 
-  unit_assert_true(created > 0x0u);
+  unit_assert_equal(created, MAX_TIMERS_STRESS);
   unit_end();
 
 
@@ -720,23 +737,19 @@ static void test_timer_boundary_conditions(void) {
   unit_end();
 
 
-  /* Test 9.2: Timer with zero period */
-  unit_begin("Timer with zero period handling");
-  {
-    Return_t result = xTimerCreate(&timer, 0);
+  /* Test 9.2: Timer with zero period. HeliOS.h xTimerCreate(): "period_ ...
+   * Must be greater than zero." */
+  unit_begin("Timer with zero period is rejected");
+  timer = null;
+  unit_assert_not_ok(xTimerCreate(&timer, 0));
+  unit_assert_null(timer);
 
+  if(null != timer) {
+    xTimerDelete(timer);
+    timer = null;
+  }
 
-    if(OK(result)) {
-      /* Zero period allowed - verify it */
-      unit_assert_ok(xTimerGetPeriod(timer, &period));
-      unit_assert_equal(period, 0);
-      xTimerDelete(timer);
-    }
-
-
-    /* Either allowing or rejecting zero is valid */
-    unit_assert_true(true);
-  } unit_end();
+  unit_end();
 
 
   /* Test 9.3: Timer with very large period */

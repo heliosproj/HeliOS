@@ -44,6 +44,32 @@ static void test_stream_boundary_conditions(void);
 static void test_stream_state_persistence(void);
 static void test_stream_edge_cases(void);
 static void test_stream_delete_and_cleanup(void);
+static HalfWord_t streamCheckAndFree(Byte_t *data_, const HalfWord_t bytes_, const Byte_t first_);
+
+
+/* Count the bytes of a received buffer that differ from the run first_,
+ * first_ + 1, ... and free the buffer. A null buffer counts as all wrong. */
+static HalfWord_t streamCheckAndFree(Byte_t *data_, const HalfWord_t bytes_, const Byte_t first_) {
+  HalfWord_t i;
+  HalfWord_t wrong = 0x0u;
+
+
+  if(null == data_) {
+    return(0xFFFFu);
+  }
+
+  for(i = 0x0u; i < bytes_; i++) {
+    if((Byte_t) (first_ + i) != data_[i]) {
+      wrong++;
+    }
+  }
+
+  if(ERROR(xMemFree(data_))) {
+    wrong++;
+  }
+
+  return(wrong);
+}
 
 
 void stream_harness(void) {
@@ -315,20 +341,26 @@ static void test_stream_receive_operations(void) {
   unit_print("--- Section 4: Stream Receive Operations ---");
 
 
-  /* Test 4.1: Receive from empty stream fails */
-  unit_begin("Receive from empty stream fails");
+  /* Test 4.1: Receive from empty stream returns zero bytes. HeliOS.h
+   * xStreamReceive(): "Non-blocking: Returns immediately even if stream is
+   * empty (bytes_ = 0)" and "@return ReturnOK if receive operation completed
+   * (even if 0 bytes received)" */
+  unit_begin("Receive from empty stream returns zero bytes");
   unit_assert_ok(xStreamCreate(&stream));
-  unit_assert_not_ok(xStreamReceive(stream, &bytesReceived, &receivedData));
+  bytesReceived = 0xFFu;
+  unit_assert_ok(xStreamReceive(stream, &bytesReceived, &receivedData));
+  unit_assert_equal(bytesReceived, 0);
   unit_end();
 
 
   /* Test 4.2: Receive single byte */
   unit_begin("Receive single byte succeeds");
   unit_assert_ok(xStreamSend(stream, TEST_BYTE_VALUE));
+  receivedData = null;
   unit_assert_ok(xStreamReceive(stream, &bytesReceived, &receivedData));
   unit_assert_not_null(receivedData);
   unit_assert_equal(bytesReceived, 1);
-  unit_assert_equal(receivedData[0], TEST_BYTE_VALUE);
+  unit_assert_equal(streamCheckAndFree(receivedData, bytesReceived, TEST_BYTE_VALUE), 0x0u);
   unit_end();
 
 
@@ -339,10 +371,10 @@ static void test_stream_receive_operations(void) {
     unit_assert_ok(xStreamSend(stream, i));
   }
 
+  receivedData = null;
   unit_assert_ok(xStreamReceive(stream, &bytesReceived, &receivedData));
   unit_assert_equal(bytesReceived, 10);
-  unit_assert_equal(receivedData[0], 0x0u);
-  unit_assert_equal(receivedData[9], 0x9u);
+  unit_assert_equal(streamCheckAndFree(receivedData, bytesReceived, 0x0u), 0x0u);
   unit_end();
 
 
@@ -353,7 +385,9 @@ static void test_stream_receive_operations(void) {
 
 
     unit_assert_ok(xStreamSend(stream, TEST_BYTE_VALUE));
+    receivedData = null;
     unit_assert_ok(xStreamReceive(stream, &bytesReceived, &receivedData));
+    unit_assert_equal(streamCheckAndFree(receivedData, bytesReceived, TEST_BYTE_VALUE), 0x0u);
     unit_assert_ok(xStreamIsEmpty(stream, &isEmpty));
     unit_assert_true(isEmpty);
   } unit_end();
@@ -366,9 +400,10 @@ static void test_stream_receive_operations(void) {
     unit_assert_ok(xStreamSend(stream, i));
   }
 
+  receivedData = null;
   unit_assert_ok(xStreamReceive(stream, &bytesReceived, &receivedData));
   unit_assert_equal(bytesReceived, STREAM_BUFFER_SIZE);
-  unit_assert_equal(receivedData[STREAM_LAST_BYTE_INDEX], STREAM_LAST_BYTE_INDEX);
+  unit_assert_equal(streamCheckAndFree(receivedData, bytesReceived, 0x0u), 0x0u);
   unit_end();
 
 
@@ -390,10 +425,15 @@ static void test_stream_status_checks(void) {
   unit_print("--- Section 5: Stream Status Checks ---");
 
 
-  /* Test 5.1: Bytes available on empty stream fails */
-  unit_begin("Bytes available on empty stream returns error");
+  /* Test 5.1: Bytes available on empty stream is zero. HeliOS.h
+   * xStreamBytesAvailable(): bytes_ is "the number of bytes currently waiting
+   * in the stream (0 to CONFIG_STREAM_BUFFER_BYTES)"; ReturnError only for an
+   * invalid stream handle. */
+  unit_begin("Bytes available on empty stream returns zero");
   unit_assert_ok(xStreamCreate(&stream));
-  unit_assert_not_ok(xStreamBytesAvailable(stream, &bytesAvailable));
+  bytesAvailable = 0xFFu;
+  unit_assert_ok(xStreamBytesAvailable(stream, &bytesAvailable));
+  unit_assert_equal(bytesAvailable, 0);
   unit_end();
 
 
@@ -422,14 +462,18 @@ static void test_stream_status_checks(void) {
 
 
   /* Test 5.4: Bytes available after receive that empties stream */
-  unit_begin("Bytes available fails after stream is emptied");
+  unit_begin("Bytes available is zero after stream is emptied");
   {
-    HalfWord_t bytesReceived;
-    Byte_t *data;
+    HalfWord_t bytesReceived = 0x0u;
+    Byte_t *data = null;
 
 
     unit_assert_ok(xStreamReceive(stream, &bytesReceived, &data));
-    unit_assert_not_ok(xStreamBytesAvailable(stream, &bytesAvailable));
+    unit_assert_equal(bytesReceived, STREAM_BUFFER_SIZE);
+    unit_assert_equal(streamCheckAndFree(data, bytesReceived, 0x0u), 0x0u);
+    bytesAvailable = 0xFFu;
+    unit_assert_ok(xStreamBytesAvailable(stream, &bytesAvailable));
+    unit_assert_equal(bytesAvailable, 0);
   } unit_end();
 
 
@@ -528,10 +572,11 @@ static void test_stream_reset_operations(void) {
   unit_print("--- Section 7: Stream Reset Operations ---");
 
 
-  /* Test 7.1: Reset empty stream fails */
-  unit_begin("Reset empty stream returns error");
+  /* Test 7.1: Reset empty stream succeeds. HeliOS.h xStreamReset():
+   * ReturnError only "due to invalid stream handle or stream not found". */
+  unit_begin("Reset empty stream succeeds");
   unit_assert_ok(xStreamCreate(&stream));
-  unit_assert_not_ok(xStreamReset(stream));
+  unit_assert_ok(xStreamReset(stream));
   unit_assert_ok(xStreamIsEmpty(stream, &isEmpty));
   unit_assert_true(isEmpty);
   unit_end();
@@ -572,17 +617,14 @@ static void test_stream_reset_operations(void) {
   unit_end();
 
 
-  /* Test 7.5: Multiple consecutive resets - only first succeeds */
-  unit_begin("Reset only works on non-empty streams");
+  /* Test 7.5: Multiple consecutive resets all succeed */
+  unit_begin("Consecutive resets all succeed");
 
 
   /* Stream has data from previous test */
-  unit_assert_ok(xStreamReset(stream)); /* First reset succeeds (stream has
-                                         * data) */
-  unit_assert_not_ok(xStreamReset(stream)); /* Second reset fails (stream now
-                                             * empty) */
-  unit_assert_not_ok(xStreamReset(stream)); /* Third reset fails (stream still
-                                             * empty) */
+  unit_assert_ok(xStreamReset(stream));
+  unit_assert_ok(xStreamReset(stream)); /* Stream now empty */
+  unit_assert_ok(xStreamReset(stream)); /* Stream still empty */
   unit_assert_ok(xStreamIsEmpty(stream, &isEmpty));
   unit_assert_true(isEmpty);
   unit_end();
@@ -617,8 +659,10 @@ static void test_stream_wrap_around(void) {
     unit_assert_ok(xStreamSend(stream, i));
   }
 
+  data = null;
   unit_assert_ok(xStreamReceive(stream, &bytesReceived, &data));
   unit_assert_equal(bytesReceived, STREAM_BUFFER_SIZE);
+  unit_assert_equal(streamCheckAndFree(data, bytesReceived, 0x0u), 0x0u);
 
 
   /* Second fill */
@@ -626,8 +670,10 @@ static void test_stream_wrap_around(void) {
     unit_assert_ok(xStreamSend(stream, i + 0x10));
   }
 
+  data = null;
   unit_assert_ok(xStreamReceive(stream, &bytesReceived, &data));
-  unit_assert_equal(data[0], 0x10);
+  unit_assert_equal(bytesReceived, STREAM_BUFFER_SIZE);
+  unit_assert_equal(streamCheckAndFree(data, bytesReceived, 0x10u), 0x0u);
   unit_end();
 
 
@@ -638,14 +684,19 @@ static void test_stream_wrap_around(void) {
     unit_assert_ok(xStreamSend(stream, i));
   }
 
+  data = null;
   unit_assert_ok(xStreamReceive(stream, &bytesReceived, &data));
+  unit_assert_equal(bytesReceived, 10);
+  unit_assert_equal(streamCheckAndFree(data, bytesReceived, 0x0u), 0x0u);
 
   for(i = 0x0u; i < 10; i++) {
     unit_assert_ok(xStreamSend(stream, i + 0x20));
   }
 
+  data = null;
   unit_assert_ok(xStreamReceive(stream, &bytesReceived, &data));
   unit_assert_equal(bytesReceived, 10);
+  unit_assert_equal(streamCheckAndFree(data, bytesReceived, 0x20u), 0x0u);
   unit_end();
 
 
@@ -660,8 +711,10 @@ static void test_stream_wrap_around(void) {
         unit_assert_ok(xStreamSend(stream, i));
       }
 
+      data = null;
       unit_assert_ok(xStreamReceive(stream, &bytesReceived, &data));
       unit_assert_equal(bytesReceived, STREAM_BUFFER_SIZE);
+      unit_assert_equal(streamCheckAndFree(data, bytesReceived, 0x0u), 0x0u);
     }
   } unit_end();
 
@@ -717,8 +770,10 @@ static void test_multiple_streams(void) {
   unit_begin("Reset one stream doesn't affect others");
   unit_assert_ok(xStreamReset(stream2));
   unit_assert_ok(xStreamBytesAvailable(stream1, &bytes1));
-  unit_assert_not_ok(xStreamBytesAvailable(stream2, &bytes2));  /* stream2 is
-                                                                 * now empty */
+  bytes2 = 0xFFu;
+  unit_assert_ok(xStreamBytesAvailable(stream2, &bytes2)); /* stream2 is now
+                                                            * empty */
+  unit_assert_equal(bytes2, 0);
   unit_assert_ok(xStreamBytesAvailable(stream3, &bytes3));
   unit_assert_equal(bytes1, 1);
   unit_assert_equal(bytes3, 3);
@@ -767,7 +822,7 @@ static void test_stream_stress_operations(void) {
     }
   }
 
-  unit_assert_true(created > 0x0u);
+  unit_assert_equal(created, MAX_STREAMS_STRESS);
   unit_end();
 
 
@@ -1073,10 +1128,11 @@ static void test_stream_edge_cases(void) {
   unit_print("--- Section 14: Stream Edge Cases ---");
 
 
-  /* Test 14.1: Reset immediately after creation fails */
-  unit_begin("Reset on empty stream returns error");
+  /* Test 14.1: Reset immediately after creation succeeds (HeliOS.h
+   * xStreamReset(): ReturnError only for an invalid stream handle) */
+  unit_begin("Reset immediately after creation succeeds");
   unit_assert_ok(xStreamCreate(&stream));
-  unit_assert_not_ok(xStreamReset(stream));
+  unit_assert_ok(xStreamReset(stream));
   {
     Base_t isEmpty;
 
@@ -1086,16 +1142,19 @@ static void test_stream_edge_cases(void) {
   } unit_end();
 
 
-  /* Test 14.2: Reset only works on non-empty streams */
-  unit_begin("Reset requires stream to have data");
+  /* Test 14.2: Reset works whether or not the stream has data */
+  unit_begin("Reset works with and without data in the stream");
+  {
+    Base_t isEmpty = false;
 
 
-  /* Add data so reset can work */
-  unit_assert_ok(xStreamSend(stream, 0xAA));
-  unit_assert_ok(xStreamReset(stream));  /* Works - stream had data */
-  unit_assert_not_ok(xStreamReset(stream)); /* Fails - stream now empty */
-  unit_assert_not_ok(xStreamReset(stream)); /* Fails - stream still empty */
-  unit_end();
+    unit_assert_ok(xStreamSend(stream, 0xAA));
+    unit_assert_ok(xStreamReset(stream)); /* Stream had data */
+    unit_assert_ok(xStreamReset(stream)); /* Stream now empty */
+    unit_assert_ok(xStreamReset(stream)); /* Stream still empty */
+    unit_assert_ok(xStreamIsEmpty(stream, &isEmpty));
+    unit_assert_true(isEmpty);
+  } unit_end();
 
 
   /* Test 14.3: Send immediately after receive */
