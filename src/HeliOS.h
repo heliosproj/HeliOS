@@ -9513,1455 +9513,453 @@
 
 
   /**
-   * @brief Create a software timer for general-purpose timekeeping
+   * @brief Create a timer
    *
-   * Creates a software timer that can be used for measuring time intervals,
-   * implementing delays, or triggering periodic actions. Software timers are
-   * independent of task timers and provide general-purpose timing facilities
-   * for application use.
+   * Allocates a timer with a period of period_ ticks and returns its handle
+   * in *timer_. A timer is a stopwatch with a period: once started, it reports
+   * when at least period_ ticks have passed. The new timer is stopped; call
+   * xTimerStart() to start it.
    *
-   * Software timers in HeliOS are NOT the same as task timers used for
-   * event-driven multitasking. Application timers are lightweight timing
-   * objects that can be:
-   * - Started and stopped on demand
-   * - Reset to restart counting from zero
-   * - Queried to check if the period has elapsed
-   * - Modified to change their period dynamically
+   * How timers work:
+   * - A timer is either stopped or running. xTimerStart() starts a stopped
+   *   timer, xTimerStop() stops a running one, and xTimerIsTimerActive()
+   *   reports which it is.
+   * - Starting a timer times a fresh period from that moment. Time counted
+   *   before an earlier xTimerStop() is not kept.
+   * - xTimerHasTimerExpired() reports true when the timer is running and the
+   *   ticks elapsed since it was started or last reset are greater than or
+   *   equal to its period.
+   * - Expiry is worked out each time it is asked for; it is not latched. A
+   *   running timer that has expired keeps reporting so until xTimerReset()
+   *   restarts the elapsed count or xTimerStop() stops it. xTimerChangePeriod()
+   *   does not restart the elapsed count, so the new period applies to the
+   *   ticks already counted.
+   * - Timers are polled. Nothing runs when a timer expires: there are no
+   *   callbacks, and an expiry does not wake or notify a task. A task checks
+   *   the timer each time it runs, so how soon an expiry is seen depends on
+   *   how often that task runs.
    *
-   * Timer Operation:
-   * Timers count system ticks from when they are started. When the elapsed
-   * ticks exceed the configured period, the timer is considered "expired."
-   * Applications check timer expiration using xTimerHasTimerExpired() and can
-   * reset the timer to begin a new timing cycle.
+   * Ticks come from the port, not from the scheduler, so timers do not need
+   * the scheduler to be running. On Arduino a tick is one millisecond (the
+   * value of millis()), as it is on the POSIX build. On the CMSIS Cortex-M
+   * port a tick is one SysTick interrupt.
    *
-   * Common Use Cases:
-   * - Implementing timeout detection
-   * - Creating delays without blocking
-   * - Measuring elapsed time between events
-   * - Implementing periodic operations (e.g., blinking LED)
-   * - Rate limiting operations
-   * - Watchdog functionality
+   * The timer is allocated from the kernel memory region, which is
+   * CONFIG_MEMORY_REGION_SIZE bytes (default 512) and also holds tasks, queues
+   * and other kernel objects. The kernel owns this memory: free a timer with
+   * xTimerDelete(), not xMemFree(). Timers may be created before the scheduler
+   * starts or from a running task.
    *
-   * @note Software timers are passive timing objects. They do not automatically
-   * trigger callbacks or events when they expire. Applications must actively
-   * check timer status using xTimerHasTimerExpired().
-   *
-   * @note Timer resolution is determined by the system tick rate, which depends
-   * on how frequently xTaskStartScheduler() executes (typically tied to
-   * hardware timer interrupts or main loop frequency).
-   *
-   * @note Multiple timers can be created for different timing needs. Each timer
-   * maintains independent state and period configuration.
-   *
-   * Example Usage:
+   * This example turns a light off 10000 ticks (ten seconds with 1 ms ticks)
+   * after the last button press, like examples/AutoOffLight. buttonPressed(),
+   * lightOn() and lightOff() are application functions.
    * @code
-   * Timer_t *blinkTimer;
-   * Timer_t *timeoutTimer;
+   * static Timer_t *offTimer = null;
    *
-   * // Create a timer with 1000 tick period (e.g., 1 second if 1ms ticks)
-   * if (OK(xTimerCreate(&blinkTimer, 1000))) {
-   *   // Start the timer
-   *   xTimerStart(blinkTimer);
+   * void lightTaskMain(Task_t *task_, TaskParm_t *parm_) {
+   *   Base_t active = false;
+   *   Base_t expired = false;
    *
-   *   // In your task or main loop:
-   *   Base_t expired;
-   *   if (OK(xTimerHasTimerExpired(blinkTimer, &expired)) && expired) {
-   *     // Timer has expired - toggle LED
-   *     toggleLED();
+   *   (void) task_;
+   *   (void) parm_;
    *
-   *     // Reset for next cycle
-   *     xTimerReset(blinkTimer);
+   *   if(ERROR(xTimerIsTimerActive(offTimer, &active))) {
+   *     return;
+   *   }
+   *
+   *   if(buttonPressed()) {
+   *     if(active) {
+   *       xTimerReset(offTimer);
+   *     } else {
+   *       xTimerStart(offTimer);
+   *       lightOn();
+   *     }
+   *   } else if(active && OK(xTimerHasTimerExpired(offTimer, &expired))) {
+   *     if(expired) {
+   *       xTimerStop(offTimer);
+   *       lightOff();
+   *     }
    *   }
    * }
    *
-   * // Create a timeout timer
-   * if (OK(xTimerCreate(&timeoutTimer, 5000))) {  // 5 second timeout
-   *   xTimerStart(timeoutTimer);
+   * int main(void) {
+   *   Task_t *lightTask = null;
    *
-   *   // Wait for operation with timeout
-   *   while (!operationComplete) {
-   *     Base_t timedOut;
-   *     if (OK(xTimerHasTimerExpired(timeoutTimer, &timedOut)) && timedOut) {
-   *       // Timeout occurred
-   *       handleTimeout();
-   *       break;
-   *     }
-   *     // Continue waiting...
+   *   if(ERROR(xSystemInit())) {
+   *     xSystemHalt();
    *   }
    *
-   *   // Clean up
-   *   xTimerDelete(timeoutTimer);
+   *   if(ERROR(xTimerCreate(&offTimer, 10000))) {
+   *     xSystemHalt();
+   *   }
+   *
+   *   if(ERROR(xTaskCreate(&lightTask, (const Byte_t *) "Light   ",
+   *                        lightTaskMain, null))) {
+   *     xSystemHalt();
+   *   }
+   *
+   *   if(ERROR(xTaskWait(lightTask))) {
+   *     xSystemHalt();
+   *   }
+   *
+   *   if(ERROR(xTaskChangePeriod(lightTask, 20))) {
+   *     xSystemHalt();
+   *   }
+   *
+   *   xTaskStartScheduler();
+   *   xSystemHalt();
+   *
+   *   return 0;
    * }
    * @endcode
    *
-   * @param[out] timer_  Pointer to Timer_t *variable that will receive the
-   *                     timer handle. This handle is used in subsequent timer
-   *                     operations.
-   * @param[in]  period_ Timer period in system ticks. The timer expires when
-   *                     elapsed ticks exceed this value. Must be greater than
-   *                     zero.
+   * @param[out] timer_  Address of the Timer_t pointer that receives the
+   *                     handle of the new timer. Must not be null. Not changed
+   *                     on failure.
+   * @param[in]  period_ Period in ticks. Must be greater than zero.
    *
-   * @return             ReturnOK if the timer was successfully created,
-   *                     ReturnError if creation failed (out of memory, invalid
-   *                     parameters, or system error).
+   * @return             ReturnOK if the timer was created. ReturnError if
+   *                     timer_ is null, period_ is zero, or the kernel memory
+   *                     region has no room for the timer.
    *
-   * @sa xTimerDelete() - Delete a timer and free its resources
-   * @sa xTimerStart() - Start a timer counting
-   * @sa xTimerStop() - Stop a timer
-   * @sa xTimerReset() - Reset a timer to zero
-   * @sa xTimerHasTimerExpired() - Check if timer has expired
-   * @sa xTimerChangePeriod() - Change timer period
-   * @sa xTimerGetPeriod() - Get current timer period
-   * @sa xTimerIsTimerActive() - Check if timer is running
+   * @sa xTimerStart()
+   * @sa xTimerHasTimerExpired()
+   * @sa xTimerDelete()
+   * @sa CONFIG_MEMORY_REGION_SIZE
    */
   Return_t xTimerCreate(Timer_t **timer_, const Ticks_t period_);
 
 
   /**
-   * @brief Delete an application timer and free its resources
+   * @brief Delete a timer
    *
-   * Permanently removes an application timer created with xTimerCreate() and
-   * releases all associated kernel resources. After deletion, the timer handle
-   * becomes invalid and must not be used in any subsequent timer operations.
-   * This operation is typically performed during cleanup, reconfiguration, or
-   * when a timer is no longer needed by the application.
+   * Deletes a timer and returns its memory to the kernel memory region. The
+   * timer may be running or stopped; there is no need to stop it first.
    *
-   * xTimerDelete() immediately removes the timer from the kernel timer list
-   * regardless of its current state (stopped, running, or expired). If the
-   * timer was active, it is stopped automatically before deletion. No further
-   * timer events will occur, and all internal timer state is freed.
-   *
-   * Key characteristics:
-   * - **Immediate deletion**: Timer removed regardless of active/stopped state
-   * - **Resource cleanup**: All kernel memory associated with timer is freed
-   * - **Handle invalidation**: Timer handle cannot be reused after deletion
-   * - **Idempotent operation**: Safe to call even if timer was never started
-   * - **No blocking**: Returns immediately after cleanup completes
-   *
-   * Typical deletion scenarios:
-   * - **Application cleanup**: Remove timers during task or module shutdown
-   * - **Dynamic timer management**: Delete and recreate timers with different
-   * periods
-   * - **Resource reclamation**: Free timers no longer needed to reduce memory
-   * usage
-   * - **Error recovery**: Clean up timers after configuration or initialization
-   * failures
-   *
-   * Example 1: Timer lifecycle management
    * @code
-   * Timer_t *watchdogTimer;
+   * Return_t releaseTimer(Timer_t **timer) {
+   *   if(OK(xTimerDelete(*timer))) {
+   *     *timer = null;
    *
-   * // Create and use timer
-   * if (OK(xTimerCreate(&watchdogTimer, 1000))) {
-   *   xTimerStart(watchdogTimer);
+   *     return ReturnOK;
+   *   }
    *
-   *   // ... use timer for some period ...
-   *
-   *   // Clean up when done
-   *   xTimerStop(watchdogTimer);
-   *   xTimerDelete(watchdogTimer);
-   *   // watchdogTimer handle is now invalid
+   *   return ReturnError;
    * }
    * @endcode
    *
-   * Example 2: Dynamic timer reconfiguration
-   * @code
-   * Timer_t *intervalTimer;
+   * @param[in] timer_ Handle of the timer to delete.
    *
-   * void setMonitoringInterval(Ticks_t newInterval) {
-   *   // Delete existing timer if present
-   *   if (intervalTimer != null) {
-   *     xTimerDelete(intervalTimer);
-   *   }
+   * @return           ReturnOK if the timer was deleted. ReturnError if timer_
+   *                   is not a live timer: null, already deleted, or not a
+   *                   timer handle.
    *
-   *   // Create new timer with updated period
-   *   if (OK(xTimerCreate(&intervalTimer, newInterval))) {
-   *     xTimerStart(intervalTimer);
-   *   }
-   * }
-   * @endcode
+   * @warning Do not use a handle after deleting its timer; set it to null, as
+   * the example does. Timer syscalls, including a second xTimerDelete(),
+   * reject it with ReturnError only until the kernel reuses the memory. If a
+   * later xTimerCreate() gets the same memory, the old handle refers to the
+   * new timer and is accepted.
    *
-   * Example 3: Cleanup multiple timers
-   * @code
-   * Timer_t *timers[MAX_SENSORS];
-   * Base_t timerCount = 0;
-   *
-   * void initSensorTimers(void) {
-   *   for (Base_t i = 0; i < MAX_SENSORS; i++) {
-   *     if (OK(xTimerCreate(&timers[i], 100 * (i + 1)))) {
-   *       xTimerStart(timers[i]);
-   *       timerCount++;
-   *     }
-   *   }
-   * }
-   *
-   * void shutdownSensorTimers(void) {
-   *   for (Base_t i = 0; i < timerCount; i++) {
-   *     xTimerDelete(timers[i]);
-   *   }
-   *   timerCount = 0;
-   * }
-   * @endcode
-   *
-   * Example 4: Conditional timer cleanup
-   * @code
-   * Timer_t *periodicTimer;
-   * Base_t timerActive = 0;
-   *
-   * void disablePeriodicTask(void) {
-   *   if (timerActive) {
-   *     xTimerDelete(periodicTimer);
-   *     timerActive = 0;
-   *   }
-   * }
-   *
-   * void enablePeriodicTask(Ticks_t period) {
-   *   // Clean up old timer if exists
-   *   disablePeriodicTask();
-   *
-   *   // Create new timer
-   *   if (OK(xTimerCreate(&periodicTimer, period))) {
-   *     xTimerStart(periodicTimer);
-   *     timerActive = 1;
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] timer_ Handle to the timer to delete. Must be a valid timer
-   *                   created with xTimerCreate(). After deletion, this handle
-   *                   becomes invalid.
-   *
-   * @return           ReturnOK if timer deleted successfully, ReturnError if
-   *                   deletion failed due to invalid timer handle or timer not
-   *                   found.
-   *
-   * @warning After xTimerDelete() returns successfully, the timer handle is
-   * invalid and must not be used in any subsequent operations. Using a deleted
-   * timer handle will result in ReturnError.
-   *
-   * @warning Deleting a timer that is referenced by multiple tasks can lead to
-   * errors if those tasks attempt to use the timer after deletion. Coordinate
-   * timer deletion across all tasks using the timer.
-   *
-   * @note xTimerDelete() automatically stops the timer before deletion if it
-   * was running. You do not need to explicitly call xTimerStop() first.
-   *
-   * @note Unlike task and queue deletion, timer deletion does not require
-   * waiting for operations to complete. The timer is removed immediately.
-   *
-   * @note Deletion is the only way to reclaim kernel memory allocated for a
-   * timer. Simply stopping a timer does not free its resources.
-   *
-   * @sa xTimerCreate() - Create an application timer
-   * @sa xTimerStop() - Stop a running timer without deleting it
-   * @sa xTimerStart() - Start or restart a timer
-   * @sa xTimerReset() - Reset timer elapsed time to zero
-   * @sa xTimerIsTimerActive() - Check if timer is currently running
-   * @sa xTaskDelete() - Delete a task (similar resource cleanup pattern)
+   * @sa xTimerCreate()
    */
   Return_t xTimerDelete(const Timer_t *timer_);
 
 
   /**
-   * @brief Change the period of an existing application timer
+   * @brief Change the period of a timer
    *
-   * Modifies the expiration period of an application timer without requiring
-   * timer deletion and recreation. The new period takes effect immediately and
-   * will be used for all subsequent timer expirations. This operation allows
-   * dynamic adjustment of timer intervals based on runtime conditions, enabling
-   * adaptive timing behavior in response to system state or application needs.
+   * Sets the timer's period to period_ ticks. The call does not start or stop
+   * the timer and does not restart its elapsed count, so the new period
+   * applies to the ticks already counted. On a running timer:
+   * - a period that is less than or equal to the elapsed count makes the timer
+   *   report expired at once;
+   * - a period greater than the elapsed count makes an expired timer report
+   *   not expired again.
    *
-   * When xTimerChangePeriod() is called, the timer's period is updated to the
-   * new value, but the timer's current state (active/stopped) and elapsed time
-   * are preserved. If the timer is running, it continues running with the new
-   * period. The timer will expire when the elapsed time reaches the new period
-   * value, which may be sooner or later than the original period.
+   * To time a full new period from now, call xTimerReset() after changing the
+   * period. A stopped timer uses the new period when it is next started.
    *
-   * Key characteristics:
-   * - **Immediate effect**: New period applies to current and future timing
-   * cycles
-   * - **State preservation**: Timer remains active or stopped as before the
-   * change
-   * - **Elapsed time preserved**: Current elapsed time is not reset
-   * automatically
-   * - **No recreation needed**: Avoids overhead of deleting and recreating
-   * timer
-   * - **Non-blocking**: Returns immediately after period update
-   *
-   * Common period change scenarios:
-   * - **Adaptive sampling**: Adjust sensor polling rate based on value changes
-   * - **Power management**: Slow down non-critical timers to conserve energy
-   * - **Load balancing**: Distribute timer expirations to avoid processing
-   * spikes
-   * - **Configuration updates**: Apply new timing settings from user
-   * preferences
-   * - **Error recovery**: Increase retry intervals during communication
-   * failures
-   *
-   * Example 1: Adaptive sensor polling
+   * This example doubles a retry interval, up to 8000 ticks, and times the
+   * next retry from now.
    * @code
-   * Timer_t *sensorPollTimer;
-   * Byte_t lastReading = 0;
+   * void backOff(Timer_t *retryTimer) {
+   *   Ticks_t period = 0;
    *
-   * void sensorTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t expired;
-   *
-   *   if (OK(xTimerHasTimerExpired(sensorPollTimer, &expired)) && expired) {
-   *     Byte_t reading = readSensor();
-   *     Byte_t change = abs(reading - lastReading);
-   *
-   *     // Adapt polling rate based on change magnitude
-   *     if (change > 20) {
-   *       // Fast changes - poll rapidly
-   *       xTimerChangePeriod(sensorPollTimer, 10);
-   *     } else if (change > 5) {
-   *       // Moderate changes - normal rate
-   *       xTimerChangePeriod(sensorPollTimer, 50);
-   *     } else {
-   *       // Stable - slow down polling
-   *       xTimerChangePeriod(sensorPollTimer, 200);
-   *     }
-   *
-   *     lastReading = reading;
-   *     xTimerReset(sensorPollTimer);
+   *   if(OK(xTimerGetPeriod(retryTimer, &period)) && (period <= 4000)) {
+   *     xTimerChangePeriod(retryTimer, period * 2);
    *   }
+   *
+   *   xTimerReset(retryTimer);
    * }
    * @endcode
    *
-   * Example 2: Power-aware timing
-   * @code
-   * Timer_t *backgroundTimer;
+   * @param[in] timer_  Handle of a live timer.
+   * @param[in] period_ New period in ticks. Must be greater than zero.
    *
-   * typedef enum {
-   *   POWER_MODE_ACTIVE,
-   *   POWER_MODE_SLEEP,
-   *   POWER_MODE_DEEP_SLEEP
-   * } PowerMode_t;
+   * @return            ReturnOK if the period was changed. ReturnError if
+   *                    timer_ is not a live timer (null, deleted, or not a
+   *                    timer handle) or period_ is zero; the timer is then not
+   *                    changed.
    *
-   * void setPowerMode(PowerMode_t mode) {
-   *   switch (mode) {
-   *     case POWER_MODE_ACTIVE:
-   *       xTimerChangePeriod(backgroundTimer, 50);   // Fast updates
-   *       break;
-   *     case POWER_MODE_SLEEP:
-   *       xTimerChangePeriod(backgroundTimer, 500);  // Slower updates
-   *       break;
-   *     case POWER_MODE_DEEP_SLEEP:
-   *       xTimerChangePeriod(backgroundTimer, 5000); // Minimal updates
-   *       break;
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Communication retry with exponential backoff
-   * @code
-   * Timer_t *retryTimer;
-   * Ticks_t currentRetryInterval = 100;
-   *
-   * void attemptConnection(void) {
-   *   if (connectionSuccessful()) {
-   *     // Reset to initial interval on success
-   *     currentRetryInterval = 100;
-   *     xTimerChangePeriod(retryTimer, currentRetryInterval);
-   *     xTimerStop(retryTimer);
-   *   } else {
-   *     // Exponential backoff on failure (max 10 seconds)
-   *     if (currentRetryInterval < 10000) {
-   *       currentRetryInterval *= 2;
-   *       xTimerChangePeriod(retryTimer, currentRetryInterval);
-   *     }
-   *     xTimerReset(retryTimer);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: User-configurable timer
-   * @code
-   * Timer_t *userTimer;
-   *
-   * void applyUserSettings(Ticks_t newInterval) {
-   *   // Validate interval range
-   *   if (newInterval < 10) {
-   *     newInterval = 10;     // Minimum 10 ticks
-   *   } else if (newInterval > 60000) {
-   *     newInterval = 60000;  // Maximum 60 seconds
-   *   }
-   *
-   *   // Apply new interval
-   *   if (OK(xTimerChangePeriod(userTimer, newInterval))) {
-   *     // Reset to start timing with new period
-   *     xTimerReset(userTimer);
-   *     saveSettings(newInterval);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] timer_  Handle to the timer whose period should be changed. Must
-   *                    be a valid timer created with xTimerCreate().
-   * @param[in] period_ The new timer period in system ticks. Must be greater
-   *                    than zero. The timer will expire when elapsed time
-   *                    equals this value.
-   *
-   * @return            ReturnOK if period changed successfully, ReturnError if
-   *                    operation failed due to invalid timer handle, timer not
-   *                    found, or invalid period value.
-   *
-   * @warning Changing the period does NOT automatically reset the elapsed time.
-   * If a timer has already accumulated elapsed time, it may expire immediately
-   * if the new period is less than the current elapsed time. Call xTimerReset()
-   * after changing the period if you want to start timing from zero with the
-   * new period.
-   *
-   * @warning Reducing the period on a running timer may cause immediate
-   * expiration if the elapsed time already exceeds the new period. Always check
-   * or reset the timer after reducing the period.
-   *
-   * @note xTimerChangePeriod() can be called whether the timer is running or
-   * stopped. The new period takes effect in both cases.
-   *
-   * @note The timer's active state is preserved—if it was running, it continues
-   * running; if stopped, it remains stopped.
-   *
-   * @note Changing to period value 0 is invalid and will return ReturnError. To
-   * disable a timer, use xTimerStop() instead.
-   *
-   * @sa xTimerGetPeriod() - Query current timer period
-   * @sa xTimerReset() - Reset elapsed time after changing period
-   * @sa xTimerCreate() - Create timer with initial period
-   * @sa xTimerStart() - Start timer with its current period
-   * @sa xTimerStop() - Stop timer to prevent expiration
-   * @sa xTimerHasTimerExpired() - Check if timer has expired
+   * @sa xTimerGetPeriod()
+   * @sa xTimerReset()
    */
   Return_t xTimerChangePeriod(Timer_t *timer_, const Ticks_t period_);
 
 
   /**
-   * @brief Query the current period of an application timer
+   * @brief Get the period of a timer
    *
-   * Retrieves the configured expiration period for an application timer in
-   * system ticks. This non-destructive query allows tasks to inspect timer
-   * configuration without affecting timer state or operation. The returned
-   * period value reflects the most recent setting from xTimerCreate() or
-   * xTimerChangePeriod().
+   * Copies the timer's period, in ticks, to *period_. This is the value set by
+   * xTimerCreate() or by the last successful xTimerChangePeriod(). HeliOS has
+   * no call that returns a timer's elapsed or remaining time.
    *
-   * xTimerGetPeriod() provides read-only access to the timer's period
-   * configuration. This is useful for validation, diagnostics, dynamic
-   * adjustments based on current settings, or coordination between multiple
-   * tasks that share timer resources. The query does not modify the timer
-   * state, elapsed time, or active/stopped status.
-   *
-   * Common use cases:
-   * - **Configuration validation**: Verify timer period matches expected values
-   * - **Dynamic adjustments**: Calculate new periods based on current setting
-   * - **Diagnostics and logging**: Report timer configuration for debugging
-   * - **Coordinated timing**: Synchronize related timers based on period ratios
-   * - **Settings persistence**: Save current timer configuration to
-   * non-volatile memory
-   *
-   * Example 1: Validate timer configuration
    * @code
-   * Timer_t *watchdogTimer;
+   * void printPeriod(const Timer_t *timer) {
+   *   Ticks_t period = 0;
    *
-   * void initWatchdog(void) {
-   *   Ticks_t expectedPeriod = 5000;  // 5 seconds
-   *
-   *   if (OK(xTimerCreate(&watchdogTimer, expectedPeriod))) {
-   *     // Verify timer created with correct period
-   *     Ticks_t actualPeriod;
-   *     if (OK(xTimerGetPeriod(watchdogTimer, &actualPeriod))) {
-   *       if (actualPeriod == expectedPeriod) {
-   *         xTimerStart(watchdogTimer);
-   *       } else {
-   *         // Configuration mismatch - handle error
-   *         logError("Watchdog period mismatch");
-   *       }
-   *     }
+   *   if(OK(xTimerGetPeriod(timer, &period))) {
+   *     printf("period: %lu ticks\n", (unsigned long) period);
    *   }
    * }
    * @endcode
    *
-   * Example 2: Adaptive period adjustment
-   * @code
-   * Timer_t *pollTimer;
+   * @param[in]  timer_  Handle of a live timer.
+   * @param[out] period_ Receives the period in ticks. Must not be null.
    *
-   * void speedUpPolling(void) {
-   *   Ticks_t currentPeriod;
+   * @return             ReturnOK if the period was copied. ReturnError if
+   *                     timer_ is not a live timer (null, deleted, or not a
+   *                     timer handle) or period_ is null; *period_ is then not
+   *                     changed.
    *
-   *   if (OK(xTimerGetPeriod(pollTimer, &currentPeriod))) {
-   *     // Halve the period (double the rate), but enforce minimum
-   *     Ticks_t newPeriod = currentPeriod / 2;
-   *     if (newPeriod < 10) {
-   *       newPeriod = 10;  // Minimum 10 ticks
-   *     }
-   *
-   *     xTimerChangePeriod(pollTimer, newPeriod);
-   *     xTimerReset(pollTimer);
-   *   }
-   * }
-   *
-   * void slowDownPolling(void) {
-   *   Ticks_t currentPeriod;
-   *
-   *   if (OK(xTimerGetPeriod(pollTimer, &currentPeriod))) {
-   *     // Double the period (halve the rate), but enforce maximum
-   *     Ticks_t newPeriod = currentPeriod * 2;
-   *     if (newPeriod > 10000) {
-   *       newPeriod = 10000;  // Maximum 10 seconds
-   *     }
-   *
-   *     xTimerChangePeriod(pollTimer, newPeriod);
-   *     xTimerReset(pollTimer);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Coordinated timer relationships
-   * @code
-   * Timer_t *fastTimer;
-   * Timer_t *slowTimer;
-   *
-   * void setupCoordinatedTimers(void) {
-   *   // Fast timer runs at base rate
-   *   xTimerCreate(&fastTimer, 100);
-   *   xTimerStart(fastTimer);
-   *
-   *   // Slow timer should run at 10x the fast timer period
-   *   Ticks_t fastPeriod;
-   *   if (OK(xTimerGetPeriod(fastTimer, &fastPeriod))) {
-   *     xTimerCreate(&slowTimer, fastPeriod * 10);
-   *     xTimerStart(slowTimer);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: System diagnostics and reporting
-   * @code
-   * Timer_t *timers[MAX_TIMERS];
-   * Base_t timerCount = 0;
-   *
-   * void reportTimerStatus(void) {
-   *   for (Base_t i = 0; i < timerCount; i++) {
-   *     Ticks_t period;
-   *     Base_t isActive;
-   *     Base_t hasExpired;
-   *
-   *     if (OK(xTimerGetPeriod(timers[i], &period))) {
-   *       xTimerIsTimerActive(timers[i], &isActive);
-   *       xTimerHasTimerExpired(timers[i], &hasExpired);
-   *
-   *       // Log timer status
-   *       printf("Timer %d: period=%lu, active=%d, expired=%d\n",
-   *              i, period, isActive, hasExpired);
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in]  timer_  Handle to the timer to query. Must be a valid timer
-   *                     created with xTimerCreate().
-   * @param[out] period_ Pointer to variable receiving the timer period in
-   *                     system ticks. On success, contains the current period
-   *                     value.
-   *
-   * @return             ReturnOK if period retrieved successfully, ReturnError
-   *                     if query failed due to invalid timer handle or timer
-   *                     not found.
-   *
-   * @warning This function returns the configured period, not the elapsed time
-   * or remaining time. To determine how close a timer is to expiration, you
-   * need to track elapsed time or check expiration status with
-   * xTimerHasTimerExpired().
-   *
-   * @note xTimerGetPeriod() is a non-destructive query that does not modify
-   * timer state, elapsed time, or active/stopped status.
-   *
-   * @note The returned period reflects the most recent value set by either
-   * xTimerCreate() (initial period) or xTimerChangePeriod() (updated period).
-   *
-   * @note HeliOS does not provide direct access to elapsed time. To track
-   * progress toward expiration, implement your own elapsed time tracking using
-   * the scheduler's tick count.
-   *
-   * @sa xTimerChangePeriod() - Modify timer period
-   * @sa xTimerCreate() - Create timer with initial period
-   * @sa xTimerIsTimerActive() - Check if timer is running
-   * @sa xTimerHasTimerExpired() - Check if timer has expired
-   * @sa xTimerReset() - Reset elapsed time to zero
-   * @sa xTimerStart() - Start timer with its current period
+   * @sa xTimerChangePeriod()
    */
   Return_t xTimerGetPeriod(const Timer_t *timer_, Ticks_t *period_);
 
 
   /**
-   * @brief Check if an application timer is currently running
+   * @brief Report whether a timer is running
    *
-   * Queries whether an application timer is in the active (running) state. A
-   * timer is considered active if it has been started with xTimerStart() and
-   * has not been stopped with xTimerStop(). Active timers accumulate elapsed
-   * time on each scheduler tick and will eventually expire when elapsed time
-   * reaches the configured period.
+   * Sets *res_ to true if the timer is running and to false if it is stopped.
+   * A timer runs from xTimerStart() until xTimerStop(). A new timer is
+   * stopped. Expiry does not stop a timer and xTimerReset() does not change
+   * whether it is running, so an expired timer is still active.
    *
-   * This non-destructive query allows tasks to check timer state before
-   * performing operations, coordinate timing between tasks, or implement
-   * conditional logic based on whether timing is currently in progress. The
-   * query does not affect timer operation or elapsed time accumulation.
-   *
-   * Timer state transitions:
-   * - **Inactive (stopped)**: Initial state after creation, or after
-   * xTimerStop()
-   * - **Active (running)**: After xTimerStart(), accumulating elapsed time
-   * - **Active and expired**: Timer remains active until xTimerReset() or
-   * xTimerStop()
-   *
-   * Key characteristics:
-   * - **Non-destructive query**: Does not modify timer state or elapsed time
-   * - **State only**: Returns active/stopped status, not expiration status
-   * - **Instant snapshot**: Reflects current state at time of call
-   *
-   * Example 1: Conditional timer start
+   * This example, called on each button press, turns a light on and starts
+   * its off timer, or keeps the light on for longer if it is already on.
    * @code
-   * Timer_t *processingTimer;
+   * void onButtonPress(Timer_t *offTimer) {
+   *   Base_t active = false;
    *
-   * void startProcessing(void) {
-   *   Base_t isActive;
-   *
-   *   // Only start if not already running
-   *   if (OK(xTimerIsTimerActive(processingTimer, &isActive))) {
-   *     if (!isActive) {
-   *       xTimerReset(processingTimer);
-   *       xTimerStart(processingTimer);
-   *       beginProcessing();
-   *     } else {
-   *       logWarning("Processing already in progress");
+   *   if(OK(xTimerIsTimerActive(offTimer, &active))) {
+   *     if(active) {
+   *       xTimerReset(offTimer);
+   *     } else if(OK(xTimerStart(offTimer))) {
+   *       lightOn();
    *     }
    *   }
    * }
    * @endcode
    *
-   * Example 2: Watchdog monitoring
-   * @code
-   * Timer_t *watchdogTimer;
+   * @param[in]  timer_ Handle of a live timer.
+   * @param[out] res_   Receives true if the timer is running, false if it is
+   *                    stopped. Must not be null.
    *
-   * void checkWatchdog(void) {
-   *   Base_t isActive;
-   *   Base_t hasExpired;
+   * @return            ReturnOK if *res_ was set. ReturnError if timer_ is not
+   *                    a live timer (null, deleted, or not a timer handle) or
+   *                    res_ is null; *res_ is then not changed.
    *
-   *   if (OK(xTimerIsTimerActive(watchdogTimer, &isActive))) {
-   *     if (!isActive) {
-   *       // Watchdog not running - critical error
-   *       handleWatchdogFailure();
-   *     } else if (OK(xTimerHasTimerExpired(watchdogTimer, &hasExpired)) && hasExpired) {
-   *       // Watchdog expired - system hung
-   *       handleWatchdogTimeout();
-   *     } else {
-   *       // Watchdog running normally
-   *     }
-   *   }
-   * }
-   *
-   * void petWatchdog(void) {
-   *   Base_t isActive;
-   *
-   *   if (OK(xTimerIsTimerActive(watchdogTimer, &isActive)) && isActive) {
-   *     xTimerReset(watchdogTimer);  // Reset only if active
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Performance measurement
-   * @code
-   * Timer_t *perfTimer;
-   *
-   * void startMeasurement(void) {
-   *   Base_t isActive;
-   *
-   *   if (OK(xTimerIsTimerActive(perfTimer, &isActive)) && isActive) {
-   *     logWarning("Measurement already in progress");
-   *     return;
-   *   }
-   *
-   *   xTimerReset(perfTimer);
-   *   xTimerStart(perfTimer);
-   * }
-   *
-   * void endMeasurement(void) {
-   *   Base_t isActive;
-   *
-   *   if (OK(xTimerIsTimerActive(perfTimer, &isActive)) && isActive) {
-   *     xTimerStop(perfTimer);
-   *     // Analyze performance metrics
-   *   } else {
-   *     logError("No measurement in progress");
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: System diagnostics
-   * @code
-   * Timer_t *systemTimers[MAX_TIMERS];
-   * Base_t timerCount = 0;
-   *
-   * void reportSystemStatus(void) {
-   *   Base_t activeCount = 0;
-   *   Base_t expiredCount = 0;
-   *
-   *   for (Base_t i = 0; i < timerCount; i++) {
-   *     Base_t isActive, hasExpired;
-   *
-   *     if (OK(xTimerIsTimerActive(systemTimers[i], &isActive)) && isActive) {
-   *       activeCount++;
-   *
-   *       if (OK(xTimerHasTimerExpired(systemTimers[i], &hasExpired)) && hasExpired) {
-   *         expiredCount++;
-   *       }
-   *     }
-   *   }
-   *
-   *   printf("Timers: %d total, %d active, %d expired\n",
-   *          timerCount, activeCount, expiredCount);
-   * }
-   * @endcode
-   *
-   * @param[in]  timer_ Handle to the timer to query. Must be a valid timer
-   *                    created with xTimerCreate().
-   * @param[out] res_   Pointer to variable receiving the active state. Set to
-   *                    non-zero (true) if timer is active/running, zero (false)
-   *                    if timer is stopped.
-   *
-   * @return            ReturnOK if query succeeded, ReturnError if query failed
-   *                    due to invalid timer handle or timer not found.
-   *
-   * @warning Active state does not indicate whether the timer has expired. A
-   * timer can be both active and expired simultaneously. Use
-   * xTimerHasTimerExpired() to check expiration status.
-   *
-   * @note xTimerIsTimerActive() returns the state at the moment of the call. In
-   * multitasking environments, the state may change immediately after if
-   * another task starts or stops the timer.
-   *
-   * @note A timer that has expired remains active until explicitly stopped with
-   * xTimerStop() or reset with xTimerReset(). Expiration does not automatically
-   * stop the timer.
-   *
-   * @note Newly created timers are inactive by default. They must be explicitly
-   * started with xTimerStart() to begin accumulating elapsed time.
-   *
-   * @sa xTimerStart() - Start timer (make it active)
-   * @sa xTimerStop() - Stop timer (make it inactive)
-   * @sa xTimerHasTimerExpired() - Check if active timer has expired
-   * @sa xTimerReset() - Reset elapsed time while keeping timer active
-   * @sa xTimerCreate() - Create timer in inactive state
+   * @sa xTimerStart()
+   * @sa xTimerStop()
+   * @sa xTimerHasTimerExpired()
    */
   Return_t xTimerIsTimerActive(const Timer_t *timer_, Base_t *res_);
 
 
   /**
-   * @brief Check if an application timer has expired
+   * @brief Report whether a timer has expired
    *
-   * Queries whether an application timer's elapsed time has reached or exceeded
-   * its configured period, indicating that the timer has expired. This query is
-   * the primary mechanism for detecting timer events in polling-based timing
-   * patterns. Once expired, the timer remains in the expired state until reset
-   * with xTimerReset() or stopped with xTimerStop().
+   * Sets *res_ to true if the timer is running and the ticks elapsed since it
+   * was started or last reset are greater than or equal to its period, and to
+   * false otherwise. A stopped timer never reports expired.
    *
-   * A timer can only expire if it is active (started with xTimerStart()).
-   * Inactive timers never expire, even if sufficient time has passed. The
-   * expired state is "sticky"—once a timer expires, it remains expired until
-   * explicitly cleared, allowing multiple tasks to observe the expiration event
-   * without race conditions.
+   * Expiry is worked out on each call from the current tick count. It is not
+   * latched, and the call does not change the timer. Once a running timer has
+   * expired, every call reports true until one of these happens:
+   * - xTimerReset() restarts the elapsed count;
+   * - xTimerStop() stops the timer (a later xTimerStart() times a fresh
+   *   period);
+   * - xTimerChangePeriod() sets a period greater than the elapsed count.
    *
-   * Typical expiration handling workflow:
-   * 1. Check if timer has expired with xTimerHasTimerExpired()
-   * 2. If expired, perform the timed action
-   * 3. Reset the timer with xTimerReset() to clear expiration and restart timing
-   * 4. Repeat the cycle
+   * Timers are polled: nothing happens when a timer expires until a task calls
+   * xTimerHasTimerExpired() and acts on the result.
    *
-   * Key characteristics:
-   * - **Sticky expiration**: Remains expired until xTimerReset() or
-   * xTimerStop()
-   * - **Requires active timer**: Only active timers can expire
-   * - **Non-destructive query**: Does not clear expiration or modify state
-   * - **Event detection**: Primary method for implementing periodic actions
-   *
-   * Example 1: Periodic sensor polling
+   * In this example the timer is passed to the task as its task parameter. The
+   * task takes a sample each time the period has passed. takeSample() is an
+   * application function.
    * @code
-   * Timer_t *pollTimer;
+   * void sampleTaskMain(Task_t *task_, TaskParm_t *parm_) {
+   *   Timer_t *sampleTimer = (Timer_t *) parm_;
+   *   Base_t expired = false;
    *
-   * void initSensor(void) {
-   *   xTimerCreate(&pollTimer, 100);  // Poll every 100 ticks
-   *   xTimerStart(pollTimer);
-   * }
+   *   (void) task_;
    *
-   * void sensorTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t expired;
-   *
-   *   if (OK(xTimerHasTimerExpired(pollTimer, &expired)) && expired) {
-   *     // Timer expired - read sensor
-   *     Byte_t sensorValue = readSensor();
-   *     processSensorData(sensorValue);
-   *
-   *     // Reset for next period
-   *     xTimerReset(pollTimer);
+   *   if(OK(xTimerHasTimerExpired(sampleTimer, &expired)) && expired) {
+   *     takeSample();
+   *     xTimerReset(sampleTimer);
    *   }
    * }
    * @endcode
    *
-   * Example 2: Watchdog timeout detection
-   * @code
-   * Timer_t *watchdogTimer;
+   * @param[in]  timer_ Handle of a live timer.
+   * @param[out] res_   Receives true if the timer has expired, false if it has
+   *                    not or is stopped. Must not be null.
    *
-   * void initWatchdog(void) {
-   *   xTimerCreate(&watchdogTimer, 5000);  // 5 second timeout
-   *   xTimerStart(watchdogTimer);
-   * }
+   * @return            ReturnOK if *res_ was set. ReturnError if timer_ is not
+   *                    a live timer (null, deleted, or not a timer handle) or
+   *                    res_ is null; *res_ is then not changed.
    *
-   * void watchdogTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t expired;
+   * @note The elapsed count is the difference between two Ticks_t values, so
+   * it stays correct when the tick counter wraps. A running timer that is not
+   * reset for 2^32 ticks or more (about 49.7 days of 1 ms ticks) wraps as
+   * well, and then reports not expired until its period has passed again.
    *
-   *   if (OK(xTimerHasTimerExpired(watchdogTimer, &expired)) && expired) {
-   *     // Watchdog expired - system not responding
-   *     logError("Watchdog timeout - system hung");
-   *     performSystemReset();
-   *   }
-   * }
-   *
-   * void petWatchdog(void) {
-   *   // Called periodically by application to prevent timeout
-   *   xTimerReset(watchdogTimer);
-   * }
-   * @endcode
-   *
-   * Example 3: Multi-rate execution with multiple timers
-   * @code
-   * Timer_t *fastTimer, *mediumTimer, *slowTimer;
-   *
-   * void initTimers(void) {
-   *   xTimerCreate(&fastTimer, 10);    // Every 10 ticks
-   *   xTimerCreate(&mediumTimer, 100); // Every 100 ticks
-   *   xTimerCreate(&slowTimer, 1000);  // Every 1000 ticks
-   *
-   *   xTimerStart(fastTimer);
-   *   xTimerStart(mediumTimer);
-   *   xTimerStart(slowTimer);
-   * }
-   *
-   * void controlTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t expired;
-   *
-   *   // Fast update - 10 ticks
-   *   if (OK(xTimerHasTimerExpired(fastTimer, &expired)) && expired) {
-   *     updateFastController();
-   *     xTimerReset(fastTimer);
-   *   }
-   *
-   *   // Medium update - 100 ticks
-   *   if (OK(xTimerHasTimerExpired(mediumTimer, &expired)) && expired) {
-   *     updateMediumController();
-   *     xTimerReset(mediumTimer);
-   *   }
-   *
-   *   // Slow update - 1000 ticks
-   *   if (OK(xTimerHasTimerExpired(slowTimer, &expired)) && expired) {
-   *     updateSlowController();
-   *     xTimerReset(slowTimer);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Timeout for communication protocol
-   * @code
-   * Timer_t *responseTimer;
-   *
-   * typedef enum {
-   *   STATE_IDLE,
-   *   STATE_WAITING_RESPONSE,
-   *   STATE_COMPLETE
-   * } CommState_t;
-   *
-   * CommState_t commState = STATE_IDLE;
-   *
-   * void sendRequest(void) {
-   *   transmitData();
-   *   commState = STATE_WAITING_RESPONSE;
-   *
-   *   // Start timeout timer
-   *   xTimerReset(responseTimer);
-   *   xTimerStart(responseTimer);
-   * }
-   *
-   * void commTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t expired;
-   *
-   *   if (commState == STATE_WAITING_RESPONSE) {
-   *     if (OK(xTimerHasTimerExpired(responseTimer, &expired)) && expired) {
-   *       // Timeout - no response received
-   *       logError("Communication timeout");
-   *       xTimerStop(responseTimer);
-   *       commState = STATE_IDLE;
-   *       retryRequest();
-   *     }
-   *   }
-   * }
-   *
-   * void onResponseReceived(void) {
-   *   // Stop timer on successful response
-   *   xTimerStop(responseTimer);
-   *   commState = STATE_COMPLETE;
-   *   processResponse();
-   * }
-   * @endcode
-   *
-   * @param[in]  timer_ Handle to the timer to query. Must be a valid timer
-   *                    created with xTimerCreate().
-   * @param[out] res_   Pointer to variable receiving the expiration status. Set
-   *                    to non-zero (true) if timer has expired, zero (false) if
-   *                    timer has not expired or is not active.
-   *
-   * @return            ReturnOK if query succeeded, ReturnError if query failed
-   *                    due to invalid timer handle or timer not found.
-   *
-   * @warning xTimerHasTimerExpired() does NOT automatically reset the timer.
-   * Once expired, the timer remains expired until you explicitly call
-   * xTimerReset() or xTimerStop(). Failing to reset an expired timer will cause
-   * it to appear expired on every subsequent check.
-   *
-   * @warning Inactive (stopped) timers never expire. Always verify the timer is
-   * active with xTimerStart() before expecting expiration events.
-   *
-   * @note The expiration state is "sticky"—it persists until cleared. This
-   * allows multiple tasks to safely check the same timer expiration without
-   * missing the event.
-   *
-   * @note Expiration occurs when elapsed time >= period. At the moment the
-   * elapsed time equals the period, the timer transitions to expired state.
-   *
-   * @note Unlike some RTOS timers that provide callback functions on
-   * expiration, HeliOS timers use polling with xTimerHasTimerExpired(). Tasks
-   * must explicitly check for expiration in their execution loops.
-   *
-   * @sa xTimerReset() - Clear expiration and restart timing
-   * @sa xTimerStart() - Activate timer to enable expiration
-   * @sa xTimerStop() - Deactivate timer and clear expiration
-   * @sa xTimerIsTimerActive() - Check if timer is running
-   * @sa xTimerCreate() - Create timer with period
-   * @sa xTimerChangePeriod() - Modify timer period
+   * @sa xTimerReset()
+   * @sa xTimerIsTimerActive()
+   * @sa xTimerChangePeriod()
    */
   Return_t xTimerHasTimerExpired(const Timer_t *timer_, Base_t *res_);
 
 
   /**
-   * @brief Reset an application timer's elapsed time to zero
+   * @brief Restart a timer's elapsed count
    *
-   * Clears an application timer's accumulated elapsed time, returning it to the
-   * state immediately after creation or start. This operation is the primary
-   * method for acknowledging timer expiration and beginning a new timing cycle.
-   * The timer's configured period and active/stopped state are preserved—only
-   * the elapsed time is reset to zero.
+   * Restarts the timer's elapsed count from now. A running timer then expires
+   * one full period from now, and no longer reports an expiry it had reached.
+   * The call does not change whether the timer is running: it does not start a
+   * stopped timer and does not stop an expired one. On a stopped timer it has
+   * no visible effect, because xTimerStart() times a fresh period anyway. The
+   * period is not changed.
    *
-   * xTimerReset() is typically called after detecting timer expiration with
-   * xTimerHasTimerExpired() to clear the expired state and restart the timing
-   * cycle for periodic operations. The reset does not affect whether the timer
-   * is active or stopped; an active timer continues running from zero elapsed
-   * time, while a stopped timer remains stopped with zero elapsed time.
+   * Use xTimerReset() to acknowledge an expiry and time the next period, or to
+   * put off an expiry. The count restarts from the moment of the call, not from
+   * the moment the timer expired, so a timer that is reset after each expiry
+   * drifts by however late each check ran.
    *
-   * Key characteristics:
-   * - **Clears elapsed time**: Resets accumulated time to zero
-   * - **Clears expiration**: Timer no longer reports as expired after reset
-   * - **Preserves state**: Active/stopped state unchanged
-   * - **Preserves period**: Configured timer period unchanged
-   * - **Immediate effect**: Next expiration occurs one full period after reset
-   *
-   * Common reset scenarios:
-   * - **Periodic operations**: Reset after each expiration to start next cycle
-   * - **Watchdog petting**: Reset watchdog timer to prevent timeout
-   * - **Event acknowledgment**: Clear timer after handling timed event
-   * - **Synchronization**: Align timer phases with system events
-   * - **Period changes**: Reset after calling xTimerChangePeriod() to start
-   * fresh
-   *
-   * Example 1: Periodic sensor polling pattern
+   * In this example the timer is passed to the task as its task parameter.
+   * Each message from the peer puts off the timeout; if no message arrives
+   * for a full period, the link is reported lost once. messageReceived() and
+   * reportLinkLost() are application functions.
    * @code
-   * Timer_t *sensorTimer;
+   * void linkTaskMain(Task_t *task_, TaskParm_t *parm_) {
+   *   Timer_t *silenceTimer = (Timer_t *) parm_;
+   *   Base_t expired = false;
    *
-   * void initSensor(void) {
-   *   xTimerCreate(&sensorTimer, 100);  // 100 tick period
-   *   xTimerStart(sensorTimer);
-   * }
+   *   (void) task_;
    *
-   * void sensorTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t expired;
-   *
-   *   if (OK(xTimerHasTimerExpired(sensorTimer, &expired)) && expired) {
-   *     // Read and process sensor
-   *     Byte_t value = readSensor();
-   *     processSensorValue(value);
-   *
-   *     // Reset for next cycle
-   *     xTimerReset(sensorTimer);
+   *   if(messageReceived()) {
+   *     xTimerReset(silenceTimer);
+   *   } else if(OK(xTimerHasTimerExpired(silenceTimer, &expired)) && expired) {
+   *     xTimerStop(silenceTimer);
+   *     reportLinkLost();
    *   }
    * }
    * @endcode
    *
-   * Example 2: Watchdog timer implementation
-   * @code
-   * Timer_t *watchdogTimer;
+   * @param[in] timer_ Handle of a live timer.
    *
-   * void initWatchdog(void) {
-   *   xTimerCreate(&watchdogTimer, 5000);  // 5 second timeout
-   *   xTimerStart(watchdogTimer);
-   * }
+   * @return           ReturnOK if the elapsed count was restarted. ReturnError
+   *                   if timer_ is not a live timer (null, deleted, or not a
+   *                   timer handle).
    *
-   * void petWatchdog(void) {
-   *   // Called periodically by application to prevent timeout
-   *   xTimerReset(watchdogTimer);
-   * }
-   *
-   * void watchdogTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t expired;
-   *
-   *   if (OK(xTimerHasTimerExpired(watchdogTimer, &expired)) && expired) {
-   *     // System hung - watchdog not reset in time
-   *     logCritical("Watchdog timeout");
-   *     performSystemReset();
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Debouncing button input
-   * @code
-   * Timer_t *debounceTimer;
-   * Base_t buttonPressed = 0;
-   *
-   * void onButtonPress(void) {
-   *   if (!buttonPressed) {
-   *     // First press - start debounce timer
-   *     buttonPressed = 1;
-   *     xTimerReset(debounceTimer);
-   *     xTimerStart(debounceTimer);
-   *     handleButtonPress();
-   *   }
-   * }
-   *
-   * void buttonTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t expired;
-   *
-   *   if (buttonPressed) {
-   *     if (OK(xTimerHasTimerExpired(debounceTimer, &expired)) && expired) {
-   *       // Debounce period elapsed - ready for next press
-   *       buttonPressed = 0;
-   *       xTimerStop(debounceTimer);
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Synchronized multi-timer operations
-   * @code
-   * Timer_t *timer1, *timer2, *timer3;
-   *
-   * void synchronizeTimers(void) {
-   *   // Reset all timers simultaneously to align phases
-   *   xTimerReset(timer1);
-   *   xTimerReset(timer2);
-   *   xTimerReset(timer3);
-   *
-   *   // All timers now start from zero elapsed time
-   * }
-   *
-   * void onSystemEvent(void) {
-   *   // Synchronize timer phases on important system event
-   *   synchronizeTimers();
-   * }
-   * @endcode
-   *
-   * @param[in] timer_ Handle to the timer to reset. Must be a valid timer
-   *                   created with xTimerCreate().
-   *
-   * @return           ReturnOK if timer reset successfully, ReturnError if
-   *                   operation failed due to invalid timer handle or timer not
-   *                   found.
-   *
-   * @warning xTimerReset() only clears elapsed time—it does NOT start a stopped
-   * timer. If the timer is not active, call xTimerStart() before or after
-   * xTimerReset() to begin timing.
-   *
-   * @warning After reset, the timer will not expire until a full period has
-   * elapsed. If you reset a timer that has partially elapsed, you lose that
-   * partial progress and must wait the full period again.
-   *
-   * @note xTimerReset() is typically called after detecting expiration to
-   * acknowledge the event and start a new timing cycle.
-   *
-   * @note For periodic operations, the pattern is: check expired → perform
-   * action →
-   *       reset timer. This ensures you don't miss expiration events.
-   *
-   * @note Resetting does not change the timer's period. To change the period,
-   * use xTimerChangePeriod() and then optionally xTimerReset().
-   *
-   * @note Calling xTimerReset() on an already-reset or newly-created timer is
-   * safe and has no adverse effects.
-   *
-   * @sa xTimerHasTimerExpired() - Check if timer has expired before resetting
-   * @sa xTimerStart() - Activate timer after reset
-   * @sa xTimerStop() - Stop timer (also clears expiration)
-   * @sa xTimerChangePeriod() - Change period (usually followed by reset)
-   * @sa xTimerCreate() - Create timer (starts with zero elapsed time)
-   * @sa xTimerIsTimerActive() - Check if timer is running
+   * @sa xTimerHasTimerExpired()
+   * @sa xTimerStart()
    */
   Return_t xTimerReset(Timer_t *timer_);
 
 
   /**
-   * @brief Start an application timer to begin timing
+   * @brief Start a timer
    *
-   * Activates an application timer, transitioning it from the stopped
-   * (inactive) state to the running (active) state. Once started, the timer
-   * begins accumulating elapsed time on each scheduler tick and will eventually
-   * expire when elapsed time reaches the configured period. This operation is
-   * required to enable timer expiration—only active timers can expire.
+   * Starts a stopped timer. The timer then times a fresh period from now: it
+   * expires once its period has passed since this call. Time counted before an
+   * earlier xTimerStop() is not kept, so a stopped timer cannot be resumed
+   * where it left off.
    *
-   * xTimerStart() preserves the timer's current elapsed time. If you start a
-   * timer that was previously stopped with xTimerStop(), it resumes from the
-   * elapsed time it had accumulated before stopping. To start timing from zero,
-   * call xTimerReset() before or after xTimerStart(). For newly created timers,
-   * elapsed time is already zero, so xTimerReset() is not necessary.
+   * On a running timer xTimerStart() has no effect and returns ReturnOK. In
+   * particular it does not restart the elapsed count; use xTimerReset() for
+   * that. To time a fresh period whether or not the timer is running, call
+   * xTimerReset() and then xTimerStart().
    *
-   * Key characteristics:
-   * - **Activates timer**: Enables elapsed time accumulation
-   * - **Preserves elapsed time**: Continues from current elapsed time
-   * - **Enables expiration**: Only active timers can expire
-   * - **Idempotent**: Starting an already-running timer has no effect
-   * - **Non-blocking**: Returns immediately after state change
-   *
-   * Typical startup sequences:
-   * - **New timer, start from zero**: xTimerCreate() → xTimerStart()
-   * - **New timer, explicit reset**: xTimerCreate() → xTimerReset() →
-   * xTimerStart()
-   * - **Resume stopped timer**: xTimerStart() (continues from stopped elapsed
-   * time)
-   * - **Restart from zero**: xTimerReset() → xTimerStart()
-   *
-   * Example 1: Basic timer startup
+   * This example sends a request and allows the timer's period for the reply.
+   * sendRequest() is an application function.
    * @code
-   * Timer_t *periodicTimer;
+   * Return_t sendWithTimeout(Timer_t *replyTimer) {
+   *   sendRequest();
    *
-   * void initTimer(void) {
-   *   // Create timer with 100 tick period
-   *   if (OK(xTimerCreate(&periodicTimer, 100))) {
-   *     // Start timer - begins timing from zero
-   *     xTimerStart(periodicTimer);
+   *   if(OK(xTimerReset(replyTimer)) && OK(xTimerStart(replyTimer))) {
+   *     return ReturnOK;
    *   }
-   * }
    *
-   * void periodicTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t expired;
-   *
-   *   if (OK(xTimerHasTimerExpired(periodicTimer, &expired)) && expired) {
-   *     performPeriodicAction();
-   *     xTimerReset(periodicTimer);  // Reset for next cycle
-   *   }
+   *   return ReturnError;
    * }
    * @endcode
    *
-   * Example 2: Conditional start based on system state
-   * @code
-   * Timer_t *monitorTimer;
+   * @param[in] timer_ Handle of a live timer.
    *
-   * void enableMonitoring(void) {
-   *   Base_t isActive;
+   * @return           ReturnOK if the timer was started or was already
+   *                   running. ReturnError if timer_ is not a live timer (null,
+   *                   deleted, or not a timer handle).
    *
-   *   if (OK(xTimerIsTimerActive(monitorTimer, &isActive)) && !isActive) {
-   *     // Timer not running - start it
-   *     xTimerReset(monitorTimer);  // Start from zero
-   *     xTimerStart(monitorTimer);
-   *     logInfo("Monitoring enabled");
-   *   }
-   * }
-   *
-   * void disableMonitoring(void) {
-   *   Base_t isActive;
-   *
-   *   if (OK(xTimerIsTimerActive(monitorTimer, &isActive)) && isActive) {
-   *     xTimerStop(monitorTimer);
-   *     logInfo("Monitoring disabled");
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Pause and resume pattern
-   * @code
-   * Timer_t *processTimer;
-   *
-   * void pauseProcessing(void) {
-   *   // Stop timer - preserves elapsed time
-   *   xTimerStop(processTimer);
-   *   logInfo("Processing paused");
-   * }
-   *
-   * void resumeProcessing(void) {
-   *   // Start timer - continues from paused elapsed time
-   *   xTimerStart(processTimer);
-   *   logInfo("Processing resumed");
-   * }
-   *
-   * void resetAndRestart(void) {
-   *   // Restart from zero elapsed time
-   *   xTimerReset(processTimer);
-   *   xTimerStart(processTimer);
-   *   logInfo("Processing restarted from zero");
-   * }
-   * @endcode
-   *
-   * Example 4: Multiple timer coordination
-   * @code
-   * Timer_t *timer1, *timer2, *timer3;
-   *
-   * void startAllTimers(void) {
-   *   // Reset all to zero
-   *   xTimerReset(timer1);
-   *   xTimerReset(timer2);
-   *   xTimerReset(timer3);
-   *
-   *   // Start all simultaneously
-   *   xTimerStart(timer1);
-   *   xTimerStart(timer2);
-   *   xTimerStart(timer3);
-   *
-   *   logInfo("All timers started synchronously");
-   * }
-   *
-   * void stopAllTimers(void) {
-   *   xTimerStop(timer1);
-   *   xTimerStop(timer2);
-   *   xTimerStop(timer3);
-   *
-   *   logInfo("All timers stopped");
-   * }
-   * @endcode
-   *
-   * @param[in] timer_ Handle to the timer to start. Must be a valid timer
-   *                   created with xTimerCreate().
-   *
-   * @return           ReturnOK if timer started successfully, ReturnError if
-   *                   operation failed due to invalid timer handle or timer not
-   *                   found.
-   *
-   * @warning xTimerStart() does NOT reset elapsed time. If you stopped a timer
-   * partway through its period and then start it again, it will continue from
-   * where it left off. Call xTimerReset() before xTimerStart() if you want to
-   * begin timing from zero.
-   *
-   * @warning Only active (started) timers can expire. Calling
-   * xTimerHasTimerExpired() on a stopped timer will always return false, even
-   * if sufficient time has passed.
-   *
-   * @note xTimerStart() is idempotent—calling it multiple times on an
-   * already-running timer has no effect and is not an error.
-   *
-   * @note For newly created timers, xTimerReset() is not necessary before
-   * xTimerStart() because elapsed time is already zero.
-   *
-   * @note The timer begins accumulating elapsed time immediately on the next
-   * scheduler tick after xTimerStart() is called.
-   *
-   * @sa xTimerStop() - Stop timer (opposite operation)
-   * @sa xTimerReset() - Reset elapsed time to zero
-   * @sa xTimerCreate() - Create timer (starts in stopped state)
-   * @sa xTimerIsTimerActive() - Check if timer is running
-   * @sa xTimerHasTimerExpired() - Check for expiration (requires active timer)
-   * @sa xTimerChangePeriod() - Change timer period
+   * @sa xTimerStop()
+   * @sa xTimerReset()
+   * @sa xTimerIsTimerActive()
    */
   Return_t xTimerStart(Timer_t *timer_);
 
 
   /**
-   * @brief Stop an application timer and halt timing
+   * @brief Stop a timer
    *
-   * Deactivates an application timer, transitioning it from the running
-   * (active) state to the stopped (inactive) state. Once stopped, the timer
-   * ceases accumulating elapsed time and cannot expire, even if sufficient
-   * scheduler ticks pass. The timer's current elapsed time is preserved,
-   * allowing for pause-and-resume scenarios if needed.
+   * Stops a running timer. A stopped timer never reports expired, so
+   * xTimerHasTimerExpired() reports false after xTimerStop() even if the timer
+   * had expired. The elapsed count is not kept: a later xTimerStart() times a
+   * fresh period. The timer keeps its period and its memory; use
+   * xTimerDelete() to free it.
    *
-   * xTimerStop() is the primary method for temporarily disabling timing without
-   * destroying the timer. Unlike xTimerDelete(), which permanently removes the
-   * timer, xTimerStop() keeps the timer structure intact and allows restarting
-   * with xTimerStart(). If the timer was expired when stopped, the expiration
-   * state is cleared—xTimerHasTimerExpired() will return false after stopping.
+   * On a stopped timer, including a new one, xTimerStop() has no effect and
+   * returns ReturnOK.
    *
-   * Key characteristics:
-   * - **Deactivates timer**: Halts elapsed time accumulation
-   * - **Preserves elapsed time**: Current elapsed time is maintained
-   * - **Clears expiration**: Expired state is reset to non-expired
-   * - **Prevents expiration**: Stopped timers cannot expire
-   * - **Idempotent**: Stopping an already-stopped timer has no effect
-   * - **Non-blocking**: Returns immediately after state change
-   *
-   * Common stop scenarios:
-   * - **Conditional timing**: Stop timer when condition is met
-   * - **Pause-resume patterns**: Stop to pause, xTimerStart() to resume
-   * - **Event completion**: Stop timer after timed event finishes early
-   * - **Power management**: Stop non-essential timers to reduce overhead
-   * - **Timeout cancellation**: Stop timer when expected response arrives
-   *
-   * Example 1: Communication timeout with early completion
+   * This example completes the one in xTimerStart(). The timer is passed to
+   * the task as its task parameter. The task stops the timer when the reply
+   * arrives in time, or when the timer expires so that the timeout is handled
+   * once. replyReceived(), handleReply() and handleTimeout() are application
+   * functions.
    * @code
-   * Timer_t *timeoutTimer;
+   * void replyTaskMain(Task_t *task_, TaskParm_t *parm_) {
+   *   Timer_t *replyTimer = (Timer_t *) parm_;
+   *   Base_t expired = false;
    *
-   * void sendRequest(void) {
-   *   transmitData();
+   *   (void) task_;
    *
-   *   // Start timeout timer
-   *   xTimerReset(timeoutTimer);
-   *   xTimerStart(timeoutTimer);
-   * }
-   *
-   * void onResponseReceived(void) {
-   *   // Response arrived - cancel timeout
-   *   xTimerStop(timeoutTimer);
-   *   processResponse();
-   * }
-   *
-   * void commTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t expired;
-   *
-   *   if (OK(xTimerHasTimerExpired(timeoutTimer, &expired)) && expired) {
-   *     // Timeout - no response received
-   *     xTimerStop(timeoutTimer);
+   *   if(replyReceived()) {
+   *     xTimerStop(replyTimer);
+   *     handleReply();
+   *   } else if(OK(xTimerHasTimerExpired(replyTimer, &expired)) && expired) {
+   *     xTimerStop(replyTimer);
    *     handleTimeout();
    *   }
    * }
    * @endcode
    *
-   * Example 2: Conditional timer management
-   * @code
-   * Timer_t *activityTimer;
+   * @param[in] timer_ Handle of a live timer.
    *
-   * void onActivityDetected(void) {
-   *   Base_t isActive;
+   * @return           ReturnOK if the timer was stopped or was already
+   *                   stopped. ReturnError if timer_ is not a live timer (null,
+   *                   deleted, or not a timer handle).
    *
-   *   // Start timer on activity
-   *   if (OK(xTimerIsTimerActive(activityTimer, &isActive)) && !isActive) {
-   *     xTimerReset(activityTimer);
-   *     xTimerStart(activityTimer);
-   *   }
-   * }
-   *
-   * void onIdleCondition(void) {
-   *   Base_t isActive;
-   *
-   *   // Stop timer when system goes idle
-   *   if (OK(xTimerIsTimerActive(activityTimer, &isActive)) && isActive) {
-   *     xTimerStop(activityTimer);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Pause and resume timing
-   * @code
-   * Timer_t *processTimer;
-   *
-   * void pauseProcessing(void) {
-   *   // Stop timer - preserves elapsed time for resume
-   *   xTimerStop(processTimer);
-   *   suspendProcessing();
-   * }
-   *
-   * void resumeProcessing(void) {
-   *   // Start timer - continues from paused elapsed time
-   *   xTimerStart(processTimer);
-   *   continueProcessing();
-   * }
-   *
-   * void cancelProcessing(void) {
-   *   // Stop and reset - clears elapsed time
-   *   xTimerStop(processTimer);
-   *   xTimerReset(processTimer);
-   *   cleanupProcessing();
-   * }
-   * @endcode
-   *
-   * Example 4: Power-aware timer management
-   * @code
-   * Timer_t *backgroundTimers[MAX_TIMERS];
-   * Base_t timerCount = 0;
-   *
-   * void enterLowPowerMode(void) {
-   *   // Stop all non-critical timers
-   *   for (Base_t i = 0; i < timerCount; i++) {
-   *     xTimerStop(backgroundTimers[i]);
-   *   }
-   *   enableSleepMode();
-   * }
-   *
-   * void exitLowPowerMode(void) {
-   *   // Resume all timers
-   *   disableSleepMode();
-   *   for (Base_t i = 0; i < timerCount; i++) {
-   *     xTimerStart(backgroundTimers[i]);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 5: One-shot timer pattern
-   * @code
-   * Timer_t *oneShotTimer;
-   *
-   * void startOneShotTimer(Ticks_t delay) {
-   *   // Configure and start one-shot timer
-   *   xTimerChangePeriod(oneShotTimer, delay);
-   *   xTimerReset(oneShotTimer);
-   *   xTimerStart(oneShotTimer);
-   * }
-   *
-   * void timerTask(Task_t *task, TaskParm_t *parm) {
-   *   Base_t expired;
-   *
-   *   if (OK(xTimerHasTimerExpired(oneShotTimer, &expired)) && expired) {
-   *     // Timer expired - stop to prevent re-triggering
-   *     xTimerStop(oneShotTimer);
-   *     performOneShotAction();
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[in] timer_ Handle to the timer to stop. Must be a valid timer
-   *                   created with xTimerCreate().
-   *
-   * @return           ReturnOK if timer stopped successfully, ReturnError if
-   *                   operation failed due to invalid timer handle or timer not
-   *                   found.
-   *
-   * @warning xTimerStop() preserves the current elapsed time. If you later call
-   * xTimerStart() without calling xTimerReset(), the timer will continue from
-   * its stopped elapsed time, not from zero. Call xTimerReset() after
-   * xTimerStop() if you want to clear elapsed time.
-   *
-   * @warning Stopped timers cannot expire. xTimerHasTimerExpired() will return
-   * false for stopped timers regardless of elapsed time.
-   *
-   * @note xTimerStop() clears the expiration flag. Even if the timer was
-   * expired when stopped, xTimerHasTimerExpired() will return false after the
-   * stop.
-   *
-   * @note xTimerStop() is idempotent—calling it multiple times on an
-   * already-stopped timer has no effect and is not an error.
-   *
-   * @note Stopping a timer does not free its resources. The timer remains
-   * allocated and can be restarted with xTimerStart(). To free timer resources,
-   * use xTimerDelete().
-   *
-   * @note Newly created timers are already in the stopped state. Calling
-   * xTimerStop() on a newly created timer has no effect but is not an error.
-   *
-   * @sa xTimerStart() - Start timer (opposite operation)
-   * @sa xTimerReset() - Reset elapsed time (often called after stop)
-   * @sa xTimerDelete() - Permanently remove timer and free resources
-   * @sa xTimerIsTimerActive() - Check if timer is running
-   * @sa xTimerHasTimerExpired() - Check for expiration (always false for
-   * stopped timers)
-   * @sa xTimerCreate() - Create timer (starts in stopped state)
+   * @sa xTimerStart()
+   * @sa xTimerDelete()
    */
   Return_t xTimerStop(Timer_t *timer_);
 
