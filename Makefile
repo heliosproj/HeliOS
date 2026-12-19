@@ -12,15 +12,9 @@
 
 # Compiler
 CC = /usr/bin/gcc
-CXX = /usr/bin/c++
 
 # Base directory (now the current directory)
 BASE_DIR = .
-
-# Nomic directories
-NOMIC_DIR = $(BASE_DIR)/extras/nomic
-NOMIC_BUILD_DIR = $(NOMIC_DIR)/build
-NOMIC_BIN = $(NOMIC_BUILD_DIR)/nomic
 
 # Compiler flags
 CFLAGS = -fdiagnostics-color=always \
@@ -31,13 +25,7 @@ CFLAGS = -fdiagnostics-color=always \
          -Wall \
          -Wextra
 
-# Include paths (absolute for compilation database)
-INCLUDES_ABS = -I$(shell pwd)/$(BASE_DIR)/src \
-               -I$(shell pwd)/$(BASE_DIR)/drivers/ramdisk \
-               -I$(shell pwd)/$(BASE_DIR)/drivers/block \
-               -I$(shell pwd)/$(BASE_DIR)/drivers/char
-
-# Include paths (relative for normal compilation)
+# Include paths
 INCLUDES = -I$(BASE_DIR)/src \
            -I$(BASE_DIR)/drivers/ramdisk \
            -I$(BASE_DIR)/drivers/block \
@@ -55,9 +43,8 @@ DEFINES = -DPOSIX_ARCH_OTHER \
 # Output binary
 TARGET = test/bin/test
 
-# Report output files
+# Report output file
 TEST_REPORT = test/test-report.json
-ANALYSIS_REPORT = test/analysis-report.json
 
 # Source files
 SOURCES = $(wildcard $(BASE_DIR)/src/*.c) \
@@ -79,30 +66,9 @@ $(TARGET): $(SOURCES) | test/bin
 test/bin:
 	@mkdir -p test/bin
 
-# Build Nomic semantic analyzer
-nomic:
-	@mkdir -p $(NOMIC_BUILD_DIR)
-	@cd $(NOMIC_BUILD_DIR) && cmake .. && $(MAKE) -j$$(nproc 2>/dev/null || echo 4)
-
 # Run the tests
 test: $(TARGET)
 	@./$(TARGET) --json $(TEST_REPORT)
-
-# Run Nomic semantic source code analyzer
-analyze: nomic compile_commands
-	@$(NOMIC_BIN) analyze \
-		$(BASE_DIR)/src/*.c \
-		$(BASE_DIR)/drivers/ramdisk/*.c \
-		$(BASE_DIR)/drivers/block/*.c \
-		$(BASE_DIR)/drivers/char/*.c \
-		--compilation-database $(BASE_DIR) \
-		--rules $(BASE_DIR)/extras/code_standard/code_standard.yaml \
-		--format json \
-		--output $(ANALYSIS_REPORT)
-
-# Generate compilation database for nomic
-compile_commands:
-	@python3 -c "import json, glob, os; base = os.path.abspath('$(BASE_DIR)'); files = glob.glob('$(BASE_DIR)/src/*.c') + glob.glob('$(BASE_DIR)/drivers/ramdisk/*.c') + glob.glob('$(BASE_DIR)/drivers/block/*.c') + glob.glob('$(BASE_DIR)/drivers/char/*.c'); commands = [{'directory': base, 'command': 'gcc -std=c11 -Wall $(INCLUDES_ABS) $(DEFINES) -c ' + os.path.abspath(f), 'file': os.path.abspath(f)} for f in files]; json.dump(commands, open(os.path.join(base, 'compile_commands.json'), 'w'), indent=2)"
 
 # Run tests with gdb for debugging
 debug: $(TARGET)
@@ -111,10 +77,8 @@ debug: $(TARGET)
 # Clean build artifacts
 clean:
 	@rm -f $(TARGET)
-	@rm -f $(TEST_REPORT) $(ANALYSIS_REPORT)
-	@rm -f $(BASE_DIR)/compile_commands.json
+	@rm -f $(TEST_REPORT)
 	@rm -rf test/bin
-	@rm -rf $(NOMIC_BUILD_DIR)
 
 # Sync version from VERSION file to all project files
 version:
@@ -159,26 +123,22 @@ uncrustify: config
 	@find $(BASE_DIR)/drivers -name "*.h" -exec uncrustify -c $(BASE_DIR)/extras/uncrustify/helios.cfg --no-backup {} \;
 
 # Phony targets
-.PHONY: all test analyze debug clean help nomic compile_commands version config uncrustify
+.PHONY: all test debug clean help version config uncrustify
 
 # Help target
 help:
 	@echo "  all        - Build the unit test binary (default)"
 	@echo "  test       - Run unit tests and generate test-report.json"
-	@echo "  analyze    - Run Nomic semantic analyzer on src/ and drivers/ and generate analysis-report.json"
-	@echo "  nomic      - Build the Nomic C semantic analyzer"
-	@echo "  version    - Sync version from VERSION file to all project files"
+	@echo "  version   - Sync version from VERSION file to all project files"
 	@echo "  config     - Generate uncrustify helios.cfg from defaults.cfg"
 	@echo "  uncrustify - Format all source and driver files with uncrustify"
 	@echo "  debug      - Run tests in gdb debugger"
-	@echo "  clean      - Remove all build artifacts and Nomic build directory"
+	@echo "  clean      - Remove all build artifacts"
 	@echo "  help       - Show this help message"
 	@echo ""
 	@echo "Usage examples:"
 	@echo "  make              # Build tests"
 	@echo "  make test         # Run tests"
-	@echo "  make nomic        # Build Nomic analyzer"
-	@echo "  make analyze      # Build Nomic and analyze source code"
 	@echo "  make version      # Update all files with version from VERSION file"
 	@echo "  make config       # Generate uncrustify configuration"
 	@echo "  make uncrustify   # Format all code with uncrustify"

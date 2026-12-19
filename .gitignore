@@ -1,12 +1,8 @@
 *.md
 /.claude
 /.claude/**
-/extras/nomic/.claude
-/extras/nomic/.claude/**
 /.vscode/**
 /test/bin/**
-/extras/nomic/build/**
-/test/analysis-report.json
 /test/test-report.json
 !.gitignore
 !.gitattributes
