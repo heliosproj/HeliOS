@@ -7072,11 +7072,10 @@
      * The filesystem commands use the volume the console mounted, and without
      * one they print "Error: No filesystem mounted.". A path that starts with
      * '/' is absolute; any other path is appended to the working directory.
-     * cd, ls and mv then resolve "." and ".." components (".." at the root
-     * stays at the root) and drop empty ones. cat, rm and mkdir do not: they
-     * pass the path on as it is, and the filesystem refuses "." and ".."
-     * components. Either way the path must follow the path rules in
-     * xFileOpen(), so names are 8.3 names, matched without regard to case. ls
+     * The commands then resolve "." and ".." components (".." at the root
+     * stays at the root) and drop empty ones. The result must follow the path
+     * rules in xFileOpen(), so names are 8.3 names, matched without regard to
+     * case. ls
      * shows names as stored, in upper case; pwd shows the working directory as
      * it was typed.
      *
@@ -7122,11 +7121,9 @@
      * @param[in] task_ Not used.
      * @param[in] parm_ Not used.
      *
-     * @warning cd, mv, and ls with an argument resolve the path in a buffer of
-     * about CONFIG_FS_MAX_PATH_LENGTH * CONFIG_FS_MAX_PATH_LENGTH / 2 bytes on
-     * the stack: more than 32 KB at the default of 255, which overflows the
-     * stack of most microcontrollers. Lower CONFIG_FS_MAX_PATH_LENGTH until it
-     * fits, or do not use those commands.
+     * @note The filesystem commands build their paths on the console task's
+     * stack, in buffers of CONFIG_FS_MAX_PATH_LENGTH bytes: two for mv, one
+     * for the others.
      *
      * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM. HeliOS.h declares it only when
      * CONFIG_ENABLE_CONSOLE is defined.
