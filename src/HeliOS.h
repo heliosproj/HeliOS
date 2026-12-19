@@ -6312,1109 +6312,552 @@
 
 
   /**
-   * @brief Check if file position is at end-of-file
+   * @brief Check whether a file's position is at or past its end
    *
-   * Determines whether the current file position is at or beyond the end of the
-   * file, indicating that all data has been read and no more data is available.
-   * This is essential for implementing read loops that process entire files
-   * without knowing the file size in advance.
+   * Sets *eof_ to nonzero if the position of file_ is at or past the end of
+   * the file, and to zero if bytes are left to read. Test it with if (eof),
+   * not with == true (see Base_t). The call works for an open handle in any
+   * mode and does not read the disk.
    *
-   * End-of-file (EOF) occurs when the file position equals or exceeds the file
-   * size. After reading the last byte of a file, subsequent reads will not
-   * advance the position further, and xFileEOF() will return true. EOF is a
-   * normal condition, not an error.
+   * The position starts at 0, or at the end of the file for FS_MODE_APPEND, so
+   * EOF is true at once for an empty file and for an APPEND handle.
+   * xFileRead() and xFileWrite() move the position past the bytes they
+   * transfer, so EOF is true after reading the last byte or after writing at
+   * the end of the file. xFileSeek() can move the position back, which makes
+   * EOF false, or past the end.
    *
-   * EOF behavior:
-   * - True when file position >= file size
-   * - False when more data available to read
-   * - Not an error condition - indicates normal end of data
-   * - Can occur mid-read if reading past end
-   * - Unaffected by write operations that extend file
-   *
-   * Common use cases:
-   * - **Read loops**: Continue reading until EOF reached
-   * - **Data validation**: Verify all expected data was read
-   * - **Sequential processing**: Process file completely
-   * - **Stream detection**: Know when to request more data
-   *
-   * Example 1: Read file in chunks until EOF
+   * A read loop does not need xFileEOF(): at or past the end, xFileRead()
+   * returns ReturnOK with a null buffer. Adding up the bytes from the position
+   * of a file opened with FS_MODE_READ to its end, 64 bytes at a time:
    * @code
-   * File_t *file;
-   *
-   * #define CHUNK_SIZE 512
-   *
-   * void processEntireFile(File_t *file) {
+   * Return_t sumFile(File_t *file_, unsigned long *sum_) {
    *   Base_t eof = 0;
-   *   Byte_t *chunk;
-   *   Word_t totalBytesRead = 0;
+   *   Byte_t *chunk = null;
+   *   Size_t length = 0;
+   *   Size_t i = 0;
    *
-   *   // Read until EOF
-   *   while (!eof) {
-   *     if (OK(xFileRead(file, CHUNK_SIZE, &chunk))) {
-   *       processChunk(chunk, CHUNK_SIZE);
-   *       totalBytesRead += CHUNK_SIZE;
-   *       xMemFree((Addr_t *)chunk);
+   *   *sum_ = 0;
    *
-   *       // Check for EOF
-   *       xFileEOF(file, &eof);
-   *     } else {
-   *       break;  // Read error
-   *     }
+   *   if (ERROR(xFileEOF(file_, &eof))) {
+   *     return ReturnError;
    *   }
    *
-   *   logInfo("Processed %lu bytes", totalBytesRead);
-   * }
-   * @endcode
+   *   while (!eof) {
+   *     if (ERROR(xFileRead(file_, 64, &chunk))) {
+   *       return ReturnError;
+   *     }
    *
-   * Example 2: Validate file completely read
-   * @code
-   * Return_t readAndValidate(File_t *file, Word_t expectedSize) {
-   *   Byte_t *data;
-   *   Base_t eof;
-   *
-   *   // Read expected amount
-   *   if (OK(xFileRead(file, expectedSize, &data))) {
-   *     processData(data, expectedSize);
-   *     xMemFree((Addr_t *)data);
-   *
-   *     // Verify we're at EOF (no extra data)
-   *     if (OK(xFileEOF(file, &eof))) {
-   *       if (eof) {
-   *         return ReturnOK;  // File size matches expected
-   *       } else {
-   *         logWarning("File has unexpected extra data");
-   *         return ReturnError;
+   *     if (OK(xMemGetSize(chunk, &length))) {
+   *       for (i = 0; i < length; i++) {
+   *         *sum_ += chunk[i];
    *       }
    *     }
-   *   }
-   *   return ReturnError;
-   * }
-   * @endcode
    *
-   * Example 3: Copy file with EOF detection
-   * @code
-   * Return_t copyFile(File_t *source, File_t *dest) {
-   *   Base_t eof = 0;
-   *   Byte_t *buffer;
+   *     xMemFree(chunk);
    *
-   *   while (!eof) {
-   *     // Read chunk
-   *     if (OK(xFileRead(source, 1024, &buffer))) {
-   *       // Write to destination
-   *       if (ERROR(xFileWrite(dest, 1024, buffer))) {
-   *         xMemFree((Addr_t *)buffer);
-   *         return ReturnError;
-   *       }
-   *       xMemFree((Addr_t *)buffer);
-   *
-   *       // Check if source exhausted
-   *       xFileEOF(source, &eof);
-   *     } else {
+   *     if (ERROR(xFileEOF(file_, &eof))) {
    *       return ReturnError;
    *     }
    *   }
    *
-   *   return ReturnOK;  // Complete file copied
+   *   return ReturnOK;
    * }
    * @endcode
    *
-   * Example 4: Skip to end check
-   * @code
-   * Base_t atEndOfFile(File_t *file) {
-   *   Base_t eof;
+   * @param[in]  file_ A handle from xFileOpen() that is still open.
+   * @param[out] eof_  Receives nonzero at or past the end of the file, zero
+   *                   otherwise. Not changed if the call fails.
    *
-   *   if (OK(xFileEOF(file, &eof))) {
-   *     return eof;
-   *   }
-   *   return 0;
-   * }
+   * @return ReturnOK if *eof_ was set. ReturnError if eof_ is null or file_ is
+   *         not an open file handle: never opened, already closed, or
+   *         released by xFSUnmount().
    *
-   * // Usage in parsing
-   * void parseRecords(File_t *file) {
-   *   while (!atEndOfFile(file)) {
-   *     Record_t record;
-   *     if (readRecord(file, &record)) {
-   *       processRecord(&record);
-   *     }
-   *   }
-   * }
-   * @endcode
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   * @param[in]  file_ Handle to the open file. Must be a valid file from
-   *                   xFileOpen().
-   * @param[out] eof_  Pointer to variable receiving EOF status. Set to non-zero
-   *                   (true) if at end-of-file, zero (false) if more data
-   *                   available.
-   *
-   * @return           ReturnOK if query succeeded, ReturnError if query failed
-   *                   due to invalid file handle or file not open.
-   *
-   * @note EOF is determined by comparing file position to file size. Position
-   * equals size when all data has been read.
-   *
-   * @note For files opened with FS_MODE_APPEND, EOF is initially true since
-   * position starts at end of file.
-   *
-   * @note After reaching EOF, you can seek back to earlier positions with
-   * xFileSeek() to reread data, which will clear the EOF condition.
-   *
-   * @note Write operations that extend the file beyond the current position
-   * will clear the EOF condition.
-   *
-   * @sa xFileRead() - Read data (may reach EOF)
-   * @sa xFileGetSize() - Get file size to calculate EOF
-   * @sa xFileTell() - Get current position
-   * @sa xFileSeek() - Move position (may clear EOF)
+   * @sa xFileRead()
+   * @sa xFileSeek()
+   * @sa xFileTell()
+   * @sa xFileGetSize()
    */
   Return_t xFileEOF(const File_t *file_, Base_t *eof_);
 
 
   /**
-   * @brief Check if a file exists on the volume
+   * @brief Check whether a path names a file
    *
-   * Determines whether a file exists at the specified path on the mounted
-   * volume. This is useful for conditional file operations, avoiding errors
-   * when opening files, or checking for the presence of configuration or data
-   * files before attempting to access them.
+   * Sets *exists_ to nonzero if path_ names a file on volume_, and to zero if
+   * it does not. Test it with if (exists), not with == true (see Base_t).
+   * path_ follows the path rules in xFileOpen(), and only a file counts:
+   * - a path that names a file, without a trailing '/', gives nonzero;
+   * - the root ("/"), a directory, or a file path that ends in '/' gives
+   *   zero;
+   * - a missing name, or a path whose parent directory is missing or is a
+   *   file, gives zero. So does a disk read that fails during the search.
    *
-   * The function searches the filesystem directory structure for an entry
-   * matching the specified path. It returns true if a file (not a directory)
-   * exists at that path, or false if the path does not exist or refers to a
-   * directory rather than a file.
+   * In all these cases the call returns ReturnOK. It returns ReturnError only
+   * when it cannot answer, for example because path_ breaks the path rules
+   * (an empty path, a '.' or '..' component, or a name that is not a valid
+   * 8.3 name). Use xFileGetInfo() to find out whether a path names a
+   * directory.
    *
-   * Common use cases:
-   * - **Conditional file access**: Open file only if it exists
-   * - **Configuration detection**: Check for config files before loading
-   * - **Backup verification**: Verify backup files exist before restore
-   * - **File creation logic**: Create new file only if it doesn't exist
-   * - **Validation**: Ensure required files are present
-   *
-   * Example 1: Open file only if it exists
+   * Writing a default /config.txt unless the file is already there:
    * @code
-   * Volume_t *vol;
-   * Base_t exists;
-   *
-   * if (OK(xFileExists(vol, (Byte_t*)"/config.txt", &exists)) && exists) {
-   *   // File exists - safe to open
-   *   File_t *file;
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/config.txt", FS_MODE_READ))) {
-   *     // Process file
-   *     xFileClose(file);
-   *   }
-   * } else {
-   *   // File doesn't exist - create default
-   *   createDefaultConfig(vol);
-   * }
-   * @endcode
-   *
-   * Example 2: Check multiple configuration sources
-   * @code
-   * Return_t loadConfig(Volume_t *vol, Config_t *config) {
-   *   Base_t exists;
-   *   const char *configPaths[] = {
-   *     "/config.user.txt",
-   *     "/config.default.txt",
-   *     "/config.txt"
-   *   };
-   *
-   *   // Try each config file in priority order
-   *   for (int i = 0; i < 3; i++) {
-   *     if (OK(xFileExists(vol, (Byte_t*)configPaths[i], &exists)) && exists) {
-   *       return loadConfigFromFile(vol, configPaths[i], config);
-   *     }
-   *   }
-   *
-   *   // No config file found - use defaults
-   *   return loadDefaultConfig(config);
-   * }
-   * @endcode
-   *
-   * Example 3: Conditional file creation
-   * @code
-   * Return_t ensureLogFile(Volume_t *vol) {
-   *   Base_t exists;
-   *
-   *   // Check if log file exists
-   *   if (OK(xFileExists(vol, (Byte_t*)"/system.log", &exists))) {
-   *     if (!exists) {
-   *       // Create new log file with header
-   *       File_t *logFile;
-   *       if (OK(xFileOpen(&logFile, vol, (Byte_t*)"/system.log",
-   *                         FS_MODE_WRITE | FS_MODE_CREATE))) {
-   *         const char *header = "=== System Log ===\n";
-   *         xFileWrite(logFile, strlen(header), (Byte_t*)header);
-   *         xFileClose(logFile);
-   *         return ReturnOK;
-   *       }
-   *     } else {
-   *       // Log file already exists
-   *       return ReturnOK;
-   *     }
-   *   }
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * Example 4: Validate required files
-   * @code
-   * Return_t validateRequiredFiles(Volume_t *vol) {
-   *   const char *requiredFiles[] = {
-   *     "/firmware.bin",
-   *     "/config.dat",
-   *     "/calibration.dat"
-   *   };
-   *   Base_t exists;
-   *
-   *   for (int i = 0; i < 3; i++) {
-   *     if (ERROR(xFileExists(vol, (Byte_t*)requiredFiles[i], &exists)) || !exists) {
-   *       logError("Required file missing: %s", requiredFiles[i]);
-   *       return ReturnError;
-   *     }
-   *   }
-   *
-   *   // All required files present
-   *   return ReturnOK;
-   * }
-   * @endcode
-   *
-   * @param[in]  volume_ Handle to the mounted volume to search. Must be a valid
-   *                     volume from xFSMount().
-   * @param[in]  path_   Pointer to null-terminated string containing file path.
-   *                     Use forward slashes (/) for directory separators.
-   * @param[out] exists_ Pointer to variable receiving existence status. Set to
-   *                     non-zero (true) if file exists, zero (false) if not
-   *                     found or path refers to a directory.
-   *
-   * @return             ReturnOK if query succeeded (regardless of whether file
-   *                     exists), ReturnError if query failed due to invalid
-   *                     volume handle or path.
-   *
-   * @note This function returns true only for files, not directories. Use
-   * directory operations or xFileGetInfo() to check for directory existence.
-   *
-   * @note File paths are case-sensitive. "/File.txt" and "/file.txt" are
-   * different.
-   *
-   * @note Checking for existence and then opening the file is not atomic. In
-   * multitasking systems, the file could be deleted between the check and open
-   * operations.
-   *
-   * @sa xFileOpen() - Open file (fails if doesn't exist without CREATE flag)
-   * @sa xFileGetInfo() - Get detailed file information including type
-   * @sa xDirOpen() - Open directory
-   */
-  Return_t xFileExists(Volume_t *volume_, const Byte_t *path_, Base_t *exists_);
-
-
-  /**
-   * @brief Delete a file from the filesystem
-   *
-   * Removes a file from the filesystem, freeing its disk space and removing its
-   * directory entry. This operation is permanent—deleted files cannot be
-   * recovered. The file must not be open when deleted; close all file handles
-   * before calling xFileUnlink().
-   *
-   * Deletion process:
-   * - Removes file's directory entry
-   * - Marks file's clusters as free in FAT
-   * - Returns disk space to available pool
-   * - Operation is permanent and irreversible
-   *
-   * Common scenarios:
-   * - **Temporary file cleanup**: Remove temporary or cache files
-   * - **Old log removal**: Delete old log files to free space
-   * - **File replacement**: Delete old file before writing new version
-   * - **Error recovery**: Remove corrupted or incomplete files
-   * - **Space management**: Delete unnecessary files to reclaim storage
-   *
-   * Example 1: Delete temporary file
-   * @code
-   * Volume_t *vol;
-   *
-   * void cleanupTempFile(void) {
-   *   Base_t exists;
-   *
-   *   // Check if temp file exists
-   *   if (OK(xFileExists(vol, (Byte_t*)"/temp.dat", &exists)) && exists) {
-   *     // Delete temp file
-   *     if (OK(xFileUnlink(vol, (Byte_t*)"/temp.dat"))) {
-   *       logInfo("Temp file deleted");
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Replace file with new version
-   * @code
-   * Return_t updateConfigFile(Volume_t *vol, Byte_t *newConfig, Size_t size) {
-   *   Base_t exists;
-   *
-   *   // Check if old config exists
-   *   if (OK(xFileExists(vol, (Byte_t*)"/config.dat", &exists)) && exists) {
-   *     // Delete old version
-   *     if (ERROR(xFileUnlink(vol, (Byte_t*)"/config.dat"))) {
-   *       return ReturnError;
-   *     }
-   *   }
-   *
-   *   // Write new config
-   *   File_t *file;
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/config.dat",
-   *                     FS_MODE_WRITE | FS_MODE_CREATE))) {
-   *     xFileWrite(file, size, newConfig);
-   *     xFileClose(file);
-   *     return ReturnOK;
-   *   }
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * Example 3: Delete old log files to free space
-   * @code
-   * void cleanOldLogs(Volume_t *vol) {
-   *   const char *oldLogs[] = {
-   *     "/log.old.3",
-   *     "/log.old.2",
-   *     "/log.old.1"
-   *   };
-   *   Base_t exists;
-   *   VolumeInfo_t *volInfo;
-   *
-   *   // Check if we need space
-   *   if (OK(xFSGetVolumeInfo(vol, &volInfo))) {
-   *     if (volInfo->freeBytes < (50 * 1024)) {  // Less than 50KB free
-   *       // Delete old logs
-   *       for (int i = 0; i < 3; i++) {
-   *         if (OK(xFileExists(vol, (Byte_t*)oldLogs[i], &exists)) && exists) {
-   *           xFileUnlink(vol, (Byte_t*)oldLogs[i]);
-   *         }
-   *       }
-   *     }
-   *     xMemFree((Addr_t *)volInfo);
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Remove corrupted file
-   * @code
-   * Return_t validateAndClean(Volume_t *vol, const char *path) {
-   *   File_t *file;
-   *   Base_t isValid = 0;
-   *
-   *   // Try to validate file
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)path, FS_MODE_READ))) {
-   *     Byte_t *data;
-   *     Word_t size;
-   *     if (OK(xFileGetSize(file, &size)) && OK(xFileRead(file, size, &data))) {
-   *       isValid = validateFileData(data, size);
-   *       xMemFree((Addr_t *)data);
-   *     }
-   *     xFileClose(file);
-   *   }
-   *
-   *   // Delete if corrupted
-   *   if (!isValid) {
-   *     logWarning("Deleting corrupted file: %s", path);
-   *     return xFileUnlink(vol, (Byte_t*)path);
-   *   }
-   *
-   *   return ReturnOK;
-   * }
-   * @endcode
-   *
-   * @param[in] volume_ Handle to the mounted volume containing the file. Must
-   *                    be a valid volume from xFSMount().
-   * @param[in] path_   Pointer to null-terminated string containing path to
-   *                    file to delete. Use forward slashes (/) for directory
-   *                    separators.
-   *
-   * @return            ReturnOK if file deleted successfully, ReturnError if
-   *                    deletion failed due to invalid volume, file not found,
-   *                    file is open, or filesystem error.
-   *
-   * @warning File deletion is permanent and irreversible. Deleted files cannot
-   * be recovered. Ensure you have the correct path before calling this
-   * function.
-   *
-   * @warning The file must not be open. Close all file handles to the file
-   * before attempting to delete it. Deleting an open file will fail.
-   *
-   * @warning Do not delete files while other tasks may be accessing them. This
-   * may cause those tasks' operations to fail unexpectedly.
-   *
-   * @note Deleting a file frees its disk space immediately, making it available
-   * for new files.
-   *
-   * @note You cannot delete directories with xFileUnlink(). Use xDirRemove() to
-   * delete empty directories.
-   *
-   * @sa xFileExists() - Check if file exists before deleting
-   * @sa xFileRename() - Rename file instead of deleting
-   * @sa xFileClose() - Close file before deleting
-   * @sa xDirRemove() - Delete empty directory
-   */
-  Return_t xFileUnlink(Volume_t *volume_, const Byte_t *path_);
-
-
-  /**
-   * @brief Rename or move a file
-   *
-   * Changes the name and/or location of a file within the filesystem. This
-   * operation can rename a file in the same directory or move it to a different
-   * directory with an optional new name. The file content and attributes are
-   * preserved; only the directory entry is updated.
-   *
-   * Rename is an atomic operation that updates the directory structure without
-   * copying file data. This makes it efficient even for large files. The file
-   * must not be open during the rename operation.
-   *
-   * Rename capabilities:
-   * - Rename file in same directory: "/file.txt" → "/newname.txt"
-   * - Move file to different directory: "/file.txt" → "/backup/file.txt"
-   * - Move and rename: "/old.txt" → "/archive/new.txt"
-   * - Preserves file content and attributes
-   * - Efficient (no data copying required)
-   *
-   * Common use cases:
-   * - **Versioning**: Rename old file before creating new version
-   * - **Organization**: Move files to appropriate directories
-   * - **Backup**: Rename file to indicate backup or archive status
-   * - **Atomic updates**: Write new file, rename old, rename new to final name
-   * - **Temporary files**: Rename temp file to final name after completion
-   *
-   * Example 1: Simple rename in same directory
-   * @code
-   * Volume_t *vol;
-   *
-   * Return_t renameLogFile(void) {
-   *   Base_t exists;
-   *
-   *   // Check if current log exists
-   *   if (OK(xFileExists(vol, (Byte_t*)"/system.log", &exists)) && exists) {
-   *     // Rename to backup
-   *     if (OK(xFileRename(vol, (Byte_t*)"/system.log", (Byte_t*)"/system.log.old"))) {
-   *       logInfo("Log file renamed for archival");
-   *       return ReturnOK;
-   *     }
-   *   }
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * Example 2: Log rotation with multiple versions
-   * @code
-   * void rotateLogs(Volume_t *vol) {
-   *   Base_t exists;
-   *
-   *   // Rotate log.2 → log.3 (delete log.3 if exists)
-   *   if (OK(xFileExists(vol, (Byte_t*)"/log.3", &exists)) && exists) {
-   *     xFileUnlink(vol, (Byte_t*)"/log.3");
-   *   }
-   *   if (OK(xFileExists(vol, (Byte_t*)"/log.2", &exists)) && exists) {
-   *     xFileRename(vol, (Byte_t*)"/log.2", (Byte_t*)"/log.3");
-   *   }
-   *
-   *   // Rotate log.1 → log.2
-   *   if (OK(xFileExists(vol, (Byte_t*)"/log.1", &exists)) && exists) {
-   *     xFileRename(vol, (Byte_t*)"/log.1", (Byte_t*)"/log.2");
-   *   }
-   *
-   *   // Rotate current → log.1
-   *   if (OK(xFileExists(vol, (Byte_t*)"/system.log", &exists)) && exists) {
-   *     xFileRename(vol, (Byte_t*)"/system.log", (Byte_t*)"/log.1");
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 3: Atomic file replacement
-   * @code
-   * Return_t atomicConfigUpdate(Volume_t *vol, Byte_t *newConfig, Size_t size) {
-   *   File_t *tmpFile;
-   *
-   *   // Write to temporary file first
-   *   if (OK(xFileOpen(&tmpFile, vol, (Byte_t*)"/config.tmp",
-   *                     FS_MODE_WRITE | FS_MODE_CREATE))) {
-   *     if (OK(xFileWrite(tmpFile, size, newConfig))) {
-   *       xFileSync(tmpFile);  // Ensure written to disk
-   *       xFileClose(tmpFile);
-   *
-   *       // Rename old config to backup
-   *       Base_t exists;
-   *       if (OK(xFileExists(vol, (Byte_t*)"/config.dat", &exists)) && exists) {
-   *         xFileRename(vol, (Byte_t*)"/config.dat", (Byte_t*)"/config.bak");
-   *       }
-   *
-   *       // Rename temp to final name
-   *       if (OK(xFileRename(vol, (Byte_t*)"/config.tmp", (Byte_t*)"/config.dat"))) {
-   *         return ReturnOK;  // Atomic update successful
-   *       }
-   *     } else {
-   *       xFileClose(tmpFile);
-   *     }
-   *   }
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * Example 4: Move file to archive directory
-   * @code
-   * Return_t archiveOldData(Volume_t *vol, const char *filename) {
-   *   Byte_t oldPath[256];
-   *   Byte_t newPath[256];
-   *   Base_t exists;
-   *
-   *   // Build paths
-   *   snprintf((char*)oldPath, sizeof(oldPath), "/%s", filename);
-   *   snprintf((char*)newPath, sizeof(newPath), "/archive/%s", filename);
-   *
-   *   // Check if file exists
-   *   if (OK(xFileExists(vol, oldPath, &exists)) && exists) {
-   *     // Move to archive directory
-   *     if (OK(xFileRename(vol, oldPath, newPath))) {
-   *       logInfo("Archived: %s", filename);
-   *       return ReturnOK;
-   *     }
-   *   }
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * @param[in] volume_  Handle to the mounted volume containing the file. Must
-   *                     be a valid volume from xFSMount().
-   * @param[in] oldPath_ Pointer to null-terminated string containing current
-   *                     file path. The file must exist at this location.
-   * @param[in] newPath_ Pointer to null-terminated string containing new file
-   *                     path. If a file already exists at this path, the
-   *                     operation fails.
-   *
-   * @return             ReturnOK if file renamed successfully, ReturnError if
-   *                     rename failed due to invalid volume, source file not
-   *                     found, destination file already exists, file is open,
-   *                     or filesystem error.
-   *
-   * @warning The file must not be open during rename. Close all file handles
-   * before calling xFileRename(). Renaming an open file will fail.
-   *
-   * @warning If a file already exists at newPath_, the rename operation will
-   * fail. Delete the existing destination file first if you want to replace it.
-   *
-   * @warning Both paths must be on the same volume. You cannot use rename to
-   * move files between different volumes or storage devices.
-   *
-   * @warning The destination directory must exist. Create directories with
-   * xDirMake() before moving files into them.
-   *
-   * @note Rename is very efficient since it only updates directory entries
-   * without copying file data, regardless of file size.
-   *
-   * @note File attributes and content are preserved during rename.
-   *
-   * @sa xFileExists() - Check if source/destination exists
-   * @sa xFileUnlink() - Delete file instead of renaming
-   * @sa xFileClose() - Close file before renaming
-   * @sa xDirMake() - Create destination directory
-   */
-  Return_t xFileRename(Volume_t *volume_, const Byte_t *oldPath_, const Byte_t *newPath_);
-
-
-  /**
-   * @brief Get detailed information about a file
-   *
-   * Retrieves comprehensive information about a file including its name, size,
-   * attributes (read-only, hidden, system), and whether it's a file or
-   * directory. This information is useful for file browsing, validation, or
-   * determining how to process a filesystem entry.
-   *
-   * The returned DirEntry structure contains all metadata about the file as
-   * stored in the directory entry, without needing to open the file. This is
-   * more efficient than opening the file when you only need to inspect its
-   * properties.
-   *
-   * Information provided in DirEntry_t *:
-   * - **name**: File or directory name (up to 256 characters)
-   * - **size**: File size in bytes (0 for directories)
-   * - **firstCluster**: Starting cluster number on disk
-   * - **isDirectory**: True if entry is a directory, false if file
-   * - **isReadOnly**: True if file is marked read-only
-   * - **isHidden**: True if file is marked hidden
-   * - **isSystem**: True if file is marked as system file
-   *
-   * Common use cases:
-   * - **File browser**: Display file details in directory listings
-   * - **Validation**: Check file attributes before processing
-   * - **Filtering**: Select files based on attributes or size
-   * - **Metadata inspection**: Examine file properties without opening
-   *
-   * Example 1: Get file size without opening
-   * @code
-   * Volume_t *vol;
-   * DirEntry_t *entry;
-   *
-   * if (OK(xFileGetInfo(vol, (Byte_t*)"/data.bin", &entry))) {
-   *   if (!entry->isDirectory) {
-   *     logInfo("File size: %lu bytes", entry->size);
-   *
-   *     // Check if file is too large for processing
-   *     if (entry->size > MAX_FILE_SIZE) {
-   *       logError("File too large to process");
-   *     }
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 2: Check file type before opening
-   * @code
-   * Return_t processPath(Volume_t *vol, const char *path) {
-   *   DirEntry_t *entry;
-   *
-   *   if (OK(xFileGetInfo(vol, (Byte_t*)path, &entry))) {
-   *     if (entry->isDirectory) {
-   *       // It's a directory - process directory
-   *       return processDirectory(vol, path);
-   *     } else {
-   *       // It's a file - process file
-   *       return processFile(vol, path);
-   *     }
-   *   }
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * Example 3: Display file attributes
-   * @code
-   * void displayFileInfo(Volume_t *vol, const char *path) {
-   *   DirEntry_t *entry;
-   *
-   *   if (OK(xFileGetInfo(vol, (Byte_t*)path, &entry))) {
-   *     printf("Name: %s\n", entry->name);
-   *     printf("Size: %lu bytes\n", entry->size);
-   *     printf("Type: %s\n", entry->isDirectory ? "Directory" : "File");
-   *
-   *     // Display attributes
-   *     printf("Attributes:");
-   *     if (entry->isReadOnly) printf(" [READ-ONLY]");
-   *     if (entry->isHidden) printf(" [HIDDEN]");
-   *     if (entry->isSystem) printf(" [SYSTEM]");
-   *     printf("\n");
-   *   }
-   * }
-   * @endcode
-   *
-   * Example 4: Filter files by size and attributes
-   * @code
-   * Return_t findLargeFiles(Volume_t *vol, const char *dirPath, Word_t minSize) {
-   *   Dir_t *dir;
-   *   DirEntry_t *entry;
-   *
-   *   if (OK(xDirOpen(&dir, vol, (Byte_t*)dirPath))) {
-   *     while (OK(xDirRead(dir, &entry))) {
-   *       // Skip directories and hidden files
-   *       if (!entry->isDirectory && !entry->isHidden) {
-   *         if (entry->size >= minSize) {
-   *           printf("Large file: %s (%lu bytes)\n", entry->name, entry->size);
-   *         }
-   *       }
-   *     }
-   *     xDirClose(dir);
-   *     return ReturnOK;
-   *   }
-   *   return ReturnError;
-   * }
-   * @endcode
-   *
-   * @param[in]  volume_ Handle to the mounted volume containing the file. Must
-   *                     be a valid volume from xFSMount().
-   * @param[in]  path_   Pointer to null-terminated string containing path to
-   *                     file or directory. Use forward slashes (/) for
-   *                     separators.
-   * @param[out] entry_  Pointer to DirEntry_t *structure to receive file
-   *                     information. Structure is populated with all available
-   *                     metadata.
-   *
-   * @return             ReturnOK if information retrieved successfully,
-   *                     ReturnError if operation failed due to invalid volume,
-   *                     file/directory not found, or path error.
-   *
-   * @note This function works for both files and directories. Check the
-   * isDirectory field in the returned entry to determine which type it is.
-   *
-   * @note The entry_ structure is populated with a copy of the directory entry
-   * data. Changes to this structure do not affect the file on disk.
-   *
-   * @note The size field is 0 for directories, as directories don't have data
-   * content in the same way files do.
-   *
-   * @sa xFileExists() - Check if file exists (simpler boolean check)
-   * @sa xDirRead() - Read directory entries sequentially
-   * @sa xFileOpen() - Open file to access content
-   * @sa xFileGetSize() - Get size of open file
-   */
-  Return_t xFileGetInfo(Volume_t *volume_, const Byte_t *path_, DirEntry_t **entry_);
-
-
-  /**
-   * @brief Open a directory for reading
-   *
-   * Opens a directory for reading its contents, creating a directory handle
-   * used to iterate through directory entries with xDirRead(). This is the
-   * first step in browsing directory contents, listing files, or searching for
-   * specific entries.
-   *
-   * Opening a directory allocates kernel resources and positions the read
-   * pointer at the first entry. Use xDirRead() to retrieve entries
-   * sequentially, xDirRewind() to return to the beginning, and xDirClose() to
-   * free resources when finished.
-   *
-   * Directory reading workflow:
-   * 1. Open directory with xDirOpen()
-   * 2. Read entries with xDirRead() in a loop
-   * 3. Optionally rewind with xDirRewind() to re-read
-   * 4. Close with xDirClose() when finished
-   *
-   * Common use cases:
-   * - **File listing**: Display all files in a directory
-   * - **File searching**: Find specific files by name or attributes
-   * - **Directory scanning**: Process all files in directory
-   * - **File counting**: Count files or calculate total size
-   * - **Filtering**: Select files matching criteria
-   *
-   * Example 1: List all files in directory
-   * @code
-   * Volume_t *vol;
-   * Dir_t *dir;
-   * DirEntry_t *entry;
-   *
-   * if (OK(xDirOpen(&dir, vol, (Byte_t*)"/"))) {
-   *   printf("Files in root directory:\n");
-   *
-   *   while (OK(xDirRead(dir, &entry))) {
-   *     if (entry->isDirectory) {
-   *       printf("  [DIR]  %s\n", entry->name);
-   *     } else {
-   *       printf("  [FILE] %s (%lu bytes)\n", entry->name, entry->size);
-   *     }
-   *   }
-   *
-   *   xDirClose(dir);
-   * }
-   * @endcode
-   *
-   * Example 2: Find specific file in directory
-   * @code
-   * Base_t findFileInDirectory(Volume_t *vol, const char *dirPath, const char *filename) {
-   *   Dir_t *dir;
-   *   DirEntry_t *entry;
-   *   Base_t found = 0;
-   *
-   *   if (OK(xDirOpen(&dir, vol, (Byte_t*)dirPath))) {
-   *     while (OK(xDirRead(dir, &entry))) {
-   *       if (strcmp((char*)entry->name, filename) == 0) {
-   *         found = 1;
-   *         break;
-   *       }
-   *     }
-   *     xDirClose(dir);
-   *   }
-   *
-   *   return found;
-   * }
-   * @endcode
-   *
-   * Example 3: Calculate directory size
-   * @code
-   * Word_t calculateDirectorySize(Volume_t *vol, const char *path) {
-   *   Dir_t *dir;
-   *   DirEntry_t *entry;
-   *   Word_t totalSize = 0;
-   *
-   *   if (OK(xDirOpen(&dir, vol, (Byte_t*)path))) {
-   *     while (OK(xDirRead(dir, &entry))) {
-   *       if (!entry->isDirectory) {
-   *         totalSize += entry->size;
-   *       }
-   *     }
-   *     xDirClose(dir);
-   *   }
-   *
-   *   return totalSize;
-   * }
-   * @endcode
-   *
-   * Example 4: Count files by type
-   * @code
-   * void countFileTypes(Volume_t *vol) {
-   *   Dir_t *dir;
-   *   DirEntry_t *entry;
-   *   Word_t fileCount = 0, dirCount = 0;
-   *
-   *   if (OK(xDirOpen(&dir, vol, (Byte_t*)"/"))) {
-   *     while (OK(xDirRead(dir, &entry))) {
-   *       if (entry->isDirectory) {
-   *         dirCount++;
-   *       } else {
-   *         fileCount++;
-   *       }
-   *     }
-   *     xDirClose(dir);
-   *
-   *     printf("Files: %lu, Directories: %lu\n", fileCount, dirCount);
-   *   }
-   * }
-   * @endcode
-   *
-   * @param[out] dir_    Pointer to Dir_t *handle to be initialized. On success,
-   *                     this handle is used for reading directory entries and
-   *                     must be closed with xDirClose().
-   * @param[in]  volume_ Handle to mounted volume containing the directory. Must
-   *                     be a valid volume from xFSMount().
-   * @param[in]  path_   Pointer to null-terminated string containing directory
-   *                     path. Use "/" for root directory, or "/dirname" for
-   *                     subdirectories.
-   *
-   * @return             ReturnOK if directory opened successfully, ReturnError
-   *                     if open failed due to invalid volume, directory not
-   *                     found, path refers to a file, or insufficient
-   *                     resources.
-   *
-   * @warning The directory handle must be closed with xDirClose() when
-   * finished. Failure to close directories causes resource leaks.
-   *
-   * @warning The path must refer to a directory, not a file. Opening a file
-   * path as a directory will fail.
-   *
-   * @note After opening, the read position is at the first entry. Use
-   * xDirRead() to retrieve entries sequentially.
-   *
-   * @note Directory handles are allocated from kernel memory and are a limited
-   * resource. Always close directories promptly after use.
-   *
-   * @sa xDirClose() - Close directory and free resources
-   * @sa xDirRead() - Read next directory entry
-   * @sa xDirRewind() - Reset to beginning of directory
-   * @sa xFileGetInfo() - Get info about specific path
-   */
-  Return_t xDirOpen(Dir_t **dir_, Volume_t *volume_, const Byte_t *path_);
-
-
-  /**
-   * @brief Close an open directory
-   *
-   * Closes a previously opened directory, freeing the directory handle and
-   * associated kernel resources. After closing, the directory handle becomes
-   * invalid and must not be used in any subsequent directory operations.
-   *
-   * Always close directories when finished reading to free kernel resources and
-   * prevent resource leaks. Directory handles are limited, and failing to close
-   * them may prevent other directories from being opened.
-   *
-   * Example 1: Basic directory listing with close
-   * @code
-   * Dir_t *dir;
-   * DirEntry_t *entry;
-   *
-   * if (OK(xDirOpen(&dir, vol, (Byte_t*)"/"))) {
-   *   while (OK(xDirRead(dir, &entry))) {
-   *     printf("%s\n", entry->name);
-   *   }
-   *
-   *   // Always close when done
-   *   xDirClose(dir);
-   * }
-   * @endcode
-   *
-   * Example 2: Error handling with guaranteed close
-   * @code
-   * Return_t processDirectory(Volume_t *vol, const char *path) {
-   *   Dir_t *dir;
-   *   DirEntry_t *entry;
+   * Return_t ensureConfig(Volume_t *volume_) {
+   *   static const Byte_t defaults[] = "rate=10\n";
+   *   Base_t exists = 0;
+   *   File_t *file = null;
    *   Return_t result = ReturnError;
    *
-   *   if (OK(xDirOpen(&dir, vol, (Byte_t*)path))) {
-   *     while (OK(xDirRead(dir, &entry))) {
-   *       if (processEntry(&entry)) {
-   *         result = ReturnOK;
-   *       }
-   *     }
+   *   if (ERROR(xFileExists(volume_, (const Byte_t *) "/config.txt", &exists))) {
+   *     return ReturnError;
+   *   }
    *
-   *     // Close regardless of processing success/failure
-   *     xDirClose(dir);
+   *   if (exists) {
+   *     return ReturnOK;
+   *   }
+   *
+   *   if (OK(xFileOpen(&file, volume_, (const Byte_t *) "/config.txt",
+   *                    FS_MODE_CREATE | FS_MODE_WRITE))) {
+   *     result = xFileWrite(file, sizeof(defaults) - 1, defaults);
+   *
+   *     if (ERROR(xFileClose(file))) {
+   *       result = ReturnError;
+   *     }
    *   }
    *
    *   return result;
    * }
    * @endcode
    *
-   * @param[in] dir_ Handle to the open directory to close. Must be a valid
-   *                 directory handle from xDirOpen(). After closing, becomes
-   *                 invalid.
+   * @param[in]  volume_ A volume from xFSMount() that is still mounted.
+   * @param[in]  path_   The path, a null-terminated string.
+   * @param[out] exists_ Receives nonzero if path_ names a file, zero
+   *                     otherwise. Not changed if the call fails.
    *
-   * @return         ReturnOK if close succeeded, ReturnError if close failed
-   *                 due to invalid directory handle or directory not open.
+   * @return ReturnOK if *exists_ was set. ReturnError if volume_ is not a
+   *         mounted volume, path_ or exists_ is null, or path_ breaks the
+   *         path rules in xFileOpen().
    *
-   * @warning After calling xDirClose(), the directory handle becomes invalid
-   * and must not be used in any directory operations.
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   * @note It is good practice to set the directory handle to null after closing
-   * to prevent accidental use of an invalid handle.
+   * @sa xFileGetInfo()
+   * @sa xFileOpen()
+   */
+  Return_t xFileExists(Volume_t *volume_, const Byte_t *path_, Base_t *exists_);
+
+
+  /**
+   * @brief Delete a file
    *
-   * @sa xDirOpen() - Open directory for reading
-   * @sa xDirRead() - Read directory entries
+   * Deletes the file that path_ names on volume_: marks its directory entry
+   * deleted and returns its clusters to the free pool, where later writes
+   * reuse them. The deletion cannot be undone.
+   *
+   * path_ follows the path rules in xFileOpen() and must name a file, without
+   * a trailing '/'. The call refuses the root and directories (remove an
+   * empty directory with xDirRemove()), and it refuses a file that has a
+   * handle open in any mode: close every handle on the file first. The
+   * read-only attribute does not protect a file from deletion.
+   *
+   * Deleting /temp.dat if it is there:
+   * @code
+   * Return_t removeTemp(Volume_t *volume_) {
+   *   Base_t exists = 0;
+   *
+   *   if (ERROR(xFileExists(volume_, (const Byte_t *) "/temp.dat", &exists))) {
+   *     return ReturnError;
+   *   }
+   *
+   *   if (exists) {
+   *     return xFileUnlink(volume_, (const Byte_t *) "/temp.dat");
+   *   }
+   *
+   *   return ReturnOK;
+   * }
+   * @endcode
+   *
+   * @param[in] volume_ A volume from xFSMount() that is still mounted.
+   * @param[in] path_   The path of the file, a null-terminated string.
+   *
+   * @return ReturnOK if the file was deleted. ReturnError if volume_ is not a
+   *         mounted volume, path_ is null or breaks the path rules, path_
+   *         names nothing, the root or a directory, or ends in '/', a handle
+   *         is open on the file, or a disk read or write failed. If a write
+   *         fails after the entry was deleted, the file is gone but some of
+   *         its clusters stay allocated.
+   *
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
+   *
+   * @sa xDirRemove()
+   * @sa xFileRename()
+   * @sa xFileClose()
+   */
+  Return_t xFileUnlink(Volume_t *volume_, const Byte_t *path_);
+
+
+  /**
+   * @brief Rename or move a file, or rename a directory
+   *
+   * Gives the file or directory that oldPath_ names the path newPath_. Only
+   * directory entries change: the call writes a new entry in the destination
+   * directory with the old entry's size, attributes and first cluster, then
+   * deletes the old entry (if that fails, it removes the new entry again). No
+   * data is copied, so the call takes the same time for a file of any size.
+   *
+   * Both paths follow the path rules in xFileOpen().
+   * - oldPath_ must name an existing file or directory, not the root. A file
+   *   with a handle open in any mode is refused.
+   * - newPath_ is the full new path, name included, and must not exist: the
+   *   call never replaces a file or directory, and renaming an entry to its
+   *   own name fails. The parent directory of newPath_ must exist. To move
+   *   /log.txt into the directory /old, pass "/old/log.txt", not "/old".
+   * - For a file, neither path may end in '/'. A directory's paths may.
+   * - A file can move to any directory. A directory can only be renamed
+   *   within its own parent directory.
+   *
+   * Replacing /config.txt so that its old contents are deleted only once the
+   * new contents are on the disk under another name:
+   * @code
+   * Return_t replaceConfig(Volume_t *volume_, const Byte_t *data_, Size_t size_) {
+   *   File_t *file = null;
+   *   Base_t exists = 0;
+   *   Return_t written = ReturnError;
+   *
+   *   if (ERROR(xFileOpen(&file, volume_, (const Byte_t *) "/config.new",
+   *                       FS_MODE_CREATE | FS_MODE_WRITE))) {
+   *     return ReturnError;
+   *   }
+   *
+   *   written = xFileWrite(file, size_, data_);
+   *
+   *   if (ERROR(xFileClose(file)) || ERROR(written)) {
+   *     return ReturnError;
+   *   }
+   *
+   *   if (ERROR(xFileExists(volume_, (const Byte_t *) "/config.txt", &exists)) ||
+   *       (exists && ERROR(xFileUnlink(volume_, (const Byte_t *) "/config.txt")))) {
+   *     return ReturnError;
+   *   }
+   *
+   *   return xFileRename(volume_, (const Byte_t *) "/config.new",
+   *                      (const Byte_t *) "/config.txt");
+   * }
+   * @endcode
+   *
+   * @param[in] volume_  A volume from xFSMount() that is still mounted.
+   * @param[in] oldPath_ The path of the existing file or directory, a
+   *                     null-terminated string.
+   * @param[in] newPath_ The new path, a null-terminated string.
+   *
+   * @return ReturnOK if the entry was renamed. ReturnError if volume_ is not a
+   *         mounted volume; either path is null or breaks the path rules;
+   *         newPath_ names the root or anything that exists, or its parent
+   *         directory is missing or is a file; oldPath_ names nothing or the
+   *         root; a handle is open on the file; a file's path ends in '/'; a
+   *         directory would move to another parent; or a disk read or write
+   *         failed, for example because the destination directory had to
+   *         grow and the volume is full.
+   *
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
+   *
+   * @sa xFileUnlink()
+   * @sa xFileExists()
+   * @sa xDirMake()
+   */
+  Return_t xFileRename(Volume_t *volume_, const Byte_t *oldPath_, const Byte_t *newPath_);
+
+
+  /**
+   * @brief Get the directory entry of a file or directory
+   *
+   * Allocates a DirEntry_t from the heap, fills it from the directory entry
+   * that path_ names and returns it in *entry_. The caller frees it with
+   * xMemFree(). The entry is a copy: changing it changes nothing on the disk.
+   *
+   * path_ follows the path rules in xFileOpen() and may name a file or a
+   * directory. A directory's path may end in '/', a file's may not. The root
+   * has no directory entry, so "/" is refused. The fields are filled as
+   * follows (xDirRead() fills them the same way):
+   * - name: the 8.3 name as stored on the disk, in upper case, for example
+   *   "DATA.BIN": null-terminated, at most 12 characters.
+   * - size: the file size in bytes, 0 for a directory.
+   * - firstCluster: the first cluster of the data, 0 for an empty file.
+   * - isDirectory, isReadOnly, isHidden, isSystem: nonzero if the entry has
+   *   that attribute. HeliOS never sets the last three, but a disk written by
+   *   another system may have them. A read-only file cannot be opened with
+   *   FS_MODE_WRITE or FS_MODE_APPEND.
+   *
+   * @code
+   * void printSize(Volume_t *volume_, const char *path_) {
+   *   DirEntry_t *entry = null;
+   *
+   *   if (OK(xFileGetInfo(volume_, (const Byte_t *) path_, &entry))) {
+   *     if (entry->isDirectory) {
+   *       printf("%s is a directory\n", (const char *) entry->name);
+   *     } else {
+   *       printf("%s: %lu bytes\n", (const char *) entry->name,
+   *              (unsigned long) entry->size);
+   *     }
+   *
+   *     xMemFree(entry);
+   *   }
+   * }
+   * @endcode
+   *
+   * @param[in]  volume_ A volume from xFSMount() that is still mounted.
+   * @param[in]  path_   The path, a null-terminated string.
+   * @param[out] entry_  Receives the address of the new DirEntry_t. Not
+   *                     changed if the call fails.
+   *
+   * @return ReturnOK if *entry_ was set. ReturnError if volume_ is not a
+   *         mounted volume, path_ or entry_ is null, path_ breaks the path
+   *         rules, names nothing or the root, or is a file's path that ends
+   *         in '/', a disk read failed, or the heap has no room for the
+   *         DirEntry_t.
+   *
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
+   *
+   * @sa xFileExists()
+   * @sa xDirRead()
+   * @sa xMemFree()
+   */
+  Return_t xFileGetInfo(Volume_t *volume_, const Byte_t *path_, DirEntry_t **entry_);
+
+
+  /**
+   * @brief Open a directory to read its entries
+   *
+   * Allocates a Dir_t from kernel memory, positioned at the first entry of
+   * the directory that path_ names, and returns it in *dir_. Read the entries
+   * with xDirRead(), and release the handle with xDirClose(), not xMemFree().
+   *
+   * path_ follows the path rules in xFileOpen() and may name the root ("/")
+   * or a directory, with or without a trailing '/'. A file or a missing path
+   * is refused. Several handles can be open on one directory, each with its
+   * own position.
+   *
+   * Listing a directory:
+   * @code
+   * Return_t listDirectory(Volume_t *volume_, const char *path_) {
+   *   Dir_t *dir = null;
+   *   DirEntry_t *entry = null;
+   *
+   *   if (ERROR(xDirOpen(&dir, volume_, (const Byte_t *) path_))) {
+   *     return ReturnError;
+   *   }
+   *
+   *   while (OK(xDirRead(dir, &entry))) {
+   *     if (entry->isDirectory) {
+   *       printf("[DIR]  %s\n", (const char *) entry->name);
+   *     } else {
+   *       printf("[FILE] %s (%lu bytes)\n", (const char *) entry->name,
+   *              (unsigned long) entry->size);
+   *     }
+   *
+   *     xMemFree(entry);
+   *   }
+   *
+   *   return xDirClose(dir);
+   * }
+   * @endcode
+   *
+   * @param[out] dir_    Receives the new handle. Not changed if the call
+   *                     fails.
+   * @param[in]  volume_ A volume from xFSMount() that is still mounted.
+   * @param[in]  path_   The path of the directory, a null-terminated string.
+   *
+   * @return ReturnOK if *dir_ was set. ReturnError if dir_ or path_ is null,
+   *         volume_ is not a mounted volume, path_ breaks the path rules or
+   *         names nothing or a file, or there is no kernel memory for the
+   *         handle.
+   *
+   * @warning Open Dir_t handles are not tracked. xDirRemove() removes a
+   * directory even while a handle has it open, and a later xDirRead() on that
+   * handle reads freed clusters that new files may already use. xFSUnmount()
+   * does not close Dir_t handles either: close them before unmounting, because
+   * after the unmount xDirClose() is the only call a handle may be passed to.
+   *
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
+   *
+   * @sa xDirRead()
+   * @sa xDirRewind()
+   * @sa xDirClose()
+   */
+  Return_t xDirOpen(Dir_t **dir_, Volume_t *volume_, const Byte_t *path_);
+
+
+  /**
+   * @brief Close a directory handle
+   *
+   * Releases a handle from xDirOpen(). The handle must not be used again, not
+   * even to close it a second time: once its memory is reused, a second call
+   * can close another handle. Closing reads neither the disk nor the volume,
+   * so it is the one call that still works on a handle whose volume was
+   * unmounted. See xDirOpen() for an example.
+   *
+   * @param[in] dir_ A handle from xDirOpen() that is still open.
+   *
+   * @return ReturnOK if the handle was released. ReturnError if dir_ is null
+   *         or not an open directory handle.
+   *
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
+   *
+   * @sa xDirOpen()
    */
   Return_t xDirClose(Dir_t *dir_);
 
 
   /**
-   * @brief Read the next entry from a directory
+   * @brief Read the next entry of an open directory
    *
-   * Retrieves the next entry from an open directory, advancing the read
-   * position. Entries are returned sequentially including both files and
-   * subdirectories. Use the isDirectory field in the returned entry to
-   * distinguish between them.
+   * Allocates a DirEntry_t from the heap, fills it from the next entry of the
+   * directory (the fields are described in xFileGetInfo()), returns it in
+   * *entry_ and moves the handle past that entry. The caller frees each
+   * entry with xMemFree().
    *
-   * Reading continues until all entries have been retrieved. When no more
-   * entries are available, xDirRead() returns ReturnError, indicating the end
-   * of the directory. Use xDirRewind() to return to the beginning and re-read
-   * entries if needed.
+   * Entries come in the order they are stored on the disk. Deleted entries,
+   * long-file-name entries and the volume label are skipped, so a file that
+   * another system gave a long name is listed under its 8.3 name. The first
+   * two entries of a subdirectory are "." and ".."; the root has neither.
    *
-   * Example 1: Process all files (skip directories)
+   * After the last entry the call returns ReturnError, and goes on doing so
+   * until xDirRewind(). ReturnError does not tell the end of the directory
+   * from a failure.
+   *
+   * Adding up the sizes of the files (not the subdirectories) in a directory:
    * @code
-   * Dir_t *dir;
-   * DirEntry_t *entry;
+   * Return_t directorySize(Volume_t *volume_, const char *path_,
+   *                        unsigned long *total_) {
+   *   Dir_t *dir = null;
+   *   DirEntry_t *entry = null;
    *
-   * if (OK(xDirOpen(&dir, vol, (Byte_t*)"/"))) {
+   *   *total_ = 0;
+   *
+   *   if (ERROR(xDirOpen(&dir, volume_, (const Byte_t *) path_))) {
+   *     return ReturnError;
+   *   }
+   *
    *   while (OK(xDirRead(dir, &entry))) {
-   *     // Process only files, not directories
    *     if (!entry->isDirectory) {
-   *       processFile(vol, (char*)entry->name);
+   *       *total_ += (unsigned long) entry->size;
    *     }
+   *
+   *     xMemFree(entry);
    *   }
-   *   xDirClose(dir);
+   *
+   *   return xDirClose(dir);
    * }
    * @endcode
    *
-   * Example 2: Filter files by extension
-   * @code
-   * Base_t hasExtension(const char *filename, const char *ext) {
-   *   const char *dot = strrchr(filename, '.');
-   *   return (dot && strcmp(dot, ext) == 0);
-   * }
+   * @param[in]  dir_   A handle from xDirOpen() that is still open.
+   * @param[out] entry_ Receives the address of the new DirEntry_t. Not
+   *                    changed if the call fails.
    *
-   * void processLogFiles(Volume_t *vol) {
-   *   Dir_t *dir;
-   *   DirEntry_t *entry;
+   * @return ReturnOK if *entry_ was set. ReturnError at the end of the
+   *         directory, or if dir_ is not an open directory handle, entry_ is
+   *         null, the volume was unmounted, a disk read failed, or the heap
+   *         has no room for the DirEntry_t (that entry is then skipped).
    *
-   *   if (OK(xDirOpen(&dir, vol, (Byte_t*)"/"))) {
-   *     while (OK(xDirRead(dir, &entry))) {
-   *       if (!entry->isDirectory && hasExtension((char*)entry->name, ".log")) {
-   *         printf("Log file: %s (%lu bytes)\n", entry->name, entry->size);
-   *       }
-   *     }
-   *     xDirClose(dir);
-   *   }
-   * }
-   * @endcode
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   * @param[in]  dir_   Handle to open directory from xDirOpen().
-   * @param[out] entry_ Pointer to DirEntry_t *structure to receive entry
-   *                    information.
-   *
-   * @return            ReturnOK if entry read successfully, ReturnError if no
-   *                    more entries (end of directory) or invalid directory
-   *                    handle.
-   *
-   * @note When xDirRead() returns ReturnError, it indicates the end of the
-   * directory, not necessarily a read error.
-   *
-   * @note Use xDirRewind() to return to the beginning and re-read entries.
-   *
-   * @sa xDirOpen() - Open directory for reading
-   * @sa xDirClose() - Close directory
-   * @sa xDirRewind() - Reset to beginning
+   * @sa xDirOpen()
+   * @sa xDirRewind()
+   * @sa xFileGetInfo()
+   * @sa xMemFree()
    */
   Return_t xDirRead(Dir_t *dir_, DirEntry_t **entry_);
 
 
   /**
-   * @brief Reset directory read position to beginning
+   * @brief Move a directory handle back to the first entry
    *
-   * Resets the read position of an open directory back to the first entry,
-   * allowing the directory to be re-read from the start. This is useful when
-   * you need to make multiple passes through a directory without closing and
-   * reopening it.
+   * The next xDirRead() on dir_ returns the first entry of the directory
+   * again, also after the end was reached. Entries created or deleted since
+   * the handle was opened are seen. The call does not read the disk.
    *
-   * Example: Count and then process files
+   * Counting the entries of an open directory, then listing them:
    * @code
-   * Dir_t *dir;
-   * DirEntry_t *entry;
-   * Word_t fileCount = 0;
+   * void countThenList(Dir_t *dir_) {
+   *   DirEntry_t *entry = null;
+   *   unsigned long count = 0;
    *
-   * if (OK(xDirOpen(&dir, vol, (Byte_t*)"/"))) {
-   *   // First pass - count files
-   *   while (OK(xDirRead(dir, &entry))) {
-   *     if (!entry->isDirectory) {
-   *       fileCount++;
-   *     }
+   *   while (OK(xDirRead(dir_, &entry))) {
+   *     count++;
+   *     xMemFree(entry);
    *   }
    *
-   *   printf("Processing %lu files...\n", fileCount);
+   *   printf("%lu entries:\n", count);
    *
-   *   // Rewind to beginning
-   *   xDirRewind(dir);
-   *
-   *   // Second pass - process files
-   *   while (OK(xDirRead(dir, &entry))) {
-   *     if (!entry->isDirectory) {
-   *       processFile((char*)entry->name);
+   *   if (OK(xDirRewind(dir_))) {
+   *     while (OK(xDirRead(dir_, &entry))) {
+   *       printf("  %s\n", (const char *) entry->name);
+   *       xMemFree(entry);
    *     }
    *   }
-   *
-   *   xDirClose(dir);
    * }
    * @endcode
    *
-   * @param[in] dir_ Handle to open directory from xDirOpen().
+   * @param[in] dir_ A handle from xDirOpen() that is still open.
    *
-   * @return         ReturnOK if rewind succeeded, ReturnError if invalid
-   *                 directory handle.
+   * @return ReturnOK if the handle was moved back. ReturnError if dir_ is
+   *         null or not an open directory handle.
    *
-   * @sa xDirOpen() - Open directory
-   * @sa xDirRead() - Read entries
-   * @sa xDirClose() - Close directory
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
+   *
+   * @sa xDirRead()
+   * @sa xDirOpen()
    */
   Return_t xDirRewind(Dir_t *dir_);
 
 
   /**
-   * @brief Create a new directory
+   * @brief Create a directory
    *
-   * Creates a new directory at the specified path. The parent directory must
-   * already exist. Use this function to organize files into a directory
-   * structure.
+   * Creates an empty directory at path_: allocates a cluster for it, writes
+   * its "." and ".." entries, and adds its entry to the parent directory,
+   * which takes one more cluster if it is full.
    *
-   * Example: Create directory and add file
+   * path_ follows the path rules in xFileOpen() and names the new directory;
+   * it may end in '/'. The parent directory must already exist: xDirMake()
+   * creates one level at a time. The root, and a name that already exists as
+   * a file or a directory, are refused.
+   *
+   * Creating /logs unless it exists, then the empty file /logs/boot.txt in
+   * it:
    * @code
-   * if (OK(xDirMake(vol, (Byte_t*)"/logs"))) {
-   *   File_t *file;
-   *   if (OK(xFileOpen(&file, vol, (Byte_t*)"/logs/system.log",
-   *                     FS_MODE_WRITE | FS_MODE_CREATE))) {
-   *     xFileWrite(file, 10, (Byte_t*)"Log start\n");
-   *     xFileClose(file);
+   * Return_t createLog(Volume_t *volume_) {
+   *   DirEntry_t *entry = null;
+   *   File_t *file = null;
+   *
+   *   if (OK(xFileGetInfo(volume_, (const Byte_t *) "/logs", &entry))) {
+   *     xMemFree(entry);
+   *   } else if (ERROR(xDirMake(volume_, (const Byte_t *) "/logs"))) {
+   *     return ReturnError;
    *   }
+   *
+   *   if (ERROR(xFileOpen(&file, volume_, (const Byte_t *) "/logs/boot.txt",
+   *                       FS_MODE_CREATE | FS_MODE_WRITE))) {
+   *     return ReturnError;
+   *   }
+   *
+   *   return xFileClose(file);
    * }
    * @endcode
    *
-   * @param[in] volume_ Handle to mounted volume.
-   * @param[in] path_   Path to new directory.
+   * @param[in] volume_ A volume from xFSMount() that is still mounted.
+   * @param[in] path_   The path of the new directory, a null-terminated
+   *                    string.
    *
-   * @return            ReturnOK if directory created, ReturnError if failed
-   *                    (already exists, parent doesn't exist, or insufficient
-   *                    space).
+   * @return ReturnOK if the directory was created. ReturnError if volume_ is
+   *         not a mounted volume, path_ is null or breaks the path rules,
+   *         path_ names the root or an existing file or directory, its parent
+   *         directory is missing or is a file, the volume has no free
+   *         cluster, or a disk read or write failed.
    *
-   * @warning Parent directory must exist. Create parent directories first if
-   * needed.
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   * @sa xDirRemove() - Delete empty directory
-   * @sa xDirOpen() - Open directory
+   * @sa xDirRemove()
+   * @sa xDirOpen()
    */
   Return_t xDirMake(Volume_t *volume_, const Byte_t *path_);
 
@@ -7422,43 +6865,64 @@
   /**
    * @brief Delete an empty directory
    *
-   * Removes an empty directory from the filesystem. The directory must be empty
-   * (contain no files or subdirectories) for the operation to succeed.
+   * Deletes the directory that path_ names: removes its entry from the
+   * parent directory and frees its clusters. The directory must be empty,
+   * holding nothing but its "." and ".." entries.
    *
-   * Example: Remove temporary directory
+   * path_ follows the path rules in xFileOpen() and must name a directory; it
+   * may end in '/'. The root, files (delete those with xFileUnlink()) and
+   * missing paths are refused.
+   *
+   * Deleting every file in /tmp, then /tmp itself (which fails if /tmp holds
+   * a subdirectory):
    * @code
-   * // Remove all files first
-   * Dir_t *dir;
-   * DirEntry_t *entry;
+   * Return_t removeTmp(Volume_t *volume_) {
+   *   Dir_t *dir = null;
+   *   DirEntry_t *entry = null;
+   *   char path[18];
+   *   Return_t result = ReturnOK;
    *
-   * if (OK(xDirOpen(&dir, vol, (Byte_t*)"/temp"))) {
+   *   if (ERROR(xDirOpen(&dir, volume_, (const Byte_t *) "/tmp"))) {
+   *     return ReturnError;
+   *   }
+   *
    *   while (OK(xDirRead(dir, &entry))) {
    *     if (!entry->isDirectory) {
-   *       Byte_t path[256];
-   *       snprintf((char*)path, sizeof(path), "/temp/%s", entry->name);
-   *       xFileUnlink(vol, path);
-   *     }
-   *   }
-   *   xDirClose(dir);
-   * }
+   *       strcpy(path, "/tmp/");
+   *       strcat(path, (const char *) entry->name);
    *
-   * // Now remove empty directory
-   * xDirRemove(vol, (Byte_t*)"/temp");
+   *       if (ERROR(xFileUnlink(volume_, (const Byte_t *) path))) {
+   *         result = ReturnError;
+   *       }
+   *     }
+   *
+   *     xMemFree(entry);
+   *   }
+   *
+   *   if (ERROR(xDirClose(dir)) || ERROR(result)) {
+   *     return ReturnError;
+   *   }
+   *
+   *   return xDirRemove(volume_, (const Byte_t *) "/tmp");
+   * }
    * @endcode
    *
-   * @param[in] volume_ Handle to mounted volume.
-   * @param[in] path_   Path to directory to remove.
+   * @param[in] volume_ A volume from xFSMount() that is still mounted.
+   * @param[in] path_   The path of the directory, a null-terminated string.
    *
-   * @return            ReturnOK if directory removed, ReturnError if failed
-   *                    (not empty, doesn't exist, or is root directory).
+   * @return ReturnOK if the directory was deleted. ReturnError if volume_ is
+   *         not a mounted volume, path_ is null or breaks the path rules,
+   *         path_ names nothing, the root or a file, the directory is not
+   *         empty, or a disk read or write failed.
    *
-   * @warning Directory must be empty. Remove all files and subdirectories
-   * first.
+   * @warning Open Dir_t handles are not tracked, so the directory is deleted
+   * even while a Dir_t has it open. Close such handles first: reading one
+   * afterwards reads freed clusters that new files may already use.
    *
-   * @warning Cannot remove the root directory.
+   * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM.
    *
-   * @sa xDirMake() - Create directory
-   * @sa xFileUnlink() - Delete file
+   * @sa xDirMake()
+   * @sa xFileUnlink()
    */
   Return_t xDirRemove(Volume_t *volume_, const Byte_t *path_);
 
@@ -7467,73 +6931,211 @@
 
 
     /**
-     * @brief Initialize the console subsystem
+     * @brief Initialize or reset the console
      *
-     * Initializes the console subsystem state including command buffer, working
-     * directory, and device connection status. This function is automatically
-     * called by the scheduler when CONFIG_ENABLE_CONSOLE is defined and
-     * xTaskStartScheduler() is invoked.
+     * Puts the console in its starting state:
+     * - typed-character echo is on if CONFIG_CONSOLE_ECHO_ENABLED is defined
+     *   (it is by default), off otherwise;
+     * - a partly typed line is discarded;
+     * - the working directory is "/";
+     * - the volume the console mounted, if any, is unmounted with
+     *   xFSUnmount();
+     * - the console counts its character device as disconnected, so the next
+     *   time vConsoleTask() runs and finds the device running, it prints the
+     *   banner, mounts the filesystem again and prints the prompt.
      *
-     * The console provides a UNIX-like command-line interface for:
-     * - System diagnostics (tasks, memory, version)
-     * - Filesystem operations (ls, cd, pwd, cat, mv, rm, mkdir)
-     * - Configuration (echo mode)
+     * An application does not have to call it. When xTaskStartScheduler()
+     * starts the scheduler for the first time (at least one task exists and
+     * it was not called from a task), it calls xConsoleInit() and then creates
+     * a task named "Console" that runs vConsoleTask(), in the mode set by
+     * CONFIG_CONSOLE_TASK_MODE. Later starts create no further console task;
+     * only if creating the task failed does the next start try again.
      *
-     * Console behavior is configured via config.h settings:
-     * - CONFIG_CHAR_DEVICE_UID: Character device for console I/O
-     * - CONFIG_CONSOLE_TASK_MODE: Continuous (0) or event-driven (1)
-     * - CONFIG_CONSOLE_TIMER_PERIOD_MS: Timer period for event-driven mode
-     * - CONFIG_CONSOLE_MAX_COMMAND_LENGTH: Maximum command buffer size
-     * - CONFIG_CONSOLE_ECHO_ENABLED: Initial echo mode state
-     * - CONFIG_CONSOLE_PROMPT: Command prompt string
+     * Calling it while the console runs resets the console as listed above.
      *
-     * @return ReturnOK if initialization succeeded, ReturnError on failure.
+     * The console and the application cannot both have the volume mounted,
+     * because xFSMount() refuses a block device that is already mounted:
+     * whichever mounts it first keeps it. If the application mounts it before
+     * starting the scheduler, the console prints "Warning: Filesystem not
+     * available." when it connects, and its filesystem commands report
+     * "Error: No filesystem mounted.". Once the console has the volume, an
+     * application takes it by calling xConsoleInit() and then xFSMount() in
+     * the same task run:
+     * @code
+     * Volume_t *takeVolume(void) {
+     *   Volume_t *volume = null;
      *
-     * @note This function is automatically called by the scheduler; manual
-     * initialization is not required in typical applications.
+     *   if (OK(xConsoleInit()) && OK(xFSMount(&volume))) {
+     *     return volume;
+     *   }
      *
-     * @note The console task auto-starts when xTaskStartScheduler() is called
-     * if CONFIG_ENABLE_CONSOLE is defined.
+     *   return null;
+     * }
+     * @endcode
      *
-     * @note The console automatically mounts the filesystem using
-     * CONFIG_FS_BLOCK_DEVICE_UID when the character device becomes ready.
+     * @return ReturnOK. The call cannot fail.
      *
-     * @sa vConsoleTask() - Console task entry point
-     * @sa xTaskStartScheduler() - Starts scheduler and console task
+     * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM. HeliOS.h declares it only when
+     * CONFIG_ENABLE_CONSOLE is defined.
+     *
+     * @sa vConsoleTask()
+     * @sa xTaskStartScheduler()
+     * @sa CONFIG_ENABLE_CONSOLE
+     * @sa CONFIG_CONSOLE_TASK_MODE
      */
     Return_t xConsoleInit(void);
 
 
     /**
-     * @brief Console task entry point
+     * @brief The console task's callback
      *
-     * Main execution loop for the console task. Handles character input,
-     * command parsing, execution, and output. This task is automatically
-     * created and started by the scheduler when CONFIG_ENABLE_CONSOLE is
-     * defined.
+     * The callback of the task named "Console" that xTaskStartScheduler()
+     * creates (see xConsoleInit()). It does not use its arguments. An
+     * application does not call it or create a task for it. The console task
+     * is an ordinary task: it counts in xTaskGetNumberOfTasks(), and each
+     * command runs to completion within one run of the task, so a long
+     * command such as cat of a large file holds up every other task.
      *
-     * The task manages:
-     * - Character device connection monitoring
-     * - Input buffering with backspace support
-     * - Command line parsing and execution
-     * - Filesystem volume mounting/unmounting
-     * - Display of console banner on connect
+     * @par Character device
+     * The console talks through the device with UID CONFIG_CHAR_DEVICE_UID
+     * (default 0x2000, CHARDEV0 in drivers/char). It calls the device's driver
+     * directly and sends it a CHAR_CMD_SET_PARAMS request before each read and
+     * write, so the device must be CHARDEV0 or a driver that accepts the same
+     * requests. Before starting the scheduler, register and initialize the I/O
+     * device that CHARDEV0 sends its bytes through (for example USART_TX,
+     * 0x0200) and CHARDEV0 itself, then configure CHARDEV0 with a
+     * CHAR_CMD_CONFIG request through xDeviceConfigDevice() that names that
+     * I/O device and sets the protocol CHAR_PROTOCOL_RAW (CHARDEV0 refuses to
+     * read or write with any other). CHARDEV0 is in DeviceStateRunning from
+     * registration on, so the console connects the first time its task runs;
+     * if the device is not configured by then, the banner and the first prompt
+     * are lost. For the filesystem commands, also set up the block device as
+     * shown in xFSMount().
      *
-     * Task scheduling mode is determined by CONFIG_CONSOLE_TASK_MODE:
-     * - Continuous mode (0x0u): Runs every scheduler tick
-     * - Event-driven mode (0x1u): Runs on timer events
+     * @par Connecting
+     * Each time it runs, the task looks for the device in DeviceStateRunning.
+     * - If the device is missing or not running, the task does nothing else.
+     *   If the console was connected, it disconnects: it discards a partly
+     *   typed line and unmounts its volume. The working directory and the echo
+     *   setting are kept.
+     * - If the device is running and the console was not connected (the first
+     *   run, after xConsoleInit(), or after the device stopped running), the
+     *   console connects: it prints the banner (the HeliOS logo, "HeliOS
+     *   Embedded Operating System", the version OS_VERSION_STRING, and the
+     *   copyright and license lines), mounts the filesystem with xFSMount(),
+     *   prints "Filesystem mounted successfully." or "Warning: Filesystem not
+     *   available.", and prints the prompt CONFIG_CONSOLE_PROMPT (default
+     *   "$ "). A failed mount is not retried until the console connects again.
      *
-     * @param[in] task_ Task handle for this console task
-     * @param[in] parm_ Task parameter (unused, can be null)
+     * @par Input
+     * Each run reads at most one character (see CONFIG_CONSOLE_TIMER_PERIOD_MS
+     * for what that means for typing speed).
+     * - A printable character (0x20 to 0x7E) is added to the line and, if echo
+     *   is on, echoed. Characters beyond CONFIG_CONSOLE_MAX_COMMAND_LENGTH
+     *   (default 80) are ignored.
+     * - Backspace (0x08) or DEL (0x7F) removes the last character and, if echo
+     *   is on, prints backspace, space, backspace.
+     * - CR or LF ends the line; CR followed by LF ends only one. The console
+     *   prints CR LF, runs the line if it is not empty, and prints the prompt.
+     * - Every other byte is ignored.
      *
-     * @note Do not call this function directly. It is invoked automatically by
-     * the scheduler.
+     * @par Commands
+     * The first word of a line is the command name, matched exactly and case
+     * sensitively. The rest of the line, after the spaces that follow the
+     * name, is its argument. An unknown name prints "Unknown command: " with
+     * the name and a hint to type help. A command that fails prints a line that
+     * starts with "Error: ". Numbers are printed in hexadecimal with a 0x
+     * prefix.
+     * - help: lists the commands, each with a short description.
+     * - version: prints the OS name, OS_VERSION_STRING, copyright and license.
+     * - tasks: prints one line per task with its id, its state (Running,
+     *   Suspended or Waiting) and its total run time, from
+     *   xTaskGetAllTaskInfo().
+     * - mem: prints the heap's available space, number of free blocks, and
+     *   largest and smallest free block, from xMemGetHeapStats().
+     * - clear: sends the ANSI sequence ESC[2J ESC[H, which clears the screen.
+     * - echo [text]: prints text. Without an argument it turns the echo of
+     *   typed characters off or on.
+     * - pwd: prints the working directory.
+     * - cd [dir]: makes dir the working directory if it is a directory.
+     *   Without an argument it goes to "/".
+     * - ls [dir]: lists dir, or without an argument the working directory, one
+     *   entry per line as "[DIR]  NAME" or "[FILE] NAME (size bytes)",
+     *   including the "." and ".." of a subdirectory.
+     * - cat file: prints the file, with each LF sent as CR LF.
+     * - mv old new: renames or moves with xFileRename().
+     * - rm file: deletes a file with xFileUnlink(). No command deletes a
+     *   directory.
+     * - mkdir dir: creates a directory with xDirMake().
      *
-     * @note The console gracefully handles character device connect/disconnect
-     * events, resetting state and remounting filesystem as needed.
+     * @par Paths
+     * The filesystem commands use the volume the console mounted, and without
+     * one they print "Error: No filesystem mounted.". A path that starts with
+     * '/' is absolute; any other path is appended to the working directory.
+     * cd, ls and mv then resolve "." and ".." components (".." at the root
+     * stays at the root) and drop empty ones. cat, rm and mkdir do not: they
+     * pass the path on as it is, and the filesystem refuses "." and ".."
+     * components. Either way the path must follow the path rules in
+     * xFileOpen(), so names are 8.3 names, matched without regard to case. ls
+     * shows names as stored, in upper case; pwd shows the working directory as
+     * it was typed.
      *
-     * @sa xConsoleInit() - Initialize console subsystem
-     * @sa xTaskStartScheduler() - Start scheduler and console task
+     * Starting the console on CHARDEV0 over USART_TX, next to an application
+     * task:
+     * @code
+     * void blinkTask(Task_t *task_, TaskParm_t *parm_) {
+     *   (void) task_;
+     *   (void) parm_;
+     *   toggleLed();
+     * }
+     *
+     * int main(void) {
+     *   Task_t *blink = null;
+     *   CharDeviceConfig_t config;
+     *   Size_t size = sizeof(config);
+     *
+     *   config.command = CHAR_CMD_CONFIG;
+     *   config.ioDriverUID = 0x0200u;
+     *   config.protocol = CHAR_PROTOCOL_RAW;
+     *   config.lineMode = CHAR_LINE_RAW;
+     *   config.baudRate = 115200u;
+     *   config.rxBufferSize = 0x0u;
+     *   config.txBufferSize = 0x0u;
+     *
+     *   if (OK(xSystemInit()) &&
+     *       OK(xDeviceRegisterDevice(USART_TX_self_register)) &&
+     *       OK(xDeviceInitDevice(0x0200u)) &&
+     *       OK(xDeviceRegisterDevice(CHARDEV0_self_register)) &&
+     *       OK(xDeviceInitDevice(CONFIG_CHAR_DEVICE_UID)) &&
+     *       OK(xDeviceConfigDevice(CONFIG_CHAR_DEVICE_UID, &size, (Addr_t *) &config)) &&
+     *       OK(xTaskCreate(&blink, (const Byte_t *) "Blink", blinkTask, null)) &&
+     *       OK(xTaskWait(blink)) && OK(xTaskChangePeriod(blink, 500))) {
+     *     xTaskStartScheduler();
+     *   }
+     *
+     *   xSystemHalt();
+     *
+     *   return 0;
+     * }
+     * @endcode
+     *
+     * @param[in] task_ Not used.
+     * @param[in] parm_ Not used.
+     *
+     * @warning cd, mv, and ls with an argument resolve the path in a buffer of
+     * about CONFIG_FS_MAX_PATH_LENGTH * CONFIG_FS_MAX_PATH_LENGTH / 2 bytes on
+     * the stack: more than 32 KB at the default of 255, which overflows the
+     * stack of most microcontrollers. Lower CONFIG_FS_MAX_PATH_LENGTH until it
+     * fits, or do not use those commands.
+     *
+     * @note Requires CONFIG_ENABLE_IO_SUBSYSTEM. HeliOS.h declares it only when
+     * CONFIG_ENABLE_CONSOLE is defined.
+     *
+     * @sa xConsoleInit()
+     * @sa CONFIG_CHAR_DEVICE_UID
+     * @sa CONFIG_CONSOLE_TASK_MODE
+     * @sa CONFIG_CONSOLE_MAX_COMMAND_LENGTH
+     * @sa CONFIG_CONSOLE_PROMPT
      */
     void vConsoleTask(Task_t *task_, TaskParm_t *parm_);
 
