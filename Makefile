@@ -132,7 +132,7 @@ version:
 config:
 	@cd $(BASE_DIR)/extras/uncrustify && bash config.sh
 
-# Uncrustify format target
+# Uncrustify format target. HeliOS.h and config.h are skipped because comment reflow merges the lines of their doxygen code examples.
 uncrustify: config
 	@find $(BASE_DIR)/src -name "*.c" ! -name "HeliOS.h" ! -name "config.h" -exec uncrustify -c $(BASE_DIR)/extras/uncrustify/helios.cfg --no-backup {} \;
 	@find $(BASE_DIR)/src -name "*.h" ! -name "HeliOS.h" ! -name "config.h" -exec uncrustify -c $(BASE_DIR)/extras/uncrustify/helios.cfg --no-backup {} \;
