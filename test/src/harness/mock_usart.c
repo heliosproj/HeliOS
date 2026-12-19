@@ -52,7 +52,6 @@ Return_t MOCKUSRT_self_register(void) {
  */
 Return_t MOCKUSRT_init(Device_t *device_) {
   FUNCTION_ENTER;
-  (void) device_;
 
 
   /* Initialize state */
@@ -70,6 +69,9 @@ Return_t MOCKUSRT_init(Device_t *device_) {
   state.currentRequest.byteCount = 0x0u;
   state.currentRequest.transferMode = CHAR_IO_MODE_BLOCKING;
   state.currentRequest.timeoutMs = 0x0u;
+
+  /* The mock can do I/O as soon as it is initialised */
+  device_->available = true;
   __ReturnOk__();
   FUNCTION_EXIT;
 }
@@ -216,8 +218,6 @@ Return_t MOCKUSRT_read(Device_t *device_, Size_t *size_, Addr_t **data_) {
       *size_ = bytesToRead;
 
 
-      /* Update device availability */
-      device_->available = (__GetRxAvailable__() > 0x0u) ? true : false;
       __ReturnOk__();
     } else {
       __AssertOnElse__();
@@ -292,8 +292,6 @@ Return_t MOCKUSRT_simple_read(Device_t *device_, Byte_t *data_) {
 
   if(__PointerIsNotNull__(data_)) {
     if(__RxRead__(data_)) {
-      /* Update device availability */
-      device_->available = (__GetRxAvailable__() > 0x0u) ? true : false;
       __ReturnOk__();
     } else {
       /* Return error by default */

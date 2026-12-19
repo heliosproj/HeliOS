@@ -110,6 +110,7 @@ static void test_console_initialization(void) {
   /* Test 1.1: Register mock USART device */
   unit_begin("Mock USART device registration succeeds");
   unit_assert_ok(xDeviceRegisterDevice(MOCKUSRT_self_register));
+  unit_assert_ok(xDeviceInitDevice(MOCK_USART_DEVICE_UID));
   unit_end();
 
 

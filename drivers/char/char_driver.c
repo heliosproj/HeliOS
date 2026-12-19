@@ -54,7 +54,11 @@ Return_t TO_FUNCTION(DEVICE_NAME, _config)(Device_t *device_, Size_t *size_, Add
         HalfWord_t txBufferSize = (0x0u == cfg->txBufferSize) ? CONFIG_CHAR_DEFAULT_TX_BUFFER_SIZE : cfg->txBufferSize;
         Byte_t *rxBuffer = null;
         Byte_t *txBuffer = null;
-        if((CHAR_PROTOCOL_RAW == cfg->protocol) && (CHAR_LINE_RAW == cfg->lineMode)) {
+        Base_t ioAvailable = false;
+        if((CHAR_PROTOCOL_RAW != cfg->protocol) || (device_->uid == cfg->ioDriverUID) || ERROR(xDeviceIsAvailable(cfg->ioDriverUID, &ioAvailable)) || (false ==
+          ioAvailable)) {
+          __AssertOnElse__();
+        } else if(CHAR_LINE_RAW == cfg->lineMode) {
           __CharDeviceReleaseBuffers__();
           __CharDeviceApplyConfig__(cfg, rxBufferSize, txBufferSize);
           device_->available = true;
@@ -183,7 +187,9 @@ Return_t TO_FUNCTION(DEVICE_NAME, _simple_read)(Device_t *device_, Byte_t *data_
         __KernelFreeMemory__(byteData);
         __ReturnOk__();
       } else {
-        __KernelFreeMemory__(byteData);
+        if(null != byteData) {
+          __KernelFreeMemory__(byteData);
+        }
         __AssertOnElse__();
       }
     } else {

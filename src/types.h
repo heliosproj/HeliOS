@@ -265,6 +265,7 @@
     #define VOLUME_T_
     typedef struct Volume_s {
       Base_t valid;
+      Base_t kind;
       HalfWord_t blockDeviceUID;
       Word_t fatStartSector;
       Word_t dataStartSector;
@@ -282,6 +283,7 @@
     #define FILE_T_
     typedef struct File_s {
       Base_t valid;
+      Base_t kind;
       struct Volume_s *volume;
       Word_t firstCluster;
       Word_t currentCluster;
@@ -313,11 +315,13 @@
     #define DIR_T_
     typedef struct Dir_s {
       Base_t valid;
+      Base_t kind;
       struct Volume_s *volume;
       Word_t currentCluster;
       HalfWord_t entryIndex;
       Base_t isOpen;
       Word_t firstCluster;
+      struct Dir_s *next;
     } Dir_t;
   #endif
   #ifndef VOLUMEINFO_T_

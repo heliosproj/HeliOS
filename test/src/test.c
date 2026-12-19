@@ -96,6 +96,7 @@ void reset(void) {
   __ConsoleStateClear__();
   __CharDeviceStateClear__();
   __USARTSTMStateClear__();
+  __PortSetInterrupts__(true);
 
   return;
 }

@@ -129,7 +129,8 @@ Return_t __calloc__(volatile MemoryRegion_t *region_, volatile Addr_t **addr_, c
   BlockHeader_t *first = null;
   Size_t candidateSize = (Size_t) -0x1u;
   Size_t traversedSize = 0x0u;
-  __DisableInterrupts__();
+  Word_t irqState = 0x0u;
+  __SaveInterrupts__(irqState);
   requested = __AlignUp__(size_, CONFIG_MEMORY_ALIGNMENT);
   if(__PointerIsNotNull__(region_) && (false == region_->fault) && __PointerIsNotNull__(addr_) && (0x0u < size_) && (requested >= size_) && ((requested <
     MEMORY_REGION_SIZE) && ((requested + ALIGNED_HEADER_SIZE) <= MEMORY_REGION_SIZE))) {
@@ -197,13 +198,14 @@ Return_t __calloc__(volatile MemoryRegion_t *region_, volatile Addr_t **addr_, c
   } else {
     __AssertOnElse__();
   }
-  __EnableInterrupts__();
+  __RestoreInterrupts__(irqState);
   FUNCTION_EXIT;
 }
 Return_t __free__(volatile MemoryRegion_t *region_, const volatile Addr_t *addr_) {
   FUNCTION_ENTER;
   BlockHeader_t *header = null;
-  __DisableInterrupts__();
+  Word_t irqState = 0x0u;
+  __SaveInterrupts__(irqState);
   if(__PointerIsNotNull__(addr_)) {
     if(__PointerIsNotNull__(region_) && (false == region_->fault) && OK(__BlockInUseCheck__(region_, addr_))) {
       header = __OffsetPointerToBlockHeader__(addr_);
@@ -222,7 +224,7 @@ Return_t __free__(volatile MemoryRegion_t *region_, const volatile Addr_t *addr_
   } else {
     __ReturnOk__();
   }
-  __EnableInterrupts__();
+  __RestoreInterrupts__(irqState);
   FUNCTION_EXIT;
 }
 Return_t __DefragMemoryRegion__(volatile MemoryRegion_t *region_) {

@@ -18,8 +18,6 @@
   #include "task.h"
   #include "timer.h"
   #include "../char/char_io_interface.h"
-  #if !defined(POSIX_ARCH_OTHER)
-  #endif
   #if defined(DEVICE_NAME)
     #undef DEVICE_NAME
   #endif
@@ -84,6 +82,14 @@
     #undef USART_CMD_INIT
   #endif
   #define USART_CMD_INIT 0x20u
+  #if defined(USART_POSIX_SENT_BYTES)
+    #undef USART_POSIX_SENT_BYTES
+  #endif
+  #define USART_POSIX_SENT_BYTES 0x800u
+  #if defined(USART_ERROR_DMA)
+    #undef USART_ERROR_DMA
+  #endif
+  #define USART_ERROR_DMA 0x10u
   typedef struct USARTSTMInitConfig_s {
     Byte_t command;
   #if !defined(POSIX_ARCH_OTHER)
@@ -113,10 +119,11 @@ typedef struct USARTDriverState_s {
   volatile Base_t txBusy;
   volatile Base_t rxBusy;
   volatile Byte_t errorFlags;
+  volatile HalfWord_t txChunk;
+  Byte_t txMode;
   CharIORequest_t currentRequest;
   Base_t initialized;
   Byte_t rxSingleByte;
-  Device_t *device;
 } USARTDriverState_t;
   #ifdef __cplusplus
     extern "C" {
@@ -130,7 +137,14 @@ typedef struct USARTDriverState_s {
   Return_t TO_FUNCTION(DEVICE_NAME, _simple_write)(Device_t *device_, Byte_t data_);
   void USART_TX_IRQHandler(void);
   void __USARTReceiveByte__(const Byte_t data_);
-  void __USARTRefreshAvailable__(void);
+  void __USARTStartTransmit__(void);
+  void __USARTTransmitDone__(void);
+  HalfWord_t __USARTEnqueue__(const Byte_t *data_, const HalfWord_t size_);
+  HalfWord_t __USARTDequeue__(Byte_t *data_, const HalfWord_t size_);
+  Return_t __USARTWriteBytes__(const Byte_t *data_, HalfWord_t *size_);
+  Return_t __USARTWaitIdle__(const Ticks_t timeout_);
+  void __USARTWaitReceived__(const HalfWord_t size_, const Ticks_t timeout_);
+  Ticks_t __USARTTimeout__(void);
   HalfWord_t __USARTBufferSpace__(const HalfWord_t head_, const HalfWord_t tail_, const HalfWord_t size_);
 HalfWord_t __USARTBufferAvailable__(const HalfWord_t head_, const HalfWord_t tail_, const HalfWord_t size_);
 void __USARTBufferPut__(Byte_t *buffer_, volatile HalfWord_t *head_, const HalfWord_t size_, const Byte_t data_);
@@ -142,6 +156,7 @@ Byte_t __USARTBufferGet__(const Byte_t *buffer_, volatile HalfWord_t *tail_, con
 #endif
   #if defined(POSIX_ARCH_OTHER)
     void __USARTSTMStateClear__(void);
+    const Byte_t *__USARTSentBytes__(HalfWord_t *length_);
   #endif
   #ifdef __cplusplus
     }

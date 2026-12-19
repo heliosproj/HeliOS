@@ -42,7 +42,9 @@ Return_t TO_FUNCTION(DEVICE_NAME, _config)(Device_t *device_, Size_t *size_, Add
     case BLOCK_CMD_CONFIG:
       if(*size_ >= sizeof(BlockDeviceConfig_t)) {
         BlockDeviceConfig_t *cfg = (BlockDeviceConfig_t *) config_;
-        if(BLOCK_PROTOCOL_RAW == cfg->protocol) {
+        Base_t ioAvailable = false;
+        if((BLOCK_PROTOCOL_RAW == cfg->protocol) && (0x0u < cfg->blockSize) && (0x0u < cfg->totalBlocks) && (device_->uid != cfg->ioDriverUID) &&
+          OK(xDeviceIsAvailable(cfg->ioDriverUID, &ioAvailable)) && (false != ioAvailable)) {
           state.ioDriverUID = cfg->ioDriverUID;
           state.protocol = cfg->protocol;
           state.blockSize = cfg->blockSize;
@@ -177,11 +179,15 @@ Return_t __BlockDeviceReadBlockRAW__(Byte_t **data_) {
   Size_t configSize = 0x0u;
   if(OK(__PrepareBlockIORequest__(BLOCK_IO_OP_READ, &request, &configSize))) {
     if(OK(__DeviceConfigDevice__(state.ioDriverUID, &configSize, (Addr_t *) request))) {
-      if(OK(__DeviceRead__(state.ioDriverUID, &totalSize, (Addr_t **) &buffer))) {
+      if(OK(__DeviceRead__(state.ioDriverUID, &totalSize, (Addr_t **) &buffer)) && __PointerIsNotNull__(buffer) && (((Size_t) state.blockSize *
+        state.currentBlockCount) == totalSize)) {
         *data_ = buffer;
         __KernelFreeMemory__(request);
         __ReturnOk__();
       } else {
+        if(__PointerIsNotNull__(buffer)) {
+          __KernelFreeMemory__(buffer);
+        }
         __KernelFreeMemory__(request);
         __AssertOnElse__();
       }

@@ -80,11 +80,20 @@ static void test_device_registration_and_init(void) {
 
   /* Test 1.2: Device availability after init (the device must actually be
    * initialized here, and the result must be written by the call) */
-  unit_begin("Device is not available after initialization");
-  unit_assert_ok(xDeviceInitDevice(LOOPBACK_DEVICE_ID));
-  isAvailable = true;
+  unit_begin("Device is not available before initialization");
+  isAvailable = 0x55u;
   unit_assert_ok(xDeviceIsAvailable(LOOPBACK_DEVICE_ID, &isAvailable));
   unit_assert_false(isAvailable);
+  unit_end();
+
+
+  /* Test 1.3: Drivers report available once I/O is possible, which for the
+   * loopback is as soon as it is initialized */
+  unit_begin("Device is available after initialization");
+  unit_assert_ok(xDeviceInitDevice(LOOPBACK_DEVICE_ID));
+  isAvailable = false;
+  unit_assert_ok(xDeviceIsAvailable(LOOPBACK_DEVICE_ID, &isAvailable));
+  unit_assert_true(isAvailable);
   unit_end();
 }
 
@@ -222,7 +231,7 @@ static void test_basic_write_and_read(void) {
 
 
   /* Test 3.2: Device availability after write */
-  unit_begin("Device is available after write");
+  unit_begin("Device stays available after write");
   unit_assert_ok(xDeviceIsAvailable(LOOPBACK_DEVICE_ID, &isAvailable));
   unit_assert_true(isAvailable);
   unit_end();
@@ -239,10 +248,12 @@ static void test_basic_write_and_read(void) {
   unit_end();
 
 
-  /* Test 3.4: Device not available after read */
-  unit_begin("Device is not available after read");
+  /* Test 3.4: Available means I/O is possible, not that data is waiting, so
+   * draining the buffer does not clear it */
+  unit_begin("Device stays available after its buffer is drained");
+  isAvailable = false;
   unit_assert_ok(xDeviceIsAvailable(LOOPBACK_DEVICE_ID, &isAvailable));
-  unit_assert_false(isAvailable);
+  unit_assert_true(isAvailable);
   unit_end();
 
 

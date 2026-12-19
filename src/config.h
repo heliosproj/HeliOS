@@ -641,9 +641,10 @@
  *
  * The console provides a minimal shell with the commands help, version,
  * tasks, mem, clear, echo, ls, cd, pwd, cat, mv, rm and mkdir. When it finds
- * its character device running (at first, again after the device stopped
- * running, and again after a call to xConsoleInit()), it prints a banner,
- * tries to mount the filesystem with xFSMount(), and prints the prompt.
+ * its character device running and available (at first, again after the
+ * device stopped running or being available, and again after a call to
+ * xConsoleInit()), it prints a banner, tries to mount the filesystem with
+ * xFSMount(), and prints the prompt.
  *
  * @note Enabling the console requires CONFIG_ENABLE_IO_SUBSYSTEM to be defined
  * as the console is part of the I/O subsystem; without it the build fails.
@@ -693,10 +694,11 @@
  * (for CHARDEV0, with a CHAR_CMD_CONFIG request through xDeviceConfigDevice()
  * whose protocol is CHAR_PROTOCOL_RAW; CHARDEV0 refuses to read or write in
  * any other protocol). The console task looks the device up each time it runs
- * and does nothing until it finds it in DeviceStateRunning. CHARDEV0 is in
- * DeviceStateRunning from the moment it is registered, so configure it before
- * xTaskStartScheduler(): otherwise the console prints its banner before
- * CHARDEV0 can send it, and the banner is lost.
+ * and does nothing until it finds it in DeviceStateRunning with its available
+ * field set (see xDeviceIsAvailable()). CHARDEV0 sets that field when its
+ * CHAR_CMD_CONFIG request succeeds, so it can be configured before or after
+ * xTaskStartScheduler() without losing the banner. CHARDEV0 refuses the
+ * request until the I/O device it names is available.
  *
  * @note This setting only has effect when CONFIG_ENABLE_CONSOLE is defined.
  *
@@ -1226,11 +1228,11 @@
  * Setting CONFIG_FS_FORMAT_BYTES_PER_SECTOR specifies the sector size of the
  * volume that xFSFormat() writes. The default is 512 bytes (0x200u).
  *
- * It must be a power of two from 512 to 4096, or xFSMount() refuses the
- * volume, and it must equal the block size of the device
- * CONFIG_FS_BLOCK_DEVICE_UID (for BLOCKDEV, the blockSize of its
- * BLOCK_CMD_CONFIG request). A mounted volume uses the sector size recorded
- * in its boot sector, not this setting.
+ * It must be a power of two from 512 to 4096 and equal the block size of the
+ * device CONFIG_FS_BLOCK_DEVICE_UID (for BLOCKDEV, the blockSize of its
+ * BLOCK_CMD_CONFIG request), or xFSFormat() refuses to format. A mounted
+ * volume uses the sector size recorded in its boot sector, not this
+ * setting.
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
  * (e.g., 0x200u for 512 bytes).
@@ -1251,8 +1253,9 @@
  * sectors per cluster of the volume that xFSFormat() writes. The default is
  * 8 sectors, which with 512-byte sectors makes 4096-byte clusters.
  *
- * It must be a power of two from 1 to 128, or xFSMount() refuses the volume.
- * Space is allocated in clusters: a file that is not empty takes at least one
+ * It must be a power of two from 1 to 128, and a cluster (this value times
+ * CONFIG_FS_FORMAT_BYTES_PER_SECTOR) must not be larger than 32 KiB, or
+ * xFSFormat() refuses to format. Space is allocated in clusters: a file that is not empty takes at least one
  * cluster, and so does every directory. Smaller clusters waste less space on
  * small files, but give the volume more clusters, which need larger FATs
  * (see CONFIG_FS_FORMAT_SECTORS_PER_FAT).
@@ -1279,9 +1282,9 @@
  *
  * xFSFormat() writes the boot sector to sector 0, the FSInfo sector to
  * sector 1 and their backups to sectors 6 and 7, and leaves the other
- * reserved sectors as they are. The value must be at least 8, or the FATs
- * overwrite the backups; it must not be zero, or xFSMount() refuses the
- * volume.
+ * reserved sectors as they are. The value must be from 8 to 65535, or
+ * xFSFormat() refuses to format: with fewer, the FATs would overwrite the
+ * backups.
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
  * (e.g., 0x20u for 32 sectors).
@@ -1304,8 +1307,8 @@
  * The filesystem writes every change to all copies and reads only the first.
  * A second copy lets a repair tool on another system recover from a damaged
  * first copy, but every copy takes CONFIG_FS_FORMAT_SECTORS_PER_FAT sectors
- * and adds a sector write to every change of the FAT. It must not be zero, or
- * xFSMount() refuses the volume.
+ * and adds a sector write to every change of the FAT. It must be from 1 to
+ * 255, or xFSFormat() refuses to format.
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
  * (e.g., 0x2u for 2 FAT copies).
@@ -1328,8 +1331,8 @@
  *
  * xFSFormat() does not compute it. Each FAT needs a 4-byte entry for every
  * cluster plus two, and it must be smaller than the sectors after the
- * reserved ones divided by CONFIG_FS_FORMAT_NUM_FATS; otherwise xFSMount()
- * refuses the volume. The clusters are the sectors left after the reserved
+ * reserved ones divided by CONFIG_FS_FORMAT_NUM_FATS; otherwise xFSFormat()
+ * refuses to format. The clusters are the sectors left after the reserved
  * sectors and the FATs, divided by CONFIG_FS_FORMAT_SECTORS_PER_CLUSTER, so a
  * larger FAT leaves fewer clusters. The default is far more than the default
  * volume needs: its two FATs take 512 of its 2048 sectors and have room for
@@ -1357,7 +1360,7 @@
  * cluster 2 (0x2u), the first data cluster and the usual choice.
  *
  * It must be a cluster of the volume, from 2 to the number of clusters plus
- * 1, or xFSMount() refuses the volume. The root directory starts as one
+ * 1, or xFSFormat() refuses to format. The root directory starts as one
  * cluster and grows like any other directory.
  *
  * @note The value should be set as a hexadecimal constant with the 'u' suffix
@@ -1379,10 +1382,9 @@
  * 1 MB with 512-byte sectors, the size of the default RAM disk
  * (CONFIG_RAMDISK_SIZE_BYTES).
  *
- * xFSFormat() does not ask the device for its size, so the value must not
- * exceed the number of blocks of the device CONFIG_FS_BLOCK_DEVICE_UID.
- * Neither xFSFormat() nor xFSMount() would notice; reads and writes past the
- * end of the device would fail later.
+ * xFSFormat() asks the device CONFIG_FS_BLOCK_DEVICE_UID for its number of
+ * blocks and refuses to format if the value is larger. A smaller value is
+ * allowed; the blocks after the volume are left alone.
  *
  * With the default settings the volume has 188 clusters of 4096 bytes. The
  * FAT32 specification requires at least 65525 clusters, so the volume is

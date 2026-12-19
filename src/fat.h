@@ -23,6 +23,10 @@
       #undef BLOCK_IO_MODE_BLOCKING
     #endif
     #define BLOCK_IO_MODE_BLOCKING 0x00u
+    #if defined(BLOCK_CMD_GET_INFO)
+      #undef BLOCK_CMD_GET_INFO
+    #endif
+    #define BLOCK_CMD_GET_INFO 0x03u
     typedef struct __attribute__ ((packed)) FAT32BootSector_s {
       Byte_t jumpBoot[0x3];
       Byte_t oemName[0x8];
@@ -77,6 +81,25 @@
       Base_t parentFound;
       Base_t trailingSlash;
     } FATPath_t;
+    typedef struct FATFormat_s {
+      Word_t totalSectors;
+      Word_t bytesPerSector;
+      Word_t sectorsPerCluster;
+      Word_t reservedSectors;
+      Word_t numFATs;
+      Word_t sectorsPerFAT;
+      Word_t rootCluster;
+      Word_t volumeID;
+    } FATFormat_t;
+    typedef struct FATDeviceInfo_s {
+      Byte_t command;
+      HalfWord_t blockSize;
+      Word_t totalBlocks;
+      Word_t totalBytes;
+      Byte_t protocol;
+      Base_t isWriteProtected;
+      Base_t isInitialized;
+    } FATDeviceInfo_t;
     #if defined(FAT_ATTR_READ_ONLY)
       #undef FAT_ATTR_READ_ONLY
     #endif
@@ -341,6 +364,52 @@
       #undef FAT_LE16_HIGH_BYTE_OFFSET
     #endif
     #define FAT_LE16_HIGH_BYTE_OFFSET 0x1
+    #if defined(FAT_SECTORS_PER_CLUSTER_MAX)
+      #undef FAT_SECTORS_PER_CLUSTER_MAX
+    #endif
+    #define FAT_SECTORS_PER_CLUSTER_MAX 0x80u
+    #if defined(FAT_CLUSTER_SIZE_MAX)
+      #undef FAT_CLUSTER_SIZE_MAX
+    #endif
+    #define FAT_CLUSTER_SIZE_MAX 0x8000u
+    #if defined(FAT_RESERVED_SECTORS_MIN)
+      #undef FAT_RESERVED_SECTORS_MIN
+    #endif
+    #define FAT_RESERVED_SECTORS_MIN (FAT_BACKUP_FSINFO_SECTOR + 0x1u)
+    #if defined(FAT_BYTE_MAX)
+      #undef FAT_BYTE_MAX
+    #endif
+    #define FAT_BYTE_MAX 0xFFu
+    #if defined(FAT_HALFWORD_MAX)
+      #undef FAT_HALFWORD_MAX
+    #endif
+    #define FAT_HALFWORD_MAX 0xFFFFu
+    #if defined(FAT_WORD_MAX)
+      #undef FAT_WORD_MAX
+    #endif
+    #define FAT_WORD_MAX 0xFFFFFFFFu
+    #if defined(FAT_KIND_NONE)
+      #undef FAT_KIND_NONE
+    #endif
+    #define FAT_KIND_NONE 0x00u
+    #if defined(FAT_KIND_VOLUME)
+      #undef FAT_KIND_VOLUME
+    #endif
+    #define FAT_KIND_VOLUME 0xA7u
+    #if defined(FAT_KIND_FILE)
+      #undef FAT_KIND_FILE
+    #endif
+    #define FAT_KIND_FILE 0xA8u
+    #if defined(FAT_KIND_DIR)
+      #undef FAT_KIND_DIR
+    #endif
+    #define FAT_KIND_DIR 0xA9u
+    #if defined(__FATObjectIsValid__)
+      #undef __FATObjectIsValid__
+    #endif
+    #define __FATObjectIsValid__(obj_, kind_) \
+            (__PointerIsNotNull__(obj_) && OK(__KernelObjectCheck__((const volatile Addr_t *) (obj_))) && (OBJECT_VALID == (obj_)->valid) && \
+            ((kind_) == (obj_)->kind))
     #ifdef __cplusplus
       extern "C" {
     #endif
@@ -387,11 +456,21 @@
     Return_t __FileTrimChain__(File_t *file_, const Word_t size_);
     Return_t __FileWriteRange__(File_t *file_, const Word_t start_, const Word_t end_, const Byte_t *data_);
     Return_t __ParseBootSector__(Volume_t *vol_, const Byte_t *sector_);
+    Return_t __FormatCheck__(const FATFormat_t *format_);
+    Return_t __FormatBootSector__(const FATFormat_t *format_, const Byte_t *volumeLabel_, Byte_t **sector_, Volume_t *vol_);
+    Return_t __DeviceHoldsVolume__(const HalfWord_t blockDeviceUID_, const Word_t bytesPerSector_, const Word_t totalSectors_);
+    Return_t __FormatVolume__(const FATFormat_t *format_, const Byte_t *volumeLabel_);
+    Return_t __FillVolumeInfo__(const Volume_t *vol_, const Word_t freeClusters_, VolumeInfo_t *info_);
+    Return_t __VolumeCheck__(const Volume_t *vol_);
+    Return_t __FileCheck__(const File_t *file_);
+    Return_t __DirCheck__(const Dir_t *dir_);
     void __OpenFileAdd__(File_t *file_);
     void __OpenFileRemove__(const File_t *file_);
-    Base_t __FileIsOpen__(const File_t *file_);
     Base_t __OpenFileConflict__(const Volume_t *vol_, const Word_t entryCluster_, const Word_t entryOffset_, const Base_t writer_);
     File_t *__OpenFileOnVolume__(const Volume_t *vol_);
+    Return_t __OpenDirAdd__(Dir_t *dir_);
+    Return_t __DirRelease__(Dir_t *dir_);
+    Return_t __CloseDirsOnVolume__(const Volume_t *vol_);
     #if defined(POSIX_ARCH_OTHER)
       void __FSStateClear__(void);
     #endif

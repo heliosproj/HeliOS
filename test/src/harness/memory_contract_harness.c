@@ -4011,6 +4011,87 @@ static void mc_system_assert(void) {
  * xSystemHalt
  * ============================================================================
  */
+/* The allocator runs with interrupts masked. It must put back the state it
+ * found: re-enabling interrupts unconditionally on the way out breaks any
+ * caller that allocates or frees inside its own critical section, or from an
+ * interrupt handler. The POSIX port simulates the interrupt mask so this can
+ * be observed. */
+static void mc_interrupt_state(void) {
+  Byte_t *a = null;
+  Byte_t *b = null;
+  Size_t used = 0x0u;
+
+
+  unit_print("--- Interrupt state across xMemAlloc() and xMemFree() ---");
+
+  unit_begin("irq: allocation and free leave enabled interrupts enabled");
+  reset();
+  unit_assert_ok(xSystemInit());
+  unit_assert_true(__PortInterruptsEnabled__());
+  unit_assert_ok(xMemAlloc((volatile Addr_t **) &a, 0x20u));
+  unit_assert_true(__PortInterruptsEnabled__());
+  unit_assert_ok(xMemFree(a));
+  unit_assert_true(__PortInterruptsEnabled__());
+  unit_end();
+
+
+  unit_begin("irq: allocation and free inside a critical section keep it masked");
+  reset();
+  unit_assert_ok(xSystemInit());
+  __PortSetInterrupts__(false);
+  a = null;
+  unit_assert_ok(xMemAlloc((volatile Addr_t **) &a, 0x20u));
+  unit_assert_false(__PortInterruptsEnabled__());
+  b = null;
+  unit_assert_ok(xMemAlloc((volatile Addr_t **) &b, 0x40u));
+  unit_assert_false(__PortInterruptsEnabled__());
+  unit_assert_ok(xMemFree(a));
+  unit_assert_false(__PortInterruptsEnabled__());
+  unit_assert_ok(xMemGetUsed(&used));
+  unit_assert_false(__PortInterruptsEnabled__());
+  unit_assert_ok(xMemFree(b));
+  unit_assert_false(__PortInterruptsEnabled__());
+  __PortSetInterrupts__(true);
+  unit_end();
+
+
+  unit_begin("irq: failed calls inside a critical section keep it masked");
+  reset();
+  unit_assert_ok(xSystemInit());
+  __PortSetInterrupts__(false);
+  a = null;
+  unit_assert_not_ok(xMemAlloc((volatile Addr_t **) &a, 0x0u));
+  unit_assert_false(__PortInterruptsEnabled__());
+  unit_assert_not_ok(xMemAlloc((volatile Addr_t **) &a, (Size_t) -0x1));
+  unit_assert_false(__PortInterruptsEnabled__());
+  unit_assert_not_ok(xMemFree((Addr_t *) &used));
+  unit_assert_false(__PortInterruptsEnabled__());
+  __PortSetInterrupts__(true);
+  unit_assert_not_ok(xMemFree((Addr_t *) &used));
+  unit_assert_true(__PortInterruptsEnabled__());
+  unit_end();
+
+
+  unit_begin("irq: kernel allocations made by syscalls keep a critical section masked");
+  {
+    Task_t *task = null;
+
+
+    reset();
+    unit_assert_ok(xSystemInit());
+    __PortSetInterrupts__(false);
+    unit_assert_ok(xTaskCreate(&task, (const Byte_t *) "IRQTASK", mc_task, null));
+    unit_assert_false(__PortInterruptsEnabled__());
+    unit_assert_ok(xTaskDelete(task));
+    unit_assert_false(__PortInterruptsEnabled__());
+    __PortSetInterrupts__(true);
+  }
+
+  unit_end();
+  reset();
+}
+
+
 static void mc_system_halt(void) {
 #if defined(MC_HAVE_POSIX_PROCESS)
     int result = 0;
@@ -4052,6 +4133,7 @@ void memory_contract_harness(void) {
   mc_system_info();
   mc_system_assert();
   mc_system_halt();
+  mc_interrupt_state();
   reset();
   unit_print("=== MEMORY AND SYSTEM CONTRACT TEST SUITE COMPLETE ===");
 

@@ -21,6 +21,7 @@
 #include "fs_internal_harness.h"
 #include "../../src/fat.h"
 #include "../../src/fs.h"
+#include "block_driver.h"
 
 
 /* Test constants - Byte Order Conversion */
@@ -71,6 +72,19 @@
 #define TEST_DEVICE_UID_7 0x7000u
 #define TEST_DEVICE_UID_8 0x8000u
 #define TEST_DEVICE_UID_INVALID 0xFFFFu
+/* Test constants - Format, volume info and handle checks */
+#define TEST_RAMDISK_UID 0x0100u
+#define TEST_SECTOR_BYTES 512u
+#define TEST_DEVICE_BLOCKS (CONFIG_RAMDISK_SIZE_BYTES / TEST_SECTOR_BYTES)
+#define TEST_LABEL ((const Byte_t *) "INTERNAL   ")
+#define TEST_PATH(p_) ((const Byte_t *) (p_))
+#define TEST_WORD_MAX 0xFFFFFFFFu
+#define TEST_ACCEPT 1
+#define TEST_REFUSE 0
+/* Driver registration functions and the suite's state reset (test.c) */
+extern Return_t RAMDISK0_self_register(void);
+extern Return_t BLOCKDEV_self_register(void);
+extern void reset(void);
 /* Cleanup function declaration */
 extern void __FSStateClear__(void);
 /* Helper function prototypes */
@@ -91,6 +105,11 @@ static void test_cluster_to_sector_null_pointer(void);
 static void test_mount_state_basic(void);
 static void test_mount_state_multiple_devices(void);
 static void test_mount_state_edge_cases(void);
+static void test_format_check(void);
+static void test_format_volume(void);
+static void test_fill_volume_info(void);
+static void test_device_info_layout(void);
+static void test_handle_checks(void);
 
 
 void fs_internal_harness(void) {
@@ -122,6 +141,13 @@ void fs_internal_harness(void) {
   test_mount_state_basic();
   test_mount_state_multiple_devices();
   test_mount_state_edge_cases();
+
+  /* Format, volume info and handle check tests */
+  test_format_check();
+  test_format_volume();
+  test_fill_volume_info();
+  test_device_info_layout();
+  test_handle_checks();
 
   unit_print("=== FILESYSTEM INTERNAL FUNCTIONS TEST COMPLETE ===");
 
@@ -1108,4 +1134,700 @@ static void test_mount_state_edge_cases(void) {
 
   /* Final cleanup */
   __FSStateClear__();
+}
+
+
+/* ============================================================================
+ * SECTION 8: HELPERS FOR THE FORMAT, VOLUME INFO AND HANDLE TESTS
+ * ============================================================================
+ */
+/* Clean kernel, RAM disk and BLOCKDEV registered, BLOCKDEV pointed at the RAM
+ * disk with a block size and a block count */
+static Base_t test_devices(Word_t blockSize_, Word_t blocks_) {
+  BlockDeviceConfig_t *cfg = null;
+  Size_t size = sizeof(BlockDeviceConfig_t);
+  Base_t ok = false;
+
+
+  reset();
+
+  if(OK(xDeviceRegisterDevice(RAMDISK0_self_register)) && OK(xDeviceInitDevice(TEST_RAMDISK_UID)) && OK(xDeviceRegisterDevice(BLOCKDEV_self_register)) &&
+    OK(xDeviceInitDevice(CONFIG_FS_BLOCK_DEVICE_UID)) && OK(xMemAlloc((volatile Addr_t **) &cfg, sizeof(BlockDeviceConfig_t)))) {
+    cfg->command = BLOCK_CMD_CONFIG;
+    cfg->ioDriverUID = TEST_RAMDISK_UID;
+    cfg->protocol = BLOCK_PROTOCOL_RAW;
+    cfg->blockSize = (HalfWord_t) blockSize_;
+    cfg->totalBlocks = blocks_;
+
+    if(OK(xDeviceConfigDevice(CONFIG_FS_BLOCK_DEVICE_UID, &size, (Addr_t *) cfg))) {
+      ok = true;
+    }
+
+    (void) xMemFree((Addr_t *) cfg);
+  }
+
+  return(ok);
+}
+
+
+/* FNV-1a over every block of the RAM disk, read through BLOCKDEV with
+ * 512-byte blocks */
+static Word_t test_disk_hash(void) {
+  BlockDeviceCommand_t cmd;
+  Size_t size = 0u;
+  Byte_t *data = null;
+  Word_t h = 2166136261u;
+  Word_t b = 0u;
+  Word_t i = 0u;
+
+
+  for(b = 0u; b < TEST_DEVICE_BLOCKS; b++) {
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.command = BLOCK_CMD_SET_ADDRESS;
+    cmd.blockNumber = b;
+    cmd.blockCount = 0x1u;
+    cmd.transferMode = BLOCK_IO_MODE_BLOCKING;
+    size = sizeof(BlockDeviceCommand_t);
+
+    if(ERROR(xDeviceConfigDevice(CONFIG_FS_BLOCK_DEVICE_UID, &size, (Addr_t *) &cmd))) {
+      return(0u);
+    }
+
+    size = TEST_SECTOR_BYTES;
+    data = null;
+
+    if(ERROR(xDeviceRead(CONFIG_FS_BLOCK_DEVICE_UID, &size, (Addr_t **) &data)) || (null == data)) {
+      return(0u);
+    }
+
+    for(i = 0u; i < size; i++) {
+      h ^= data[i];
+      h *= 16777619u;
+    }
+
+    (void) xMemFree((Addr_t *) data);
+  }
+
+  return(h);
+}
+
+
+static Word_t test_kernel_free(void) {
+  MemoryRegionStats_t *stats = null;
+  Word_t v = 0u;
+
+
+  if(OK(xMemGetKernelStats(&stats)) && (null != stats)) {
+    v = stats->availableSpaceInBytes;
+    (void) xMemFree((Addr_t *) stats);
+  }
+
+  return(v);
+}
+
+
+/* The geometry xFSFormat() lays out from config.h */
+static void test_format_defaults(FATFormat_t *format_) {
+  format_->totalSectors = CONFIG_FAT_DEFAULT_TOTAL_SECTORS;
+  format_->bytesPerSector = CONFIG_FS_FORMAT_BYTES_PER_SECTOR;
+  format_->sectorsPerCluster = CONFIG_FS_FORMAT_SECTORS_PER_CLUSTER;
+  format_->reservedSectors = CONFIG_FS_FORMAT_RESERVED_SECTORS;
+  format_->numFATs = CONFIG_FS_FORMAT_NUM_FATS;
+  format_->sectorsPerFAT = CONFIG_FS_FORMAT_SECTORS_PER_FAT;
+  format_->rootCluster = CONFIG_FS_FORMAT_ROOT_CLUSTER;
+  format_->volumeID = CONFIG_FAT_DEFAULT_VOLUME_ID;
+}
+
+
+/* ============================================================================
+ * SECTION 9: __FormatCheck__ - THE CONFIG_FS_FORMAT_* SETTINGS xFSFormat()
+ * ACCEPTS
+ * ============================================================================
+ */
+static void test_format_check_case(const char *name_, Word_t bytesPerSector_, Word_t sectorsPerCluster_, Word_t reservedSectors_, Word_t numFATs_,
+  int expect_) {
+  FATFormat_t format;
+
+
+  test_format_defaults(&format);
+  format.bytesPerSector = bytesPerSector_;
+  format.sectorsPerCluster = sectorsPerCluster_;
+  format.reservedSectors = reservedSectors_;
+  format.numFATs = numFATs_;
+  unit_begin(name_);
+
+  if(TEST_ACCEPT == expect_) {
+    unit_assert_ok(__FormatCheck__(&format));
+  } else {
+    unit_assert_not_ok(__FormatCheck__(&format));
+  }
+
+  unit_end();
+}
+
+
+static void test_format_check(void) {
+  unit_print("--- Section 9: __FormatCheck__ Tests ---");
+
+  unit_begin("__FormatCheck__ - Rejects null");
+  unit_assert_not_ok(__FormatCheck__(null));
+  unit_end();
+
+  test_format_check_case("__FormatCheck__ - Accepts the config.h defaults", CONFIG_FS_FORMAT_BYTES_PER_SECTOR, CONFIG_FS_FORMAT_SECTORS_PER_CLUSTER,
+    CONFIG_FS_FORMAT_RESERVED_SECTORS, CONFIG_FS_FORMAT_NUM_FATS, TEST_ACCEPT);
+  test_format_check_case("__FormatCheck__ - Rejects a 0-byte sector", 0u, 8u, 32u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Rejects a 256-byte sector", 256u, 8u, 32u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Rejects a 768-byte sector", 768u, 8u, 32u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Rejects an 8192-byte sector", 8192u, 1u, 32u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Rejects a 512-byte sector plus 65536", 0x10200u, 1u, 32u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Accepts a 4096-byte sector", 4096u, 8u, 32u, 2u, TEST_ACCEPT);
+  test_format_check_case("__FormatCheck__ - Rejects 0 sectors per cluster", 512u, 0u, 32u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Rejects 3 sectors per cluster", 512u, 3u, 32u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Rejects 256 sectors per cluster", 512u, 0x100u, 32u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Rejects 257 sectors per cluster", 512u, 0x101u, 32u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Accepts 1 sector per cluster", 512u, 1u, 32u, 2u, TEST_ACCEPT);
+  test_format_check_case("__FormatCheck__ - Accepts 32 KiB clusters of 512-byte sectors", 512u, 64u, 32u, 2u, TEST_ACCEPT);
+  test_format_check_case("__FormatCheck__ - Accepts 32 KiB clusters of 4096-byte sectors", 4096u, 8u, 32u, 2u, TEST_ACCEPT);
+  test_format_check_case("__FormatCheck__ - Rejects 64 KiB clusters of 512-byte sectors", 512u, 128u, 32u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Rejects 64 KiB clusters of 4096-byte sectors", 4096u, 16u, 32u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Rejects 0 reserved sectors", 512u, 8u, 0u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Rejects 1 reserved sector", 512u, 8u, 1u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Rejects 7 reserved sectors", 512u, 8u, 7u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Accepts 8 reserved sectors", 512u, 8u, 8u, 2u, TEST_ACCEPT);
+  test_format_check_case("__FormatCheck__ - Accepts 65535 reserved sectors", 512u, 8u, 0xFFFFu, 2u, TEST_ACCEPT);
+  test_format_check_case("__FormatCheck__ - Rejects 65536 reserved sectors", 512u, 8u, 0x10000u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Rejects 32 reserved sectors plus 65536", 512u, 8u, 0x10020u, 2u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Rejects 0 FATs", 512u, 8u, 32u, 0u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Accepts 1 FAT", 512u, 8u, 32u, 1u, TEST_ACCEPT);
+  test_format_check_case("__FormatCheck__ - Accepts 255 FATs", 512u, 8u, 32u, 0xFFu, TEST_ACCEPT);
+  test_format_check_case("__FormatCheck__ - Rejects 256 FATs", 512u, 8u, 32u, 0x100u, TEST_REFUSE);
+  test_format_check_case("__FormatCheck__ - Rejects 2 FATs plus 256", 512u, 8u, 32u, 0x102u, TEST_REFUSE);
+}
+
+
+/* ============================================================================
+ * SECTION 10: __FormatVolume__ - REFUSALS WRITE NOTHING
+ * ============================================================================
+ */
+#define TEST_FMT_NULL_LABEL 0
+#define TEST_FMT_SPC_ZERO 1
+#define TEST_FMT_SPC_THREE 2
+#define TEST_FMT_CLUSTER_64K 3
+#define TEST_FMT_RESERVED_SEVEN 4
+#define TEST_FMT_FATS_ZERO 5
+#define TEST_FMT_FATS_WRAP 6
+#define TEST_FMT_SPF_ZERO 7
+#define TEST_FMT_SPF_SMALL 8
+#define TEST_FMT_SPF_LARGE 9
+#define TEST_FMT_ROOT_ZERO 10
+#define TEST_FMT_ROOT_ONE 11
+#define TEST_FMT_ROOT_PAST_END 12
+#define TEST_FMT_TOTAL_RESERVED 13
+#define TEST_FMT_DEVICE_SHORT 14
+#define TEST_FMT_DEVICE_BLOCK_SIZE 15
+
+
+static void test_format_refused(int which_, const char *name_) {
+  FATFormat_t format;
+  const Byte_t *label = TEST_LABEL;
+  Word_t h0 = 0u;
+  Word_t k0 = 0u;
+
+
+  test_format_defaults(&format);
+
+  switch(which_) {
+    case TEST_FMT_NULL_LABEL:
+      label = null;
+      break;
+
+    case TEST_FMT_SPC_ZERO:
+      format.sectorsPerCluster = 0u;
+      break;
+
+    case TEST_FMT_SPC_THREE:
+      format.sectorsPerCluster = 3u;
+      break;
+
+    case TEST_FMT_CLUSTER_64K:
+      format.sectorsPerCluster = 128u;
+      format.sectorsPerFAT = 2u;
+      break;
+
+    case TEST_FMT_RESERVED_SEVEN:
+      format.reservedSectors = 7u;
+      break;
+
+    case TEST_FMT_FATS_ZERO:
+      format.numFATs = 0u;
+      break;
+
+    case TEST_FMT_FATS_WRAP:
+      format.numFATs = 0x102u;
+      break;
+
+    case TEST_FMT_SPF_ZERO:
+      format.sectorsPerFAT = 0u;
+      break;
+
+    case TEST_FMT_SPF_SMALL:
+      /* (2048 - 32 - 2) / 8 = 251 clusters need two FAT sectors */
+      format.sectorsPerFAT = 1u;
+      break;
+
+    case TEST_FMT_SPF_LARGE:
+      /* Two FATs would not leave room for one cluster */
+      format.sectorsPerFAT = 1100u;
+      break;
+
+    case TEST_FMT_ROOT_ZERO:
+      format.rootCluster = 0u;
+      break;
+
+    case TEST_FMT_ROOT_ONE:
+      format.rootCluster = 1u;
+      break;
+
+    case TEST_FMT_ROOT_PAST_END:
+      /* Clusters are numbered 2 to clusterCount + 1 */
+      format.rootCluster = ((CONFIG_FAT_DEFAULT_TOTAL_SECTORS - CONFIG_FS_FORMAT_RESERVED_SECTORS - (CONFIG_FS_FORMAT_NUM_FATS *
+        CONFIG_FS_FORMAT_SECTORS_PER_FAT)) / CONFIG_FS_FORMAT_SECTORS_PER_CLUSTER) + 2u;
+      break;
+
+    case TEST_FMT_TOTAL_RESERVED:
+      format.totalSectors = CONFIG_FS_FORMAT_RESERVED_SECTORS;
+      break;
+
+    case TEST_FMT_DEVICE_SHORT:
+      format.totalSectors = TEST_DEVICE_BLOCKS + 1u;
+      break;
+
+    default:
+      /* 1024-byte sectors on a device of 512-byte blocks */
+      format.bytesPerSector = 1024u;
+      format.totalSectors = TEST_DEVICE_BLOCKS / 2u;
+      break;
+  }
+
+  unit_begin(name_);
+  unit_assert_true(test_devices(TEST_SECTOR_BYTES, TEST_DEVICE_BLOCKS));
+  h0 = test_disk_hash();
+  k0 = test_kernel_free();
+  unit_assert_not_ok(__FormatVolume__(&format, label));
+  unit_assert_equal(test_kernel_free(), k0);
+  unit_assert_equal(test_disk_hash(), h0);
+  unit_end();
+}
+
+
+static void test_format_volume(void) {
+  FATFormat_t format;
+  Volume_t *vol = null;
+  VolumeInfo_t *info = null;
+  Word_t h0 = 0u;
+  Word_t k0 = 0u;
+
+
+  unit_print("--- Section 10: __FormatVolume__ Tests ---");
+
+  unit_begin("__FormatVolume__ - Rejects a null format");
+  unit_assert_true(test_devices(TEST_SECTOR_BYTES, TEST_DEVICE_BLOCKS));
+  h0 = test_disk_hash();
+  unit_assert_not_ok(__FormatVolume__(null, TEST_LABEL));
+  unit_assert_equal(test_disk_hash(), h0);
+  unit_end();
+
+  test_format_refused(TEST_FMT_NULL_LABEL, "__FormatVolume__ - Rejects a null label, writes nothing");
+  test_format_refused(TEST_FMT_SPC_ZERO, "__FormatVolume__ - Rejects 0 sectors per cluster, writes nothing");
+  test_format_refused(TEST_FMT_SPC_THREE, "__FormatVolume__ - Rejects 3 sectors per cluster, writes nothing");
+  test_format_refused(TEST_FMT_CLUSTER_64K, "__FormatVolume__ - Rejects 64 KiB clusters, writes nothing");
+  test_format_refused(TEST_FMT_RESERVED_SEVEN, "__FormatVolume__ - Rejects 7 reserved sectors, writes nothing");
+  test_format_refused(TEST_FMT_FATS_ZERO, "__FormatVolume__ - Rejects 0 FATs, writes nothing");
+  test_format_refused(TEST_FMT_FATS_WRAP, "__FormatVolume__ - Rejects a FAT count that wraps a byte, writes nothing");
+  test_format_refused(TEST_FMT_SPF_ZERO, "__FormatVolume__ - Rejects 0 sectors per FAT, writes nothing");
+  test_format_refused(TEST_FMT_SPF_SMALL, "__FormatVolume__ - Rejects a FAT too small for the clusters, writes nothing");
+  test_format_refused(TEST_FMT_SPF_LARGE, "__FormatVolume__ - Rejects FATs that fill the volume, writes nothing");
+  test_format_refused(TEST_FMT_ROOT_ZERO, "__FormatVolume__ - Rejects root cluster 0, writes nothing");
+  test_format_refused(TEST_FMT_ROOT_ONE, "__FormatVolume__ - Rejects root cluster 1, writes nothing");
+  test_format_refused(TEST_FMT_ROOT_PAST_END, "__FormatVolume__ - Rejects a root cluster past the end, writes nothing");
+  test_format_refused(TEST_FMT_TOTAL_RESERVED, "__FormatVolume__ - Rejects a volume of only reserved sectors, writes nothing");
+  test_format_refused(TEST_FMT_DEVICE_SHORT, "__FormatVolume__ - Rejects a volume larger than the device, writes nothing");
+  test_format_refused(TEST_FMT_DEVICE_BLOCK_SIZE, "__FormatVolume__ - Rejects sectors that are not the device's blocks, writes nothing");
+
+  unit_begin("__FormatVolume__ - Rejects a mounted device, writes nothing");
+  unit_assert_true(test_devices(TEST_SECTOR_BYTES, TEST_DEVICE_BLOCKS));
+  test_format_defaults(&format);
+  unit_assert_ok(__FormatVolume__(&format, TEST_LABEL));
+  vol = null;
+  unit_assert_ok(xFSMount(&vol));
+  h0 = test_disk_hash();
+  k0 = test_kernel_free();
+  unit_assert_not_ok(__FormatVolume__(&format, TEST_LABEL));
+  unit_assert_equal(test_kernel_free(), k0);
+  unit_assert_equal(test_disk_hash(), h0);
+  unit_assert_ok(xFSUnmount(vol));
+  unit_end();
+
+  /* (2048 - 32 - 2 * 8) / 2 = 1000 clusters, which need 8 FAT sectors */
+  unit_begin("__FormatVolume__ - Formats a geometry other than the defaults");
+  unit_assert_true(test_devices(TEST_SECTOR_BYTES, TEST_DEVICE_BLOCKS));
+  test_format_defaults(&format);
+  format.sectorsPerCluster = 2u;
+  format.sectorsPerFAT = 8u;
+  k0 = test_kernel_free();
+  unit_assert_ok(__FormatVolume__(&format, TEST_LABEL));
+  unit_assert_equal(test_kernel_free(), k0);
+  vol = null;
+  unit_assert_ok(xFSMount(&vol));
+  info = null;
+  unit_assert_ok(xFSGetVolumeInfo(vol, &info));
+  unit_assert_not_null(info);
+
+  if(null != info) {
+    unit_assert_equal(info->sectorsPerCluster, 2u);
+    unit_assert_equal(info->totalClusters, 1000u);
+    unit_assert_equal(info->freeClusters, 999u);
+    (void) xMemFree((Addr_t *) info);
+  }
+
+  unit_assert_ok(xFSUnmount(vol));
+  unit_end();
+
+  unit_begin("__FormatVolume__ - Formats a volume exactly the size of the device");
+  unit_assert_true(test_devices(TEST_SECTOR_BYTES, TEST_DEVICE_BLOCKS));
+  test_format_defaults(&format);
+  format.totalSectors = TEST_DEVICE_BLOCKS;
+  unit_assert_ok(__FormatVolume__(&format, TEST_LABEL));
+  vol = null;
+  unit_assert_ok(xFSMount(&vol));
+  unit_assert_ok(xFSUnmount(vol));
+  unit_end();
+}
+
+
+/* ============================================================================
+ * SECTION 11: __FillVolumeInfo__ - BYTE COUNTS OF ANY FAT32 VOLUME
+ * ============================================================================
+ */
+static void test_fill_volume_info(void) {
+  Volume_t vol;
+  VolumeInfo_t info;
+  Byte_t sector[TEST_SECTOR_BYTES];
+
+
+  unit_print("--- Section 11: __FillVolumeInfo__ Tests ---");
+
+  memset(&vol, 0, sizeof(vol));
+  vol.valid = OBJECT_VALID;
+  vol.bytesPerSector = 512u;
+  vol.sectorsPerCluster = 64u;
+
+  unit_begin("__FillVolumeInfo__ - Rejects null and invalid arguments");
+  unit_assert_not_ok(__FillVolumeInfo__(null, 0u, &info));
+  unit_assert_not_ok(__FillVolumeInfo__(&vol, 0u, null));
+  vol.valid = OBJECT_INVALID;
+  unit_assert_not_ok(__FillVolumeInfo__(&vol, 0u, &info));
+  vol.valid = OBJECT_VALID;
+  vol.sectorsPerCluster = 0u;
+  unit_assert_not_ok(__FillVolumeInfo__(&vol, 0u, &info));
+  vol.sectorsPerCluster = 64u;
+  vol.bytesPerSector = 0u;
+  unit_assert_not_ok(__FillVolumeInfo__(&vol, 0u, &info));
+  vol.bytesPerSector = 512u;
+  unit_end();
+
+  /* 131071 clusters of 32 KiB are 0xFFFF8000 bytes: the largest exact count */
+  unit_begin("__FillVolumeInfo__ - Exact byte counts just under 4 GiB");
+  vol.clusterCount = 131071u;
+  memset(&info, 0, sizeof(info));
+  unit_assert_ok(__FillVolumeInfo__(&vol, 131071u, &info));
+  unit_assert_equal(info.bytesPerCluster, 32768u);
+  unit_assert_equal(info.totalClusters, 131071u);
+  unit_assert_equal(info.freeClusters, 131071u);
+  unit_assert_equal(info.totalBytes, 0xFFFF8000u);
+  unit_assert_equal(info.freeBytes, 0xFFFF8000u);
+  unit_end();
+
+  /* 131072 clusters of 32 KiB are exactly 4 GiB, one more than a Word_t */
+  unit_begin("__FillVolumeInfo__ - Byte counts of 4 GiB saturate");
+  vol.clusterCount = 131072u;
+  memset(&info, 0, sizeof(info));
+  unit_assert_ok(__FillVolumeInfo__(&vol, 131072u, &info));
+  unit_assert_equal(info.totalClusters, 131072u);
+  unit_assert_equal(info.freeClusters, 131072u);
+  unit_assert_equal(info.totalBytes, TEST_WORD_MAX);
+  unit_assert_equal(info.freeBytes, TEST_WORD_MAX);
+  unit_end();
+
+  unit_begin("__FillVolumeInfo__ - Free bytes stay exact on a saturated volume");
+  vol.clusterCount = 200000u;
+  memset(&info, 0, sizeof(info));
+  unit_assert_ok(__FillVolumeInfo__(&vol, 100u, &info));
+  unit_assert_equal(info.totalBytes, TEST_WORD_MAX);
+  unit_assert_equal(info.freeBytes, 100u * 32768u);
+  unit_assert_ok(__FillVolumeInfo__(&vol, 0u, &info));
+  unit_assert_equal(info.freeBytes, 0u);
+  unit_end();
+
+  /* A 2 TiB volume: 512-byte sectors, 32 KiB clusters, TotSec32 0xFFFFFFFF,
+   * 32 reserved sectors, two FATs of 524288 sectors */
+  unit_begin("__FillVolumeInfo__ - Exact cluster counts of a 2 TiB volume");
+  memset(sector, 0, sizeof(sector));
+  __WriteLE16__(&sector[11], 512u);
+  sector[13] = 64u;
+  __WriteLE16__(&sector[14], 32u);
+  sector[16] = 2u;
+  __WriteLE32__(&sector[32], TEST_WORD_MAX);
+  __WriteLE32__(&sector[36], 524288u);
+  __WriteLE32__(&sector[44], 2u);
+  sector[510] = 0x55u;
+  sector[511] = 0xAAu;
+  memset(&vol, 0, sizeof(vol));
+  vol.valid = OBJECT_VALID;
+  unit_assert_ok(__ParseBootSector__(&vol, sector));
+  unit_assert_equal(vol.clusterCount, (TEST_WORD_MAX - 32u - (2u * 524288u)) / 64u);
+  memset(&info, 0, sizeof(info));
+  unit_assert_ok(__FillVolumeInfo__(&vol, vol.clusterCount - 1u, &info));
+  unit_assert_equal(info.totalClusters, 67092479u);
+  unit_assert_equal(info.freeClusters, 67092478u);
+  unit_assert_equal(info.bytesPerCluster, 32768u);
+  unit_assert_equal(info.totalBytes, TEST_WORD_MAX);
+  unit_assert_equal(info.freeBytes, TEST_WORD_MAX);
+  unit_assert_equal(info.totalClusters * (info.bytesPerCluster / 1024u), 2146959328u);
+  unit_end();
+}
+
+
+/* ============================================================================
+ * SECTION 12: FATDeviceInfo_t MATCHES BLOCKDEV's BlockDeviceInfo_t
+ * ============================================================================
+ */
+static void test_device_info_layout(void) {
+  unit_print("--- Section 12: FATDeviceInfo_t Layout Tests ---");
+
+  unit_begin("FATDeviceInfo_t - Same size and offsets as BlockDeviceInfo_t");
+  unit_assert_equal(sizeof(FATDeviceInfo_t), sizeof(BlockDeviceInfo_t));
+  unit_assert_equal(offsetof(FATDeviceInfo_t, command), offsetof(BlockDeviceInfo_t, command));
+  unit_assert_equal(offsetof(FATDeviceInfo_t, blockSize), offsetof(BlockDeviceInfo_t, blockSize));
+  unit_assert_equal(offsetof(FATDeviceInfo_t, totalBlocks), offsetof(BlockDeviceInfo_t, totalBlocks));
+  unit_assert_equal(offsetof(FATDeviceInfo_t, totalBytes), offsetof(BlockDeviceInfo_t, totalBytes));
+  unit_assert_equal(offsetof(FATDeviceInfo_t, protocol), offsetof(BlockDeviceInfo_t, protocol));
+  unit_assert_equal(offsetof(FATDeviceInfo_t, isWriteProtected), offsetof(BlockDeviceInfo_t, isWriteProtected));
+  unit_assert_equal(offsetof(FATDeviceInfo_t, isInitialized), offsetof(BlockDeviceInfo_t, isInitialized));
+  unit_end();
+
+  unit_begin("__DeviceHoldsVolume__ - Compares with the device's blocks");
+  unit_assert_true(test_devices(TEST_SECTOR_BYTES, TEST_DEVICE_BLOCKS));
+  unit_assert_ok(__DeviceHoldsVolume__(CONFIG_FS_BLOCK_DEVICE_UID, TEST_SECTOR_BYTES, TEST_DEVICE_BLOCKS));
+  unit_assert_ok(__DeviceHoldsVolume__(CONFIG_FS_BLOCK_DEVICE_UID, TEST_SECTOR_BYTES, 1u));
+  unit_assert_not_ok(__DeviceHoldsVolume__(CONFIG_FS_BLOCK_DEVICE_UID, TEST_SECTOR_BYTES, TEST_DEVICE_BLOCKS + 1u));
+  unit_assert_not_ok(__DeviceHoldsVolume__(CONFIG_FS_BLOCK_DEVICE_UID, 2u * TEST_SECTOR_BYTES, 1u));
+  unit_assert_not_ok(__DeviceHoldsVolume__(CONFIG_FS_BLOCK_DEVICE_UID, TEST_SECTOR_BYTES / 2u, 1u));
+  unit_assert_not_ok(__DeviceHoldsVolume__(TEST_DEVICE_UID_INVALID, TEST_SECTOR_BYTES, 1u));
+  unit_end();
+}
+
+
+/* ============================================================================
+ * SECTION 13: HANDLE CHECKS - A STALE HANDLE WHOSE MEMORY NOW HOLDS ANOTHER
+ * OBJECT
+ * ============================================================================
+ */
+#define TEST_STALE_EXISTS 0
+#define TEST_STALE_DIROPEN 1
+#define TEST_STALE_UNMOUNT 2
+
+
+/* The memory of an unmounted Volume_t now holds an open File_t. A block
+ * holds the volume's old place while the second volume is mounted, so that
+ * the file opened next is allocated there; the address check makes sure it
+ * was. The file's position, 100, lies where a Volume_t keeps its mounted
+ * flag. */
+static void test_stale_volume_reused(int which_, const char *name_) {
+  Volume_t *v1 = null;
+  Volume_t *v2 = null;
+  File_t *f = null;
+  Dir_t *d = null;
+  Addr_t *plug = null;
+  Byte_t data[100];
+  Base_t exists = false;
+  Word_t pos = 0u;
+  Word_t h0 = 0u;
+  Word_t k0 = 0u;
+  Return_t r = ReturnOK;
+
+
+  unit_begin(name_);
+  unit_assert_true(test_devices(TEST_SECTOR_BYTES, TEST_DEVICE_BLOCKS));
+  unit_assert_ok(xFSFormat(TEST_LABEL));
+  unit_assert_ok(xFSMount(&v1));
+  unit_assert_ok(xFSUnmount(v1));
+  unit_assert_ok(__KernelAllocateMemory__((volatile Addr_t **) &plug, sizeof(File_t)));
+  unit_assert_ok(xFSMount(&v2));
+  unit_assert_ok(__KernelFreeMemory__(plug));
+  unit_assert_ok(xFileOpen(&f, v2, TEST_PATH("/a.txt"), FS_MODE_CREATE | FS_MODE_WRITE));
+  memset(data, 0x5A, sizeof(data));
+  unit_assert_ok(xFileWrite(f, 100u, data));
+  unit_assert_true((void *) f == (void *) v1);
+  h0 = test_disk_hash();
+  k0 = test_kernel_free();
+
+  switch(which_) {
+    case TEST_STALE_EXISTS:
+      r = xFileExists(v1, TEST_PATH("/a.txt"), &exists);
+      break;
+
+    case TEST_STALE_DIROPEN:
+      r = xDirOpen(&d, v1, TEST_PATH("/"));
+      break;
+
+    default:
+      r = xFSUnmount(v1);
+      break;
+  }
+
+  unit_assert_not_ok(r);
+  unit_assert_null(d);
+  unit_assert_false(exists);
+  unit_assert_equal(test_kernel_free(), k0);
+  unit_assert_equal(test_disk_hash(), h0);
+  unit_assert_ok(xFileTell(f, &pos));
+  unit_assert_equal(pos, 100u);
+  unit_assert_ok(xFileClose(f));
+  unit_assert_ok(xFileExists(v2, TEST_PATH("/a.txt"), &exists));
+  unit_assert_true(exists);
+  unit_assert_ok(xFSUnmount(v2));
+  unit_end();
+}
+
+
+
+#define TEST_STALE_DREAD 0
+#define TEST_STALE_DREWIND 1
+#define TEST_STALE_DCLOSE 2
+
+
+/* The memory of a closed Dir_t now holds the Volume_t of a new mount. A block
+ * holds the first volume's old place, so the second volume is allocated where
+ * the directory handle was; the address check makes sure it was. */
+static void test_stale_dir_reused(int which_, const char *name_) {
+  Volume_t *v1 = null;
+  Volume_t *v2 = null;
+  Dir_t *d = null;
+  Dir_t *d2 = null;
+  DirEntry_t *e = null;
+  VolumeInfo_t *info = null;
+  Addr_t *plug = null;
+  Word_t h0 = 0u;
+  Word_t k0 = 0u;
+  Return_t r = ReturnOK;
+
+
+  unit_begin(name_);
+  unit_assert_true(test_devices(TEST_SECTOR_BYTES, TEST_DEVICE_BLOCKS));
+  unit_assert_ok(xFSFormat(TEST_LABEL));
+  unit_assert_ok(xFSMount(&v1));
+  unit_assert_ok(xDirOpen(&d, v1, TEST_PATH("/")));
+  unit_assert_ok(xDirClose(d));
+  unit_assert_ok(xFSUnmount(v1));
+  unit_assert_ok(__KernelAllocateMemory__((volatile Addr_t **) &plug, sizeof(Volume_t)));
+  unit_assert_ok(xFSMount(&v2));
+  unit_assert_ok(__KernelFreeMemory__(plug));
+  unit_assert_true((void *) v2 == (void *) d);
+  h0 = test_disk_hash();
+  k0 = test_kernel_free();
+
+  switch(which_) {
+    case TEST_STALE_DREAD:
+      r = xDirRead(d, &e);
+      break;
+
+    case TEST_STALE_DREWIND:
+      r = xDirRewind(d);
+      break;
+
+    default:
+      r = xDirClose(d);
+      break;
+  }
+
+  unit_assert_not_ok(r);
+  unit_assert_null(e);
+  unit_assert_equal(test_kernel_free(), k0);
+  unit_assert_equal(test_disk_hash(), h0);
+  unit_assert_ok(xFSGetVolumeInfo(v2, &info));
+  unit_assert_not_null(info);
+
+  if(null != info) {
+    unit_assert_equal(info->sectorsPerCluster, CONFIG_FS_FORMAT_SECTORS_PER_CLUSTER);
+    (void) xMemFree((Addr_t *) info);
+  }
+
+  unit_assert_ok(xDirOpen(&d2, v2, TEST_PATH("/")));
+  unit_assert_ok(xDirClose(d2));
+  unit_assert_ok(xFSUnmount(v2));
+  unit_end();
+}
+
+
+static void test_handle_checks(void) {
+  Volume_t *vol = null;
+  Volume_t *copy = null;
+  File_t *f = null;
+  Queue_t *q = null;
+  VolumeInfo_t *info = null;
+  Byte_t *out = null;
+  Byte_t value = 0x7u;
+  Word_t k0 = 0u;
+
+
+  unit_print("--- Section 13: Handle Check Tests ---");
+
+  test_stale_volume_reused(TEST_STALE_EXISTS, "xFileExists - Rejects an unmounted Volume_t whose memory holds a File_t");
+  test_stale_volume_reused(TEST_STALE_DIROPEN, "xDirOpen - Rejects an unmounted Volume_t whose memory holds a File_t");
+  test_stale_volume_reused(TEST_STALE_UNMOUNT, "xFSUnmount - Rejects an unmounted Volume_t whose memory holds a File_t");
+  test_stale_dir_reused(TEST_STALE_DREAD, "xDirRead - Rejects a closed Dir_t whose memory holds a Volume_t");
+  test_stale_dir_reused(TEST_STALE_DREWIND, "xDirRewind - Rejects a closed Dir_t whose memory holds a Volume_t");
+  test_stale_dir_reused(TEST_STALE_DCLOSE, "xDirClose - Rejects a closed Dir_t whose memory holds a Volume_t");
+
+  /* The memory of a closed File_t now holds a queue. File_t handles were
+   * already checked against the list of open files before they carried a
+   * type, so this case held before as well. */
+  unit_begin("xFileRead - Rejects a closed File_t whose memory holds a Queue_t");
+  unit_assert_true(test_devices(TEST_SECTOR_BYTES, TEST_DEVICE_BLOCKS));
+  unit_assert_ok(xFSFormat(TEST_LABEL));
+  unit_assert_ok(xFSMount(&vol));
+  unit_assert_ok(xFileOpen(&f, vol, TEST_PATH("/q.txt"), FS_MODE_CREATE | FS_MODE_WRITE));
+  unit_assert_ok(xFileClose(f));
+  unit_assert_ok(xQueueCreate(&q, 0x5));
+  unit_assert_true((void *) q == (void *) f);
+  k0 = test_kernel_free();
+  unit_assert_not_ok(xFileRead(f, 10u, &out));
+  unit_assert_null(out);
+  unit_assert_not_ok(xFileWrite(f, 1u, &value));
+  unit_assert_not_ok(xFileClose(f));
+  unit_assert_equal(test_kernel_free(), k0);
+  unit_assert_ok(xQueueSend(q, 0x1, &value));
+  unit_assert_ok(xQueueDelete(q));
+  unit_assert_ok(xFSUnmount(vol));
+  unit_end();
+
+  /* A copy of a mounted Volume_t outside kernel memory is not a handle */
+  unit_begin("xFSGetVolumeInfo - Rejects a copy of a mounted Volume_t in the heap");
+  unit_assert_true(test_devices(TEST_SECTOR_BYTES, TEST_DEVICE_BLOCKS));
+  unit_assert_ok(xFSFormat(TEST_LABEL));
+  unit_assert_ok(xFSMount(&vol));
+  unit_assert_ok(xMemAlloc((volatile Addr_t **) &copy, sizeof(Volume_t)));
+  unit_assert_not_null(copy);
+
+  if(null != copy) {
+    memcpy(copy, vol, sizeof(Volume_t));
+    unit_assert_not_ok(xFSGetVolumeInfo(copy, &info));
+    unit_assert_null(info);
+    unit_assert_not_ok(xFSUnmount(copy));
+    (void) xMemFree((Addr_t *) copy);
+  }
+
+  unit_assert_ok(xFSUnmount(vol));
+  unit_end();
 }
