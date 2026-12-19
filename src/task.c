@@ -8,6 +8,9 @@
 static TaskList_t *tlist = null;
 static SchedulerState_t scheduler = SchedulerStateRunning;
 static Word_t cycle = 0x0u;
+#if defined(CONFIG_ENABLE_CONSOLE)
+  static Base_t consoleStarted = false;
+#endif
 #if defined(CONFIG_TASK_WD_TIMER_ENABLE)
   #define __TaskRun__(task_) \
           prev = task_->totalRunTime; \
@@ -616,10 +619,11 @@ Return_t xTaskStartScheduler(void) {
   Ticks_t least = -0x1;
   if(__FlagIsNotSet__(RUNNING) && __PointerIsNotNull__(tlist) && (0x0u < tlist->length)) {
 #if defined(CONFIG_ENABLE_CONSOLE)
-      {
+      if(false == consoleStarted) {
         Task_t *consoleTask = null;
         if(OK(xConsoleInit())) {
-          if(OK(xTaskCreate(&consoleTask, "Console", vConsoleTask, null))) {
+          if(OK(xTaskCreate(&consoleTask, (const Byte_t *) "Console", vConsoleTask, null))) {
+            consoleStarted = true;
   #if (0x0u == CONFIG_CONSOLE_TASK_MODE)
               xTaskResume(consoleTask);
   #else
@@ -738,6 +742,9 @@ Return_t xTaskGetWDPeriod(const Task_t *task_, Ticks_t *period_) {
     tlist = null;
     scheduler = SchedulerStateRunning;
     cycle = 0x0u;
+#if defined(CONFIG_ENABLE_CONSOLE)
+      consoleStarted = false;
+#endif
     return;
   }
 #endif
