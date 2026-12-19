@@ -64,6 +64,8 @@ int main(int argc, char **argv) {
   console_harness();
   reset();
   console_internal_harness();
+  reset();
+  memory_contract_harness();
   unit_exit();
 
   return(0);

@@ -15,6 +15,7 @@
 #include "sys_harness.h"
 #include "../../src/sys.h"
 #include "../../src/console.h"
+#include "test.h"
 
 
 /* Test constants */
@@ -23,7 +24,6 @@
 #define INIT_CALL_COUNT 5 /* Number of times to call xSystemInit */
 #define STRESS_INIT_COUNT 100 /* Stress test initialization count */
 #define TEST_POINTER_ADDR 0x12345678u /* Arbitrary test address */
-#define PRODUCT_NAME_MIN_LENGTH 1 /* Minimum product name length */
 #define MAX_CONCURRENT_CALLS 50 /* Maximum concurrent system calls */
 /* Helper function prototypes */
 static void test_system_initialization(void);
@@ -36,6 +36,52 @@ static void test_system_info_content_validation(void);
 static void test_concurrent_system_operations(void);
 static void test_assertion_boundary_conditions(void);
 static void test_scheduler_state_integration(void);
+static void sys_test_task(Task_t *task_, TaskParm_t *parm_);
+static Base_t sys_fresh_with_task(Task_t **task_);
+static Base_t sys_host_is_little_endian(void);
+
+
+/* A task that does nothing, so that the scheduler has a task list */
+static void sys_test_task(Task_t *task_, TaskParm_t *parm_) {
+  (void) task_;
+  (void) parm_;
+}
+
+
+/* Resets the kernel, initializes it once and creates one task */
+static Base_t sys_fresh_with_task(Task_t **task_) {
+  Byte_t name[CONFIG_TASK_NAME_BYTES];
+  Base_t i;
+
+
+  for(i = 0x0u; i < CONFIG_TASK_NAME_BYTES; i++) {
+    name[i] = 0x0u;
+  }
+
+  name[0] = 'S';
+  name[1] = 'Y';
+  name[2] = 'S';
+  reset();
+
+  if(OK(xSystemInit()) && OK(xTaskCreate(task_, name, sys_test_task, null))) {
+    return(true);
+  }
+
+  return(false);
+}
+
+
+static Base_t sys_host_is_little_endian(void) {
+  union {
+    HalfWord_t word;
+    Byte_t bytes[2];
+  } probe;
+
+
+  probe.word = 0x0102u;
+
+  return((0x02u == probe.bytes[0]) ? true : false);
+}
 
 
 void sys_harness(void) {
@@ -71,40 +117,51 @@ static void test_system_initialization(void) {
   unit_end();
 
 
-  /* Test 1.2: Multiple initialization calls succeed (idempotent) */
-  unit_begin("System initialization is idempotent across multiple calls");
+  /* Test 1.2: HeliOS.h, xSystemInit(): "This function can only be called
+   * ONCE. Subsequent calls will return ReturnError" */
+  unit_begin("System initialization rejects repeated calls");
 
   for(i = 0x0u; i < INIT_CALL_COUNT; i++) {
-    unit_assert_ok(xSystemInit());
+    unit_assert_not_ok(xSystemInit());
   }
 
   unit_end();
 
 
-  /* Test 1.3: Stress test - many rapid initializations */
-  unit_begin("System handles stress test of rapid initializations");
+  /* Test 1.3: Stress test - initialize a freshly reset kernel many times */
+  unit_begin("System initializes again after every reset");
 
   for(i = 0x0u; i < STRESS_INIT_COUNT; i++) {
+    reset();
     unit_assert_ok(xSystemInit());
   }
 
   unit_end();
 
 
-  /* Test 1.4: Multiple consecutive initializations */
-  unit_begin("System handles multiple consecutive initializations");
+  /* Test 1.4: Only the first of several consecutive calls succeeds */
+  unit_begin("Only the first of consecutive initializations succeeds");
+  reset();
   unit_assert_ok(xSystemInit());
-  unit_assert_ok(xSystemInit());
-  unit_assert_ok(xSystemInit());
+  unit_assert_not_ok(xSystemInit());
+  unit_assert_not_ok(xSystemInit());
   unit_end();
 
 
-  /* Test 1.5: Initialization state persistence */
+  /* Test 1.5: A rejected call leaves the running system alone */
   unit_begin("System maintains initialization state across calls");
-  unit_assert_ok(xSystemInit());
-  unit_assert_ok(xSystemInit());
-  unit_assert_ok(xSystemInit());
-  unit_end();
+  {
+    volatile Addr_t *ptr = null;
+    Size_t size = 0x0u;
+
+
+    reset();
+    unit_assert_ok(xSystemInit());
+    unit_assert_ok(xMemAlloc(&ptr, 0x40u));
+    unit_assert_not_ok(xSystemInit());
+    unit_assert_ok(xMemGetSize(ptr, &size));
+    unit_assert_ok(xMemFree(ptr));
+  } unit_end();
 }
 
 
@@ -125,8 +182,9 @@ static void test_system_information(void) {
   unit_assert_not_null(info);
 
 
-  /* Verify system info contains valid data */
-  unit_assert_true(info->productName[0] != '\0');
+  /* Verify system info contains valid data: the product name is always
+   * "HeliOS" */
+  unit_assert_equal(memcmp((const void *) info->productName, "HeliOS", OS_PRODUCT_NAME_SIZE), 0x0u);
 
 
   /* Free allocated memory */
@@ -140,14 +198,14 @@ static void test_system_information(void) {
   unit_assert_not_null(info);
 
 
-  /* Check product name is not empty */
-  unit_assert_true(__strnlen__(info->productName, OS_PRODUCT_NAME_SIZE) >= PRODUCT_NAME_MIN_LENGTH);
+  /* Check product name fills its field */
+  unit_assert_equal(__strnlen__(info->productName, OS_PRODUCT_NAME_SIZE), OS_PRODUCT_NAME_SIZE);
 
 
-  /* Check version components exist */
-  unit_assert_true(info->majorVersion >= 0x0u);
-  unit_assert_true(info->minorVersion >= 0x0u);
-  unit_assert_true(info->patchVersion >= 0x0u);
+  /* Check version components match the version macros */
+  unit_assert_equal(info->majorVersion, OS_MAJOR_VERSION_NO);
+  unit_assert_equal(info->minorVersion, OS_MINOR_VERSION_NO);
+  unit_assert_equal(info->patchVersion, OS_PATCH_VERSION_NO);
   unit_assert_ok(xMemFree(info));
   unit_end();
 
@@ -184,6 +242,7 @@ static void test_system_information(void) {
 
   /* Test 2.4: System info after initialization */
   unit_begin("System info retrieval works after reinitialization");
+  reset();
   unit_assert_ok(xSystemInit());
   unit_assert_ok(xSystemGetSystemInfo(&info));
   unit_assert_not_null(info);
@@ -298,11 +357,8 @@ static void test_system_info_stress(void) {
 
     /* Allocate some memory to create pressure */
     for(i = 0x0u; i < 20; i++) {
-      if(OK(xMemAlloc(&memBlocks[i], 512))) {
-        /* Memory allocated */
-      } else {
-        memBlocks[i] = null;
-      }
+      memBlocks[i] = null;
+      unit_assert_ok(xMemAlloc(&memBlocks[i], 512));
     }
 
 
@@ -315,7 +371,7 @@ static void test_system_info_stress(void) {
     /* Free memory blocks */
     for(i = 0x0u; i < 20; i++) {
       if(null != memBlocks[i]) {
-        xMemFree(memBlocks[i]);
+        unit_assert_ok(xMemFree(memBlocks[i]));
       }
     }
   } unit_end();
@@ -339,8 +395,15 @@ static void test_system_info_content_validation(void) {
   unit_assert_not_null(info);
 
 
-  /* Check product name is valid and not empty */
-  unit_assert_true(__strnlen__(info->productName, OS_PRODUCT_NAME_SIZE) > 0x0u);
+  /* Check product name is valid: every byte is printable */
+  {
+    Base_t k;
+
+
+    for(k = 0x0u; k < OS_PRODUCT_NAME_SIZE; k++) {
+      unit_assert_true((info->productName[k] >= 0x20u) && (info->productName[k] <= 0x7Eu));
+    }
+  }
   unit_assert_ok(xMemFree(info));
   unit_end();
 
@@ -373,8 +436,9 @@ static void test_system_info_content_validation(void) {
     unit_assert_ok(xSystemGetSystemInfo(&info2));
 
 
-    /* Little endian flag should be consistent */
+    /* Little endian flag should be consistent and match the host */
     unit_assert_equal(info1->littleEndian, info2->littleEndian);
+    unit_assert_equal(info1->littleEndian, sys_host_is_little_endian());
     unit_assert_ok(xMemFree(info1));
     unit_assert_ok(xMemFree(info2));
   } unit_end();
@@ -382,12 +446,18 @@ static void test_system_info_content_validation(void) {
 
   /* Test 5.4: Number of tasks field exists */
   unit_begin("Number of tasks field is accessible");
-  unit_assert_ok(xSystemGetSystemInfo(&info));
-  unit_assert_not_null(info);
+  {
+    Base_t tasks = 0xFFu;
 
 
-  /* Check numberOfTasks field is accessible (may be 0 or greater) */
-  unit_assert_true(info->numberOfTasks >= 0x0u);
+    unit_assert_ok(xTaskGetNumberOfTasks(&tasks));
+    unit_assert_ok(xSystemGetSystemInfo(&info));
+    unit_assert_not_null(info);
+
+
+    /* Check numberOfTasks matches the task list */
+    unit_assert_equal(info->numberOfTasks, tasks);
+  }
   unit_assert_ok(xMemFree(info));
   unit_end();
 }
@@ -406,6 +476,7 @@ static void test_system_critical_functions(void) {
 
 
   /* Initialize system */
+  reset();
   unit_assert_ok(xSystemInit());
 
 
@@ -422,6 +493,7 @@ static void test_system_critical_functions(void) {
 
   /* Test 6.2: System functions available after initialization */
   unit_begin("All system functions available after initialization");
+  reset();
   unit_assert_ok(xSystemInit());
 
 
@@ -438,6 +510,7 @@ static void test_system_critical_functions(void) {
 
   /* Test 6.3: System state maintained across operations */
   unit_begin("System state maintained across various operations");
+  reset();
   unit_assert_ok(xSystemInit());
 
 
@@ -601,11 +674,13 @@ static void test_concurrent_system_operations(void) {
   unit_print("--- Section 9: Concurrent System Operations ---");
 
 
-  /* Test 9.1: Concurrent initialization calls */
-  unit_begin("Concurrent initialization calls work correctly");
+  /* Test 9.1: Repeated initialization calls on a running system */
+  unit_begin("Repeated initialization calls are all rejected");
+  reset();
+  unit_assert_ok(xSystemInit());
 
   for(i = 0x0u; i < MAX_CONCURRENT_CALLS; i++) {
-    unit_assert_ok(xSystemInit());
+    unit_assert_not_ok(xSystemInit());
   }
 
   unit_end();
@@ -646,6 +721,7 @@ static void test_concurrent_system_operations(void) {
     SystemInfo_t *info = null;
 
 
+    reset();
     unit_assert_ok(xSystemInit());
     unit_assert_ok(xSystemGetSystemInfo(&info));
     unit_assert_not_null(info);
@@ -656,13 +732,15 @@ static void test_concurrent_system_operations(void) {
 
 
   /* Test 9.4: Rapid system operations */
-  unit_begin("System handles rapid concurrent operations");
+  unit_begin("System info keeps working across rejected reinitializations");
+  reset();
+  unit_assert_ok(xSystemInit());
 
   for(i = 0x0u; i < 20; i++) {
     SystemInfo_t *info = null;
 
 
-    unit_assert_ok(xSystemInit());
+    unit_assert_not_ok(xSystemInit());
     unit_assert_ok(xSystemGetSystemInfo(&info));
     unit_assert_not_null(info);
     unit_assert_ok(xMemFree((Addr_t *) info));
@@ -685,18 +763,17 @@ static void test_scheduler_state_integration(void) {
   {
     SystemInfo_t *info = null;
     SchedulerState_t schedState;
+    Task_t *task = null;
 
 
-    unit_assert_ok(xSystemInit());
+    unit_assert_true(sys_fresh_with_task(&task));
     unit_assert_ok(xSystemGetSystemInfo(&info));
     unit_assert_not_null(info);
 
 
-    /* Try to get scheduler state */
-    if(OK(xTaskGetSchedulerState(&schedState))) {
-      /* Scheduler state available - verify it's valid */
-      unit_assert_true((schedState == SchedulerStateRunning) || (schedState == SchedulerStateSuspended));
-    }
+    /* Get the scheduler state and verify it's valid */
+    unit_assert_ok(xTaskGetSchedulerState(&schedState));
+    unit_assert_true((schedState == SchedulerStateRunning) || (schedState == SchedulerStateSuspended));
 
     unit_assert_ok(xMemFree((Addr_t *) info));
   } unit_end();
@@ -714,51 +791,47 @@ static void test_scheduler_state_integration(void) {
     unit_assert_not_null(info1);
 
 
-    /* Try to suspend scheduler (may not be running in test environment) */
-    if(OK(xTaskSuspendAll())) {
-      /* Get info while suspended */
-      unit_assert_ok(xSystemGetSystemInfo(&info2));
-      unit_assert_not_null(info2);
+    /* Suspend the scheduler (the task list exists, so this must work) */
+    unit_assert_ok(xTaskSuspendAll());
 
 
-      /* Verify info is consistent */
-      unit_assert_equal(__strncmp__(info1->productName, info2->productName, OS_PRODUCT_NAME_SIZE), 0x0u);
+    /* Get info while suspended */
+    unit_assert_ok(xSystemGetSystemInfo(&info2));
+    unit_assert_not_null(info2);
 
 
-      /* Resume scheduler */
-      if(ERROR(xTaskResumeAll())) {
-        /* If resume fails, just note it but don't fail the test */
-      }
+    /* Verify info is consistent */
+    unit_assert_equal(__strncmp__(info1->productName, info2->productName, OS_PRODUCT_NAME_SIZE), 0x0u);
 
-      unit_assert_ok(xMemFree((Addr_t *) info2));
-    }
+
+    /* Resume scheduler */
+    unit_assert_ok(xTaskResumeAll());
+    unit_assert_ok(xMemFree((Addr_t *) info2));
 
     unit_assert_ok(xMemFree((Addr_t *) info1));
   } unit_end();
 
 
   /* Test 10.3: System initialization with scheduler state */
-  unit_begin("System initialization works with various scheduler states");
+  unit_begin("Repeated initialization rejected in any scheduler state");
+  {
+    Task_t *task = null;
 
 
-  /* Initialize in running state */
-  unit_assert_ok(xSystemInit());
+    /* Initialized once, with the scheduler running */
+    unit_assert_true(sys_fresh_with_task(&task));
+    unit_assert_not_ok(xSystemInit());
 
 
-  /* Try to suspend scheduler and initialize (may not work in test environment)
-   */
-  if(OK(xTaskSuspendAll())) {
-    unit_assert_ok(xSystemInit());
-
-    if(ERROR(xTaskResumeAll())) {
-      /* Resume failed, but that's okay in test environment */
-    }
-  }
+    /* Suspended */
+    unit_assert_ok(xTaskSuspendAll());
+    unit_assert_not_ok(xSystemInit());
+    unit_assert_ok(xTaskResumeAll());
 
 
-  /* Initialize again after attempting scheduler operations */
-  unit_assert_ok(xSystemInit());
-  unit_end();
+    /* Running again */
+    unit_assert_not_ok(xSystemInit());
+  } unit_end();
 
 
   /* Test 10.4: Rapid system calls with scheduler toggling */
@@ -767,26 +840,25 @@ static void test_scheduler_state_integration(void) {
     Base_t i;
 
 
+    Task_t *task = null;
+
+
+    unit_assert_true(sys_fresh_with_task(&task));
+
     for(i = 0x0u; i < 10; i++) {
       SystemInfo_t *info = null;
 
 
-      /* Try scheduler operations (may not work in test environment) */
-      if(OK(xTaskSuspendAll())) {
-        unit_assert_ok(xSystemInit());
-        unit_assert_ok(xSystemGetSystemInfo(&info));
-        unit_assert_not_null(info);
-
-        if(ERROR(xTaskResumeAll())) {
-          /* Resume failed, but that's okay */
-        }
+      /* Toggle the scheduler between suspended and running */
+      if(0x0u == (i & 0x1u)) {
+        unit_assert_ok(xTaskSuspendAll());
       } else {
-        /* Scheduler operations not available, just do system calls */
-        unit_assert_ok(xSystemInit());
-        unit_assert_ok(xSystemGetSystemInfo(&info));
-        unit_assert_not_null(info);
+        unit_assert_ok(xTaskResumeAll());
       }
 
+      unit_assert_not_ok(xSystemInit());
+      unit_assert_ok(xSystemGetSystemInfo(&info));
+      unit_assert_not_null(info);
       unit_assert_ok(xMemFree((Addr_t *) info));
     }
   } unit_end();

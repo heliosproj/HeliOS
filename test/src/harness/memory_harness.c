@@ -138,11 +138,11 @@ void memory_harness(void) {
   /* Test 1.3: Verify allocated sizes */
   unit_begin("Verify allocated sizes");
   unit_assert_equal(xMemGetSize(ptr1, &retrieved_size), ReturnOK);
-  unit_assert_true(retrieved_size >= size1);
+  unit_assert_equal(retrieved_size, size1);
   unit_assert_equal(xMemGetSize(ptr2, &retrieved_size), ReturnOK);
-  unit_assert_true(retrieved_size >= size2);
+  unit_assert_equal(retrieved_size, size2);
   unit_assert_equal(xMemGetSize(ptr3, &retrieved_size), ReturnOK);
-  unit_assert_true(retrieved_size >= size3);
+  unit_assert_equal(retrieved_size, size3);
   unit_end();
 
 
@@ -190,6 +190,9 @@ void memory_harness(void) {
     }
   }
 
+
+  /* 100 blocks of 4 to 400 bytes fit easily in the test heap */
+  unit_assert_equal(total_allocated, 100);
   unit_end();
 
 
@@ -205,8 +208,14 @@ void memory_harness(void) {
 
   /* Test 2.3: Check memory usage */
   unit_begin("Check memory usage");
+  total_requested = 0;
+
+  for(i = 0; i < total_allocated; i++) {
+    total_requested += sizes[i];
+  }
+
   unit_assert_equal(xMemGetUsed(&used_memory), ReturnOK);
-  unit_assert_true(used_memory > 0);
+  unit_assert_true(used_memory >= total_requested);
   unit_end();
 
 
@@ -225,8 +234,10 @@ void memory_harness(void) {
   unit_begin("Allocate in fragmented gaps");
 
   for(i = 0; i < total_allocated; i += 2) {
-    if(xMemAlloc(&ptrs[i], sizes[i]) == ReturnOK) {
-      unit_assert_not_null(ptrs[i]);
+    unit_assert_equal(xMemAlloc(&ptrs[i], sizes[i]), ReturnOK);
+    unit_assert_not_null(ptrs[i]);
+
+    if(ptrs[i] != null) {
       fill_pattern(ptrs[i], sizes[i], (Byte_t) (i & 0xFF));
     }
   }
@@ -305,7 +316,7 @@ void memory_harness(void) {
 
 
   /* Test 3.4: Free adjacent blocks to trigger defragmentation */
-  unit_begin("Trigger defragmentation");
+  unit_begin("Free the rest of the blocks to defragment");
 
   for(i = 0; i < 50; i += 2) {
     if(ptrs[i] != null) {
@@ -377,7 +388,9 @@ void memory_harness(void) {
 
   /* Test 4.6: Get size of null pointer */
   unit_begin("Get size of null pointer");
+  size = 0x1234;
   unit_assert_equal(xMemGetSize(null, &size), ReturnError);
+  unit_assert_equal(size, 0x1234);
   unit_end();
 
 
@@ -527,7 +540,9 @@ void memory_harness(void) {
 
   /* Test 6.4: Get initial used memory */
   unit_begin("Get initial used memory");
+  used_before = 0xFFFF;
   unit_assert_equal(xMemGetUsed(&used_before), ReturnOK);
+  unit_assert_equal(used_before, 0);
   unit_end();
 
 
@@ -542,7 +557,7 @@ void memory_harness(void) {
   /* Test 6.6: Get size of allocation */
   unit_begin("Get size of allocation");
   unit_assert_equal(xMemGetSize(ptr1, &size), ReturnOK);
-  unit_assert_true(size >= 1000);
+  unit_assert_equal(size, 1000);
   unit_end();
 
 
@@ -567,6 +582,12 @@ void memory_harness(void) {
   unit_begin("Get kernel statistics");
   unit_assert_equal(xMemGetKernelStats(&kernel_stats), ReturnOK);
   unit_assert_not_null(kernel_stats);
+
+  if(kernel_stats != null) {
+    unit_assert_true(kernel_stats->numberOfFreeBlocks >= 1);
+    unit_assert_true(kernel_stats->availableSpaceInBytes <= MEMORY_REGION_SIZE - ALIGNED_HEADER_SIZE);
+  }
+
   unit_end();
 
 
@@ -578,7 +599,7 @@ void memory_harness(void) {
   xMemFree((const volatile Addr_t *) heap_stats);
   xMemFree((const volatile Addr_t *) kernel_stats);
   unit_assert_equal(xMemGetHeapStats(&heap_stats), ReturnOK);
-  unit_assert_true(heap_stats->successfulFrees > frees_before);
+  unit_assert_equal(heap_stats->successfulFrees, frees_before + 4);
   xMemFree((const volatile Addr_t *) heap_stats);
   unit_end();
 
@@ -586,7 +607,7 @@ void memory_harness(void) {
   /* Test 6.11: Check used memory decreased */
   unit_begin("Check used memory decreased");
   unit_assert_equal(xMemGetUsed(&used_after), ReturnOK);
-  unit_assert_true(used_after <= used_before);
+  unit_assert_equal(used_after, used_before);
   unit_end();
 
 
@@ -613,11 +634,12 @@ void memory_harness(void) {
   unit_end();
 
 
-  /* Test 7.2: Allocation sizes rounded up for alignment */
-  unit_begin("Allocation sizes rounded up");
+  /* Test 7.2: xMemGetSize() reports "the exact number of bytes originally
+   * requested", not the size rounded up for alignment */
+  unit_begin("Allocation size reported as requested");
   unit_assert_equal(xMemAlloc(&ptr, 1), ReturnOK);
   unit_assert_equal(xMemGetSize(ptr, &actual_size), ReturnOK);
-  unit_assert_true(actual_size >= CONFIG_MEMORY_ALIGNMENT);
+  unit_assert_equal(actual_size, 1);
   unit_assert_equal(xMemFree(ptr), ReturnOK);
   unit_end();
 
@@ -661,7 +683,7 @@ void memory_harness(void) {
   unit_begin("Get kernel stats");
   unit_assert_equal(xMemGetKernelStats(&kstats), ReturnOK);
   unit_assert_not_null(kstats);
-  unit_assert_true(kstats->successfulAllocations >= 2);
+  unit_assert_equal(kstats->successfulAllocations, 2);
   unit_end();
 
 
@@ -702,7 +724,7 @@ void memory_harness(void) {
   /* Test 9.2: Verify memory is used */
   unit_begin("Verify memory is used");
   unit_assert_equal(xMemGetUsed(&used_memory), ReturnOK);
-  unit_assert_true(used_memory > 0);
+  unit_assert_true(used_memory >= 5500);
   unit_end();
 
 
@@ -713,7 +735,7 @@ void memory_harness(void) {
 
 
   /* Test 9.4: Verify all memory is freed */
-  unit_begin("Verify all freed");
+  unit_begin("Verify nothing in use after xMemFreeAll");
   unit_assert_equal(xMemGetUsed(&used_memory), ReturnOK);
   unit_assert_equal(used_memory, 0);
   unit_end();
@@ -867,9 +889,12 @@ void memory_harness(void) {
   unit_begin("Allocate 90% of total");
   large_size = (MEMORY_REGION_SIZE * 9) / 10;
 
-  if(xMemAlloc(&large_ptr, large_size) == ReturnOK) {
-    fill_pattern(large_ptr, 100, PATTERN_BYTE);
-    unit_assert_true(verify_pattern(large_ptr, 100, PATTERN_BYTE));
+  large_ptr = null;
+  unit_assert_equal(xMemAlloc(&large_ptr, large_size), ReturnOK);
+
+  if(large_ptr != null) {
+    fill_pattern(large_ptr, large_size, PATTERN_BYTE);
+    unit_assert_true(verify_pattern(large_ptr, large_size, PATTERN_BYTE));
     unit_assert_equal(xMemFree(large_ptr), ReturnOK);
   }
 
@@ -971,6 +996,11 @@ void memory_harness(void) {
   unit_begin("Get fragmentation level");
   unit_assert_equal(xMemGetHeapStats(&stats), ReturnOK);
   blocks_before = stats->numberOfFreeBlocks;
+
+
+  /* Ten holes and the free tail, less at most the one hole the statistics
+   * structure took */
+  unit_assert_true(blocks_before >= 10);
   unit_end();
 
 
@@ -996,7 +1026,7 @@ void memory_harness(void) {
 
 
   /* Test 13.6: Free remaining blocks */
-  unit_begin("Free remaining blocks");
+  unit_begin("Free the last blocks to merge all holes");
 
   for(i = 2; i < 30; i += 3) {
     unit_assert_equal(xMemFree(ptrs[i]), ReturnOK);
@@ -1064,8 +1094,7 @@ void memory_harness(void) {
     unit_assert_equal(xMemAlloc(&ptrs[i], requested_sizes[i]), ReturnOK);
     unit_assert_not_null(ptrs[i]);
     unit_assert_equal(xMemGetSize(ptrs[i], &actual_size), ReturnOK);
-    unit_assert_true(actual_size >= requested_sizes[i]);
-    unit_assert_true((actual_size % CONFIG_MEMORY_ALIGNMENT) == 0);
+    unit_assert_equal(actual_size, requested_sizes[i]);
     total_requested += requested_sizes[i];
   }
 
