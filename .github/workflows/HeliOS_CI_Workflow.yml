@@ -19,6 +19,8 @@ name: HeliOS CI
 #   platformio - the bundled examples built for Arduino, STM32, Teensy and ESP8266 boards
 #   package    - the version numbers agree and the PlatformIO package builds
 #   publish    - on a version tag, HeliOS published to the PlatformIO Registry
+#   ci         - one check named HeliOS CI that passes only when all the jobs
+#                above, apart from publish, passed; require it on master
 #
 # A pull request into master fails while develop still needs the format or docs
 # commit, so master never gets unformatted sources or a stale PDF. A commit that
@@ -570,3 +572,23 @@ jobs:
             exit 1
           fi
           pio pkg publish --owner heliosproj --no-interactive
+
+  # Branch protection can only require jobs, not a whole workflow, so this job
+  # stands for the workflow: master requires the HeliOS CI check. Publish is
+  # left out because it only runs for release tags, after the merge.
+  ci:
+    name: HeliOS CI
+    needs: [host, format, docs, platformio, package]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          if jq -e 'any(.[]; .result != "success")' <<< "$NEEDS" > /dev/null; then
+            echo "::error title=HeliOS CI::A job did not pass, so HeliOS CI fails."
+            exit 1
+          fi
+          echo "Every job passed."
