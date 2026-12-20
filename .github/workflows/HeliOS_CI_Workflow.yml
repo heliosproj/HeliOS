@@ -17,6 +17,8 @@ name: HeliOS CI
 #   format     - Uncrustify formatting, committed back to develop on a push to develop
 #   docs       - the developer's guide PDF, committed back to develop on a push to develop
 #   platformio - the bundled examples built for Arduino, STM32, Teensy and ESP8266 boards
+#   package    - the version numbers agree and the PlatformIO package builds
+#   publish    - on a version tag, HeliOS published to the PlatformIO Registry
 
 on:
   push:
@@ -393,3 +395,119 @@ jobs:
               summary.write("### %s\n\n| Example | Board | Result | Static RAM (bytes) |\n|---|---|---|---|\n" % os.environ["BOARDS"])
               summary.write("\n".join(rows) + "\n")
           sys.exit(1 if failures else 0)
+
+  # Checks that every version number agrees and packs the library as the
+  # PlatformIO Registry would receive it; the job summary lists the package's
+  # contents. On a tag that matches the version and is not in the registry yet,
+  # it tells the publish job to go ahead.
+  package:
+    name: PlatformIO package
+    runs-on: ubuntu-24.04
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - name: Check out HeliOS
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Install PlatformIO Core
+        run: pip install --upgrade platformio
+
+      - name: Check the version numbers
+        id: check
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          json=$(python3 -c 'import json; print(json.load(open("library.json"))["version"])')
+          properties=$(sed -n 's/^version=//p' library.properties | tr -d '[:space:]')
+          string=$(sed -n 's/^ *#define OS_VERSION_STRING "\(.*\)"$/\1/p' src/defines.h)
+          numbers=$(for part in MAJOR MINOR PATCH; do
+            sed -n "s/^ *#define OS_${part}_VERSION_NO \(0x[0-9A-Fa-f]*\)u\{0,1\}$/\1/p" src/defines.h
+          done | xargs printf '%d.' | sed 's/\.$//')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          mismatch=0
+          for found in "library.json=$json" "library.properties=$properties" "OS_VERSION_STRING=$string" \
+            "OS_MAJOR/MINOR/PATCH_VERSION_NO=$numbers"; do
+            if [ "${found#*=}" != "$version" ]; then
+              echo "::error title=Version mismatch::${found%%=*} says ${found#*=}, but VERSION says $version"
+              mismatch=1
+            fi
+          done
+          if [ "$mismatch" != 0 ]; then
+            exit 1
+          fi
+          echo "Every version number says $version."
+
+          publish=false
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [[ "$GITHUB_REF_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              if [ "$GITHUB_REF_NAME" != "$version" ]; then
+                echo "::error title=Version mismatch::The tag is $GITHUB_REF_NAME, but VERSION says $version"
+                exit 1
+              fi
+              published=$(curl -fsS https://api.registry.platformio.org/v3/packages/heliosproj/library/HeliOS |
+                python3 -c 'import json, sys; print(" ".join(v["name"] for v in json.load(sys.stdin)["versions"]))')
+              if [[ " $published " == *" $version "* ]]; then
+                echo "::notice title=PlatformIO Registry::HeliOS $version is already in the registry, so it is not published again."
+              else
+                publish=true
+                echo "HeliOS $version is not in the registry yet, so the publish job will publish it."
+              fi
+            else
+              echo "$GITHUB_REF_NAME is not a version tag, so nothing is published."
+            fi
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+      - name: Pack the library
+        run: |
+          pio pkg pack --output "$RUNNER_TEMP"
+          package=$(ls "$RUNNER_TEMP"/HeliOS-*.tar.gz)
+          {
+            echo "### PlatformIO package"
+            echo
+            echo "$(basename "$package"), $(du -k "$package" | cut -f1) KB"
+            echo
+            echo "| Folder or file | Entries |"
+            echo "|---|---|"
+            tar tzf "$package" | cut -d/ -f1 | sort | uniq -c | awk '{print "| " $2 " | " $1 " |"}'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Publishes a version tag to the PlatformIO Registry once the unit tests and
+  # every board build pass. The token is a secret of the pio-registry
+  # environment, which only version tags can use, so no other job or branch can
+  # read it. If the environment has a required reviewer, the job waits for
+  # their approval.
+  publish:
+    name: Publish to the PlatformIO Registry
+    needs: [host, platformio, package]
+    if: needs.package.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    environment:
+      name: pio-registry
+      url: https://registry.platformio.org/libraries/heliosproj/HeliOS
+    steps:
+      - name: Check out HeliOS
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Install PlatformIO Core
+        run: pip install --upgrade platformio
+
+      - name: Publish HeliOS ${{ needs.package.outputs.version }}
+        env:
+          PLATFORMIO_AUTH_TOKEN: ${{ secrets.PLATFORMIO_AUTH_TOKEN }}
+        run: |
+          if [ -z "$PLATFORMIO_AUTH_TOKEN" ]; then
+            echo "::error title=PlatformIO Registry::The pio-registry environment has no PLATFORMIO_AUTH_TOKEN secret."
+            exit 1
+          fi
+          pio pkg publish --owner heliosproj --no-interactive
