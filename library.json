@@ -1,6 +1,6 @@
 {
   "name":"HeliOS",
-  "version":"0.4.1",
+  "version":"0.5.0",
   "description":"HeliOS is an embedded operating system that is free for everyone to use. While called an operating system, HeliOS is a multitasking kernel for use in embedded applications. Its rich, fully documented, API allows the user to control every aspect of the system and access kernel services for task (process) management, scheduler management, inter-process communication, memory management and more while maintaining a tiny footprint for a broad range of low-power embedded devices.",
   "keywords":"rtos, os, real, time, operating, system, freertos, zephyr, arduino, multitasking, teensy, arm, avr, sam, embedded",
   "repository":{
@@ -14,13 +14,15 @@
       "examples/*",
       "extras/*",
       "src/*",
-      "test/*",
       "*.md",
-      "library.properties"
+      "library.properties",
+      "library.json"
     ],
     "exclude":[
       ".git/*",
       ".vscode/*",
+      ".claude/*",
+      "test/*",
       "test/bin/test",
       ".gitattributes",
       ".gitignore"
@@ -42,7 +44,7 @@
     }
   ],
   "license":"GPL-2.0-or-later",
-  "homepage":"https://www.heliosproj.org/",
+  "homepage":"http://www.heliosproj.org/",
   "frameworks":"*",
   "platforms":"*",
   "examples":[
@@ -54,45 +56,59 @@
       ]
     },
     {
-      "name":"Coop",
-      "base":"examples/Coop",
+      "name":"MultiBlink",
+      "base":"examples/MultiBlink",
       "files":[
-        "Coop.ino"
+        "MultiBlink.ino"
       ]
     },
     {
-      "name":"GetInfo",
-      "base":"examples/GetInfo",
+      "name":"ButtonToggle",
+      "base":"examples/ButtonToggle",
       "files":[
-        "GetInfo.ino"
+        "ButtonToggle.ino"
       ]
     },
     {
-      "name":"ListTasks",
-      "base":"examples/ListTasks",
+      "name":"SensorAverage",
+      "base":"examples/SensorAverage",
       "files":[
-        "ListTasks.ino"
+        "SensorAverage.ino"
       ]
     },
     {
-      "name":"Mem",
-      "base":"examples/Mem",
+      "name":"SerialCommands",
+      "base":"examples/SerialCommands",
       "files":[
-        "Mem.ino"
+        "SerialCommands.ino"
       ]
     },
     {
-      "name":"Timer",
-      "base":"examples/Timer",
+      "name":"AutoOffLight",
+      "base":"examples/AutoOffLight",
       "files":[
-        "Timer.ino"
+        "AutoOffLight.ino"
       ]
     },
     {
-      "name":"WaitNotify",
-      "base":"examples/WaitNotify",
+      "name":"TrafficLight",
+      "base":"examples/TrafficLight",
       "files":[
-        "WaitNotify.ino"
+        "TrafficLight.ino"
+      ]
+    },
+    {
+      "name":"BackgroundWork",
+      "base":"examples/BackgroundWork",
+      "files":[
+        "BackgroundWork.ino"
+      ]
+    },
+    {
+      "name":"TaskMonitor",
+      "base":"examples/TaskMonitor",
+      "files":[
+        "TaskMonitor.ino"
       ]
     }
   ]

@@ -3,94 +3,66 @@
  * @file driver.c
  * @author Manny Peterson <manny@heliosproj.org>
  * @brief A template for kernel mode device drivers
- * @version 0.4.1
- * @date 2023-03-19
- * 
+ *
  * @copyright
- * HeliOS Embedded Operating System Copyright (C) 2020-2023 HeliOS Project <license@heliosproj.org>
- *  
+ * HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
+ *
  *  SPDX-License-Identifier: GPL-2.0-or-later
- *  
- * 
+ *
+ *
  */
 /*UNCRUSTIFY-ON*/
 #include "driver.h"
 
 
-/*UNCRUSTIFY-OFF*/
 Return_t TO_FUNCTION(DEVICE_NAME, _self_register)(void) {
-  /* DO NOT MODIFY THIS FUNCTION */
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
   if(OK(__RegisterDevice__(DEVICE_UID, (Byte_t *) TO_LITERAL(DEVICE_NAME), DEVICE_STATE, DEVICE_MODE, TO_FUNCTION(DEVICE_NAME, _init), TO_FUNCTION(
-      DEVICE_NAME, _config), TO_FUNCTION(DEVICE_NAME, _read), TO_FUNCTION(DEVICE_NAME, _write), TO_FUNCTION(DEVICE_NAME, _simple_read), TO_FUNCTION(DEVICE_NAME,
+    DEVICE_NAME, _config), TO_FUNCTION(DEVICE_NAME, _read), TO_FUNCTION(DEVICE_NAME, _write), TO_FUNCTION(DEVICE_NAME, _simple_read), TO_FUNCTION(DEVICE_NAME,
     _simple_write)))) {
-    RET_OK;
+    __ReturnOk__();
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
-  /* DO NOT MODIFY THIS FUNCTION */
+  FUNCTION_EXIT;
 }
 
 
 Return_t TO_FUNCTION(DEVICE_NAME, _init)(Device_t *device_) {
-  RET_DEFINE;
-
-  /* INSERT DEVICE DRIVER CODE HERE CALL RET_OK IF SYSCALL WAS
-   * SUCCESSFUL BEFORE RETURNING. */
-
-  RET_RETURN;
+  FUNCTION_ENTER;
+  device_->available = true;
+  __ReturnOk__();
+  FUNCTION_EXIT;
 }
 
 
 Return_t TO_FUNCTION(DEVICE_NAME, _config)(Device_t *device_, Size_t *size_, Addr_t *config_) {
-  RET_DEFINE;
-
-  /* INSERT DEVICE DRIVER CODE HERE CALL RET_OK IF SYSCALL WAS
-   * SUCCESSFUL BEFORE RETURNING. */
-
-  RET_RETURN;
+  FUNCTION_ENTER;
+  FUNCTION_EXIT;
 }
 
 
-  Return_t TO_FUNCTION(DEVICE_NAME, _read)(Device_t *device_, Size_t *size_, Addr_t **data_) {
-  RET_DEFINE;
-
-  /* INSERT DEVICE DRIVER CODE HERE CALL RET_OK IF SYSCALL WAS
-   * SUCCESSFUL BEFORE RETURNING. */
-
-  RET_RETURN;
+Return_t TO_FUNCTION(DEVICE_NAME, _read)(Device_t *device_, Size_t *size_, Addr_t **data_) {
+  FUNCTION_ENTER;
+  FUNCTION_EXIT;
 }
 
 
 Return_t TO_FUNCTION(DEVICE_NAME, _write)(Device_t *device_, Size_t *size_, Addr_t *data_) {
-  RET_DEFINE;
-
-  /* INSERT DEVICE DRIVER CODE HERE CALL RET_OK IF SYSCALL WAS
-   * SUCCESSFUL BEFORE RETURNING. */
-
-  RET_RETURN;
+  FUNCTION_ENTER;
+  FUNCTION_EXIT;
 }
 
 
 Return_t TO_FUNCTION(DEVICE_NAME, _simple_read)(Device_t *device_, Byte_t *data_) {
-  RET_DEFINE;
-
-  /* INSERT DEVICE DRIVER CODE HERE CALL RET_OK IF SYSCALL WAS
-   * SUCCESSFUL BEFORE RETURNING. */
-
-  RET_RETURN;
+  FUNCTION_ENTER;
+  FUNCTION_EXIT;
 }
 
 
 Return_t TO_FUNCTION(DEVICE_NAME, _simple_write)(Device_t *device_, Byte_t data_) {
-  RET_DEFINE;
-
-  /* INSERT DEVICE DRIVER CODE HERE CALL RET_OK IF SYSCALL WAS
-   * SUCCESSFUL BEFORE RETURNING. */
-
-  RET_RETURN;
+  FUNCTION_ENTER;
+  FUNCTION_EXIT;
 }
-/*UNCRUSTIFY-ON*/

@@ -3,496 +3,384 @@
  * @file queue.c
  * @author Manny Peterson <manny@heliosproj.org>
  * @brief Kernel source for message queue inter-task communication
- * @version 0.4.1
- * @date 2023-03-19
- * 
+ *
  * @copyright
- * HeliOS Embedded Operating System Copyright (C) 2020-2023 HeliOS Project <license@heliosproj.org>
- *  
+ * HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
+ *
  *  SPDX-License-Identifier: GPL-2.0-or-later
- *  
- * 
+ *
+ *
  */
 /*UNCRUSTIFY-ON*/
 #include "queue.h"
-static Return_t __QueueDropmessage__(Queue_t *queue_);
-static Return_t __QueuePeek__(const Queue_t *queue_, QueueMessage_t **message_);
+#define __GetQueueLength__() \
+        cursor = queue_->head; \
+        while(__PointerIsNotNull__(cursor)) { \
+          messages++; \
+          cursor = cursor->next; \
+        }
+#define __QueueLengthCorrect__() (queue_->length == messages)
+#define __QueueLengthZero__() (messages == 0x0u)
+#define __QueueLengthNonZero__() (0x0u < messages)
+#define __QueueLengthAtLimit__() (queue_->limit <= messages)
+#define __QueueLengthNotAtLimit__() (queue_->limit > messages)
 
 
-Return_t xQueueCreate(Queue_t **queue_, Base_t limit_) {
-  RET_DEFINE;
+Return_t xQueueCreate(Queue_t **queue_, const Base_t limit_) {
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(queue_) && (CONFIG_QUEUE_MINIMUM_LIMIT <= limit_)) {
+  if(__PointerIsNotNull__(queue_) && (CONFIG_QUEUE_MINIMUM_LIMIT <= limit_)) {
     if(OK(__KernelAllocateMemory__((volatile Addr_t **) queue_, sizeof(Queue_t)))) {
-      if(NOTNULLPTR(*queue_)) {
-        (*queue_)->length = zero;
+      if(__PointerIsNotNull__(*queue_)) {
+        (*queue_)->valid = OBJECT_VALID_QUEUE;
+        (*queue_)->length = 0x0u;
         (*queue_)->limit = limit_;
         (*queue_)->locked = false;
         (*queue_)->head = null;
         (*queue_)->tail = null;
-        RET_OK;
+        __ReturnOk__();
       } else {
-        ASSERT;
+        __AssertOnElse__();
       }
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xQueueDelete(Queue_t *queue_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(OK(__MemoryRegionCheckKernel__(queue_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-    /* Loop through the queue while it contains messages and drop each message
-     * until there are no more messages. */
-    while(NOTNULLPTR(queue_->head)) {
+  if(__KernelObjectIsValid__(queue_, OBJECT_VALID_QUEUE)) {
+    while(__PointerIsNotNull__(queue_->head)) {
       if(OK(__QueueDropmessage__(queue_))) {
-        /* Do nothing - literally. */
       } else {
-        ASSERT;
+        __AssertOnElse__();
         break;
       }
     }
 
+    queue_->valid = OBJECT_INVALID;
+
     if(OK(__KernelFreeMemory__(queue_))) {
-      RET_OK;
+      __ReturnOk__();
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xQueueGetLength(const Queue_t *queue_, Base_t *res_) {
-  RET_DEFINE;
-
-
-  Base_t messages = zero;
+  FUNCTION_ENTER;
+  Base_t messages = 0x0u;
   Message_t *cursor = null;
 
+  if(__KernelObjectIsValid__(queue_, OBJECT_VALID_QUEUE) && __PointerIsNotNull__(res_)) {
+    __GetQueueLength__();
 
-  if(NOTNULLPTR(queue_) && NOTNULLPTR(res_)) {
-    if(OK(__MemoryRegionCheckKernel__(queue_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      cursor = queue_->head;
-
-      while(NOTNULLPTR(cursor)) {
-        messages++;
-        cursor = cursor->next;
-      }
-
-
-      /* Confirm the length of the queue matches the number of the messages we
-       * counted while traversing the queue. If they match, then set res_ to the
-       * number of messages. */
-      if(messages == queue_->length) {
-        *res_ = messages;
-        RET_OK;
-      } else {
-        ASSERT;
-      }
+    if(__QueueLengthCorrect__()) {
+      *res_ = messages;
+      __ReturnOk__();
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xQueueIsQueueEmpty(const Queue_t *queue_, Base_t *res_) {
-  RET_DEFINE;
-
-
-  Base_t messages = zero;
+  FUNCTION_ENTER;
+  Base_t messages = 0x0u;
   Message_t *cursor = null;
 
+  if(__KernelObjectIsValid__(queue_, OBJECT_VALID_QUEUE) && __PointerIsNotNull__(res_)) {
+    __GetQueueLength__();
 
-  if(NOTNULLPTR(queue_) && NOTNULLPTR(res_)) {
-    if(OK(__MemoryRegionCheckKernel__(queue_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      cursor = queue_->head;
-
-      while(NOTNULLPTR(cursor)) {
-        messages++;
-        cursor = cursor->next;
-      }
-
-
-      /* Confirm the length of the queue matches the number of the messages we
-       * counted while traversing the queue.
-       *
-       * If the number of messages is zero, then set res_ to true because the
-       * queue is empty. Otherwise set res_ to false because the queue is *NOT*
-       * empty. */
-      if((zero == messages) && (messages == queue_->length)) {
-        *res_ = true;
-        RET_OK;
-      } else if((zero != messages) && (messages == queue_->length)) {
-        *res_ = false;
-        RET_OK;
-      } else {
-        ASSERT;
-      }
+    if(__QueueLengthZero__() && __QueueLengthCorrect__()) {
+      *res_ = true;
+      __ReturnOk__();
+    } else if(__QueueLengthNonZero__() && __QueueLengthCorrect__()) {
+      *res_ = false;
+      __ReturnOk__();
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xQueueIsQueueFull(const Queue_t *queue_, Base_t *res_) {
-  RET_DEFINE;
-
-
-  Base_t messages = zero;
+  FUNCTION_ENTER;
+  Base_t messages = 0x0u;
   Message_t *cursor = null;
 
+  if(__KernelObjectIsValid__(queue_, OBJECT_VALID_QUEUE) && __PointerIsNotNull__(res_)) {
+    __GetQueueLength__();
 
-  if(NOTNULLPTR(queue_) && NOTNULLPTR(res_)) {
-    if(OK(__MemoryRegionCheckKernel__(queue_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      cursor = queue_->head;
-
-      while(NOTNULLPTR(cursor)) {
-        messages++;
-        cursor = cursor->next;
-      }
-
-
-      /* Confirm the length of the queue matches the number of the messages we
-       * counted while traversing the queue.
-       *
-       * If the number of messages greater than or equal to the queue length
-       * limit, then set res_ to true because the queue is full. If the number
-       * of messages is less than the queue length limit, then set res_ to false
-       * because the queue is *NOT* full. */
-      if((messages >= queue_->limit) && (messages == queue_->length)) {
-        *res_ = true;
-        RET_OK;
-      } else if((messages < queue_->limit) && (messages == queue_->length)) {
-        *res_ = false;
-        RET_OK;
-      } else {
-        ASSERT;
-      }
+    if(__QueueLengthAtLimit__() && __QueueLengthCorrect__()) {
+      *res_ = true;
+      __ReturnOk__();
+    } else if(__QueueLengthNotAtLimit__() && __QueueLengthCorrect__()) {
+      *res_ = false;
+      __ReturnOk__();
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xQueueMessagesWaiting(const Queue_t *queue_, Base_t *res_) {
-  RET_DEFINE;
-
-
-  Base_t messages = zero;
+  FUNCTION_ENTER;
+  Base_t messages = 0x0u;
   Message_t *cursor = null;
 
+  if(__KernelObjectIsValid__(queue_, OBJECT_VALID_QUEUE) && __PointerIsNotNull__(res_)) {
+    __GetQueueLength__();
 
-  if(NOTNULLPTR(queue_) && NOTNULLPTR(res_)) {
-    if(OK(__MemoryRegionCheckKernel__(queue_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      cursor = queue_->head;
-
-      while(NOTNULLPTR(cursor)) {
-        messages++;
-        cursor = cursor->next;
-      }
-
-
-      /* Confirm the length of the queue matches the number of the messages we
-       * counted while traversing the queue.
-       *
-       * If the number of messages greater than zero, then set res_ to true
-       * because there is at least one message waiting - possibly more.
-       * Otherwise set res_ to false because there are no messages waiting in
-       * the queue. */
-      if((zero < messages) && (messages == queue_->length)) {
-        *res_ = true;
-        RET_OK;
-      } else if((zero == messages) && (messages == queue_->length)) {
-        *res_ = false;
-        RET_OK;
-      } else {
-        ASSERT;
-      }
+    if(__QueueLengthNonZero__() && __QueueLengthCorrect__()) {
+      *res_ = true;
+      __ReturnOk__();
+    } else if(__QueueLengthZero__() && __QueueLengthCorrect__()) {
+      *res_ = false;
+      __ReturnOk__();
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xQueueSend(Queue_t *queue_, const Base_t bytes_, const Byte_t *value_) {
-  RET_DEFINE;
-
-
+  FUNCTION_ENTER;
   Message_t *message = null;
-  Base_t messages = zero;
+  Base_t messages = 0x0u;
   Message_t *cursor = null;
 
+  if(__KernelObjectIsValid__(queue_, OBJECT_VALID_QUEUE) && (0x0u < bytes_) && (CONFIG_MESSAGE_VALUE_BYTES >= bytes_) && __PointerIsNotNull__(value_)) {
+    if(false == queue_->locked) {
+      __GetQueueLength__();
 
-  if(NOTNULLPTR(queue_) && (zero < bytes_) && (CONFIG_MESSAGE_VALUE_BYTES >= bytes_) && (NOTNULLPTR(value_))) {
-    if(OK(__MemoryRegionCheckKernel__(queue_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      if(false == queue_->locked) {
-        cursor = queue_->head;
+      if((queue_->limit > queue_->length) && __QueueLengthCorrect__()) {
+        if(OK(__KernelAllocateMemory__((volatile Addr_t **) &message, sizeof(Message_t)))) {
+          if(__PointerIsNotNull__(message)) {
+            message->valid = OBJECT_VALID_MESSAGE;
 
-        while(NOTNULLPTR(cursor)) {
-          messages++;
-          cursor = cursor->next;
-        }
+            if(OK(__memcpy__(message->messageValue, value_, bytes_))) {
+              message->messageBytes = bytes_;
+              message->next = null;
 
-        if((queue_->limit > queue_->length) && (messages == queue_->length)) {
-          if(OK(__KernelAllocateMemory__((volatile Addr_t **) &message, sizeof(Message_t)))) {
-            if(NOTNULLPTR(message)) {
-              if(OK(__memcpy__(message->messageValue, value_, CONFIG_MESSAGE_VALUE_BYTES))) {
-                message->messageBytes = bytes_;
-                message->next = null;
-
-
-                /* If the queue tail is not null then it already contains
-                 * messages and append the new message, otherwise set the head
-                 * and tail to the new message. */
-                if(NOTNULLPTR(queue_->tail)) {
-                  queue_->tail->next = message;
-                  queue_->tail = message;
-                } else {
-                  queue_->head = message;
-                  queue_->tail = message;
-                }
-
-                queue_->length++;
-                RET_OK;
+              if(__PointerIsNotNull__(queue_->tail)) {
+                queue_->tail->next = message;
+                queue_->tail = message;
               } else {
-                ASSERT;
-
-
-                /* Free the kernel memory because __memcpy__() failed. */
-                __KernelFreeMemory__(message);
+                queue_->head = message;
+                queue_->tail = message;
               }
+
+              queue_->length++;
+              __ReturnOk__();
             } else {
-              ASSERT;
+              __AssertOnElse__();
+              __KernelFreeMemory__(message);
             }
           } else {
-            ASSERT;
+            __AssertOnElse__();
           }
         } else {
-          ASSERT;
+          __AssertOnElse__();
         }
       } else {
-        ASSERT;
+        __AssertOnElse__();
       }
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xQueuePeek(const Queue_t *queue_, QueueMessage_t **message_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(queue_) && NOTNULLPTR(message_)) {
+  if(__KernelObjectIsValid__(queue_, OBJECT_VALID_QUEUE) && __PointerIsNotNull__(message_)) {
     if(OK(__QueuePeek__(queue_, message_))) {
-      RET_OK;
+      __ReturnOk__();
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
-static Return_t __QueuePeek__(const Queue_t *queue_, QueueMessage_t **message_) {
-  RET_DEFINE;
+Return_t __QueuePeek__(const Queue_t *queue_, QueueMessage_t **message_) {
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(queue_) && NOTNULLPTR(message_)) {
-    if(OK(__MemoryRegionCheckKernel__(queue_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      if(NOTNULLPTR(queue_->head)) {
-        if(OK(__HeapAllocateMemory__((volatile Addr_t **) message_, sizeof(QueueMessage_t)))) {
-          if(NOTNULLPTR(*message_)) {
-            (*message_)->messageBytes = queue_->head->messageBytes;
+  if(__KernelObjectIsValid__(queue_, OBJECT_VALID_QUEUE) && __PointerIsNotNull__(message_)) {
+    if(__PointerIsNotNull__(queue_->head)) {
+      if(OK(__HeapAllocateMemory__((volatile Addr_t **) message_, sizeof(QueueMessage_t)))) {
+        if(__PointerIsNotNull__(*message_)) {
+          (*message_)->valid = OBJECT_VALID;
+          (*message_)->messageBytes = queue_->head->messageBytes;
 
-            if(OK(__memcpy__((*message_)->messageValue, queue_->head->messageValue, CONFIG_MESSAGE_VALUE_BYTES))) {
-              RET_OK;
-            } else {
-              ASSERT;
-
-
-              /* Free the heap memory because __memcpy__() failed. */
-              __HeapFreeMemory__(*message_);
-            }
+          if(OK(__memcpy__((*message_)->messageValue, queue_->head->messageValue, CONFIG_MESSAGE_VALUE_BYTES))) {
+            __ReturnOk__();
           } else {
-            ASSERT;
+            __AssertOnElse__();
+            (*message_)->valid = OBJECT_INVALID;
+            __HeapFreeMemory__(*message_);
+            *message_ = null;
           }
         } else {
-          ASSERT;
+          __AssertOnElse__();
         }
       } else {
-        ASSERT;
+        __AssertOnElse__();
       }
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xQueueDropMessage(Queue_t *queue_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(queue_)) {
+  if(__KernelObjectIsValid__(queue_, OBJECT_VALID_QUEUE)) {
     if(OK(__QueueDropmessage__(queue_))) {
-      RET_OK;
+      __ReturnOk__();
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
-static Return_t __QueueDropmessage__(Queue_t *queue_) {
-  RET_DEFINE;
-
-
+Return_t __QueueDropmessage__(Queue_t *queue_) {
+  FUNCTION_ENTER;
   Message_t *message = null;
 
+  if(__KernelObjectIsValid__(queue_, OBJECT_VALID_QUEUE)) {
+    if(__PointerIsNotNull__(queue_->head)) {
+      message = queue_->head;
+      queue_->head = queue_->head->next;
 
-  if(NOTNULLPTR(queue_)) {
-    if(OK(__MemoryRegionCheckKernel__(queue_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      if(NOTNULLPTR(queue_->head)) {
-        message = queue_->head;
-        queue_->head = queue_->head->next;
+      if(__PointerIsNull__(queue_->head)) {
+        queue_->tail = null;
+      }
 
-        if(NULLPTR(queue_->head)) {
-          queue_->tail = null;
-        }
+      message->valid = OBJECT_INVALID;
 
-        if(OK(__KernelFreeMemory__(message))) {
-          queue_->length--;
-          RET_OK;
-        } else {
-          ASSERT;
-        }
+      if(OK(__KernelFreeMemory__(message))) {
+        queue_->length--;
+        __ReturnOk__();
       } else {
-        ASSERT;
+        __AssertOnElse__();
       }
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xQueueReceive(Queue_t *queue_, QueueMessage_t **message_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(queue_) && NOTNULLPTR(message_)) {
-    if(OK(__MemoryRegionCheckKernel__(queue_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      if(OK(__QueuePeek__(queue_, message_))) {
-        if(NOTNULLPTR(*message_)) {
-          if(OK(__QueueDropmessage__(queue_))) {
-            RET_OK;
-          } else {
-            ASSERT;
-          }
+  if(__KernelObjectIsValid__(queue_, OBJECT_VALID_QUEUE) && __PointerIsNotNull__(message_)) {
+    if(OK(__QueuePeek__(queue_, message_))) {
+      if(__PointerIsNotNull__(*message_)) {
+        if(OK(__QueueDropmessage__(queue_))) {
+          __ReturnOk__();
         } else {
-          ASSERT;
+          __AssertOnElse__();
+          __HeapFreeMemory__(*message_);
+          *message_ = null;
         }
       } else {
-        ASSERT;
+        __AssertOnElse__();
       }
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xQueueLockQueue(Queue_t *queue_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(queue_)) {
-    if(OK(__MemoryRegionCheckKernel__(queue_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      if(false == queue_->locked) {
-        queue_->locked = true;
-        RET_OK;
-      } else {
-        ASSERT;
-      }
-    } else {
-      ASSERT;
-    }
+  if(__KernelObjectIsValid__(queue_, OBJECT_VALID_QUEUE)) {
+    queue_->locked = true;
+    __ReturnOk__();
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xQueueUnLockQueue(Queue_t *queue_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(queue_)) {
-    if(OK(__MemoryRegionCheckKernel__(queue_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      if(true == queue_->locked) {
-        queue_->locked = false;
-        RET_OK;
-      } else {
-        ASSERT;
-      }
-    } else {
-      ASSERT;
-    }
+  if(__KernelObjectIsValid__(queue_, OBJECT_VALID_QUEUE)) {
+    queue_->locked = false;
+    __ReturnOk__();
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }

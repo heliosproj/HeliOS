@@ -3,210 +3,178 @@
  * @file timer.c
  * @author Manny Peterson <manny@heliosproj.org>
  * @brief Kernel source for application timers
- * @version 0.4.1
- * @date 2023-03-19
- * 
+ *
  * @copyright
- * HeliOS Embedded Operating System Copyright (C) 2020-2023 HeliOS Project <license@heliosproj.org>
- *  
+ * HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
+ *
  *  SPDX-License-Identifier: GPL-2.0-or-later
- *  
- * 
+ *
+ *
  */
 /*UNCRUSTIFY-ON*/
 #include "timer.h"
 
 
 Return_t xTimerCreate(Timer_t **timer_, const Ticks_t period_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(timer_)) {
-    if(OK(__KernelAllocateMemory__((volatile Addr_t **) timer_, sizeof(Task_t)))) {
-      if(NOTNULLPTR(*timer_)) {
+  if(__PointerIsNotNull__(timer_) && (0x0u < period_)) {
+    if(OK(__KernelAllocateMemory__((volatile Addr_t **) timer_, sizeof(Timer_t)))) {
+      if(__PointerIsNotNull__(*timer_)) {
+        (*timer_)->valid = OBJECT_VALID_TIMER;
         (*timer_)->state = TimerStateSuspended;
         (*timer_)->timerPeriod = period_;
         (*timer_)->timerStartTime = __PortGetSysTicks__();
-        RET_OK;
+        __ReturnOk__();
       } else {
-        ASSERT;
+        __AssertOnElse__();
       }
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xTimerDelete(const Timer_t *timer_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(timer_)) {
-    if(OK(__MemoryRegionCheckKernel__(timer_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      if(OK(__KernelFreeMemory__(timer_))) {
-        RET_OK;
-      } else {
-        ASSERT;
-      }
+  if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER)) {
+    ((Timer_t *) timer_)->valid = OBJECT_INVALID;
+
+    if(OK(__KernelFreeMemory__(timer_))) {
+      __ReturnOk__();
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xTimerChangePeriod(Timer_t *timer_, const Ticks_t period_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(timer_)) {
-    if(OK(__MemoryRegionCheckKernel__(timer_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      timer_->timerPeriod = period_;
-      RET_OK;
-    } else {
-      ASSERT;
-    }
+  if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER) && (0x0u < period_)) {
+    timer_->timerPeriod = period_;
+    __ReturnOk__();
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xTimerGetPeriod(const Timer_t *timer_, Ticks_t *period_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(timer_) && NOTNULLPTR(period_)) {
-    if(OK(__MemoryRegionCheckKernel__(timer_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      *period_ = timer_->timerPeriod;
-      RET_OK;
-    } else {
-      ASSERT;
-    }
+  if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER) && __PointerIsNotNull__(period_)) {
+    *period_ = timer_->timerPeriod;
+    __ReturnOk__();
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xTimerIsTimerActive(const Timer_t *timer_, Base_t *res_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(timer_) && NOTNULLPTR(res_)) {
-    if(OK(__MemoryRegionCheckKernel__(timer_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      if(TimerStateRunning == timer_->state) {
-        *res_ = true;
-        RET_OK;
-      } else {
-        *res_ = false;
-        RET_OK;
-      }
+  if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER) && __PointerIsNotNull__(res_)) {
+    if(TimerStateRunning == timer_->state) {
+      *res_ = true;
+      __ReturnOk__();
     } else {
-      ASSERT;
+      *res_ = false;
+      __ReturnOk__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xTimerHasTimerExpired(const Timer_t *timer_, Base_t *res_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(timer_) && NOTNULLPTR(res_)) {
-    if(OK(__MemoryRegionCheckKernel__(timer_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      if(TimerStateRunning == timer_->state) {
-        if((zero < timer_->timerPeriod) && ((__PortGetSysTicks__() - timer_->timerStartTime) > timer_->timerPeriod)) {
-          *res_ = true;
-          RET_OK;
-        } else {
-          *res_ = false;
-          RET_OK;
-        }
+  if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER) && __PointerIsNotNull__(res_)) {
+    if(TimerStateRunning == timer_->state) {
+      if((0x0u < timer_->timerPeriod) && ((__PortGetSysTicks__() - timer_->timerStartTime) >= timer_->timerPeriod)) {
+        *res_ = true;
+        __ReturnOk__();
       } else {
-        ASSERT;
+        *res_ = false;
+        __ReturnOk__();
       }
     } else {
-      ASSERT;
+      *res_ = false;
+      __ReturnOk__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xTimerReset(Timer_t *timer_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(timer_)) {
-    if(OK(__MemoryRegionCheckKernel__(timer_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      timer_->timerStartTime = __PortGetSysTicks__();
-      RET_OK;
-    } else {
-      ASSERT;
-    }
+  if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER)) {
+    timer_->timerStartTime = __PortGetSysTicks__();
+    __ReturnOk__();
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xTimerStart(Timer_t *timer_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(timer_)) {
-    if(OK(__MemoryRegionCheckKernel__(timer_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      if(TimerStateSuspended == timer_->state) {
-        timer_->state = TimerStateRunning;
-        timer_->timerStartTime = __PortGetSysTicks__();
-        RET_OK;
-      } else {
-        ASSERT;
-      }
-    } else {
-      ASSERT;
+  if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER)) {
+    if(TimerStateSuspended == timer_->state) {
+      timer_->state = TimerStateRunning;
+      timer_->timerStartTime = __PortGetSysTicks__();
     }
+
+    __ReturnOk__();
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xTimerStop(Timer_t *timer_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(timer_)) {
-    if(OK(__MemoryRegionCheckKernel__(timer_, MEMORY_REGION_CHECK_OPTION_W_ADDR))) {
-      if(TimerStateRunning == timer_->state) {
-        timer_->state = TimerStateSuspended;
-        timer_->timerStartTime = __PortGetSysTicks__();
-        RET_OK;
-      } else {
-        ASSERT;
-      }
-    } else {
-      ASSERT;
+  if(__KernelObjectIsValid__(timer_, OBJECT_VALID_TIMER)) {
+    if(TimerStateRunning == timer_->state) {
+      timer_->state = TimerStateSuspended;
+      timer_->timerStartTime = __PortGetSysTicks__();
     }
+
+    __ReturnOk__();
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }

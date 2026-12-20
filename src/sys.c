@@ -3,134 +3,121 @@
  * @file sys.c
  * @author Manny Peterson <manny@heliosproj.org>
  * @brief Kernel source for system control
- * @version 0.4.1
- * @date 2023-03-19
- * 
+ *
  * @copyright
- * HeliOS Embedded Operating System Copyright (C) 2020-2023 HeliOS Project <license@heliosproj.org>
- *  
+ * HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
+ *
  *  SPDX-License-Identifier: GPL-2.0-or-later
- *  
- * 
+ *
+ *
  */
 /*UNCRUSTIFY-ON*/
 #include "sys.h"
-
-
-/*UNCRUSTIFY-OFF*/
-/*
- * 
- * "If the new process paused because it was
- *  swapped out, set the stack level to the last call
- *  to savu(u_ssav).  This means that the return
- *  which is executed immediately after the call to aretu
- *  actually returns from the last routine which did
- *  the savu.
- *
- *  You are not expected to understand this."
- *
- * 
- * Thank you Ken Thompson and Dennis Ritchie (R.I.P.)
- * for UNIX and inspiring the computer scientist in me.
- *
- */
-/*UNCRUSTIFY-ON*/
-Flags_t flags;
+Flags_t flag = {
+  OBJECT_VALID,
+  0x0u,
+  0x0u,
+  0x0u,
+  0x0u
+};
 
 
 Return_t xSystemAssert(const char *file_, const int line_) {
-  RET_DEFINE;
-
+  FUNCTION_ENTER;
 #if defined(CONFIG_SYSTEM_ASSERT_BEHAVIOR)
     CONFIG_SYSTEM_ASSERT_BEHAVIOR(file_, line_);
-    RET_OK;
-#endif /* if defined(CONFIG_SYSTEM_ASSERT_BEHAVIOR) */
-  RET_RETURN;
+    __ReturnOk__();
+#endif
+  FUNCTION_EXIT;
 }
 
 
 Return_t xSystemInit(void) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(OK(__MemoryInit__())) {
+  if(__FlagIsNotSet__(SYSINIT) && OK(__MemoryInit__())) {
     if(OK(__PortInit__())) {
-      FLAG_MEMFAULT = false;
-      FLAG_OVERFLOW = false;
-      FLAG_RUNNING = false;
-      RET_OK;
+      __UnsetFlag__(RUNTIMEOVERFLOW);
+      __UnsetFlag__(RUNNING);
+      __SetFlag__(SYSINIT);
+      __ReturnOk__();
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xSystemHalt(void) {
-  RET_DEFINE;
-  DISABLE_INTERRUPTS();
+  FUNCTION_ENTER;
+  __DisableInterrupts__();
 
   for(;;) {
-    /* Do nothing - literally. */
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 Return_t xSystemGetSystemInfo(SystemInfo_t **info_) {
-  RET_DEFINE;
+  FUNCTION_ENTER;
 
-  if(NOTNULLPTR(info_)) {
+  if(__PointerIsNotNull__(info_) && __FlagIsSet__(SYSINIT)) {
     if(OK(__HeapAllocateMemory__((volatile Addr_t **) info_, sizeof(SystemInfo_t)))) {
-      if(NOTNULLPTR(*info_)) {
+      if(__PointerIsNotNull__(*info_)) {
+        (*info_)->valid = OBJECT_VALID;
+
         if(OK(__memcpy__((*info_)->productName, OS_PRODUCT_NAME, OS_PRODUCT_NAME_SIZE))) {
           (*info_)->majorVersion = OS_MAJOR_VERSION_NO;
           (*info_)->minorVersion = OS_MINOR_VERSION_NO;
           (*info_)->patchVersion = OS_PATCH_VERSION_NO;
 
-          if(OK(xTaskGetNumberOfTasks(&(*info_)->numberOfTasks))) {
-            RET_OK;
+          if(__FlagIsSet__(LITTLEEND)) {
+            (*info_)->littleEndian = true;
           } else {
-            ASSERT;
+            (*info_)->littleEndian = false;
+          }
 
-
-            /* Free heap memory because xTaskGetNumberOfTasks() failed. */
+          if(OK(xTaskGetNumberOfTasks(&(*info_)->numberOfTasks))) {
+            __ReturnOk__();
+          } else {
+            __AssertOnElse__();
+            (*info_)->valid = OBJECT_INVALID;
             __HeapFreeMemory__(*info_);
+            *info_ = null;
           }
         } else {
-          ASSERT;
-
-
-          /* Free heap memory because __memcpy__() failed. */
+          __AssertOnElse__();
+          (*info_)->valid = OBJECT_INVALID;
           __HeapFreeMemory__(*info_);
+          *info_ = null;
         }
       } else {
-        ASSERT;
+        __AssertOnElse__();
       }
     } else {
-      ASSERT;
+      __AssertOnElse__();
     }
   } else {
-    ASSERT;
+    __AssertOnElse__();
   }
 
-  RET_RETURN;
+  FUNCTION_EXIT;
 }
 
 
 #if defined(POSIX_ARCH_OTHER)
 
 
-  /* For unit testing only! */
   void __SysStateClear__(void) {
-    __memset__(&flags, 0x0, sizeof(Flags_t));
+    __memset__(&flag, 0x0u, sizeof(Flags_t));
 
     return;
   }
 
 
-#endif /* if defined(POSIX_ARCH_OTHER) */
+#endif

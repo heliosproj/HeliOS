@@ -3,34 +3,36 @@
  * @file task.h
  * @author Manny Peterson <manny@heliosproj.org>
  * @brief Kernel source for tasks and task management
- * @version 0.4.1
- * @date 2023-03-19
- * 
+ *
  * @copyright
- * HeliOS Embedded Operating System Copyright (C) 2020-2023 HeliOS Project <license@heliosproj.org>
- *  
+ * HeliOS Embedded Operating System Copyright (C) 2020-2026 Manny Peterson <manny@heliosproj.org>
+ *
  *  SPDX-License-Identifier: GPL-2.0-or-later
- *  
- * 
+ *
+ *
  */
 /*UNCRUSTIFY-ON*/
 #ifndef TASK_H_
   #define TASK_H_
-
   #include "config.h"
   #include "defines.h"
   #include "types.h"
-  #include "port.h"
-  #include "device.h"
+  #if defined(CONFIG_ENABLE_IO_SUBSYSTEM)
+    #include "console.h"
+    #include "device.h"
+    #include "fat.h"
+    #include "fs.h"
+  #endif
   #include "mem.h"
+  #include "port.h"
+  #include "posix.h"
   #include "queue.h"
-  #include "stream.h"
+  #include "streams.h"
   #include "sys.h"
   #include "timer.h"
-
   #ifdef __cplusplus
     extern "C" {
-  #endif /* ifdef __cplusplus */
+  #endif
   Return_t xTaskCreate(Task_t **task_, const Byte_t *name_, void (*callback_)(Task_t *task_, TaskParm_t *parm_), TaskParm_t *taskParameter_);
   Return_t xTaskDelete(const Task_t *task_);
   Return_t xTaskGetHandleByName(Task_t **task_, const Byte_t *name_);
@@ -59,13 +61,12 @@
   Return_t xTaskSuspendAll(void);
   Return_t xTaskGetSchedulerState(SchedulerState_t *state_);
   Return_t xTaskGetWDPeriod(const Task_t *task_, Ticks_t *period_);
-
-
+  void __RunTimeReset__(void);
+  Return_t __TaskListFindTask__(const Task_t *task_);
   #if defined(POSIX_ARCH_OTHER)
     void __TaskStateClear__(void);
-  #endif /* if defined(POSIX_ARCH_OTHER) */
-
+  #endif
   #ifdef __cplusplus
     }
-  #endif /* ifdef __cplusplus */
+  #endif
 #endif /* ifndef TASK_H_ */

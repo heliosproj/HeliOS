@@ -1,8 +1,16 @@
+*.md
+/.claude
+/.claude/**
 /.vscode/**
 /test/bin/**
+/test/test-report.json
 !.gitignore
 !.gitattributes
 !/.vscode/settings.json
 !/.vscode/tasks.json
 !/.vscode/launch.json
-!/test/bin/.gitkeep
+!/README.md
+!/BUILD_GUIDE_ST.md
+!/CONTRIBUTING.md
+!/CODE_OF_CONDUCT.md
+!/LICENSE.md
