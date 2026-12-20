@@ -3,7 +3,7 @@ name: Bug Report
 about: Report a bug in HeliOS
 title: "[BUG] "
 labels: bug
-assignees: MannyPeterson
+assignees: "0x4d616e6e79"
 ---
 
 ## :bug: Bug Report

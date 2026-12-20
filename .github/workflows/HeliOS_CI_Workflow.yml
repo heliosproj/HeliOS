@@ -165,7 +165,7 @@ jobs:
             exit 0
           fi
           git config user.name 'Manny Peterson'
-          git config user.email '12462046+MannyPeterson@users.noreply.github.com'
+          git config user.email '12462046+0x4d616e6e79@users.noreply.github.com'
           git commit --quiet -am "HeliOS CI Workflow"
           git push origin HEAD:develop
 
@@ -273,7 +273,7 @@ jobs:
           git checkout --quiet FETCH_HEAD
           cp temp/latex/refman.pdf doc/HeliOS_Developers_Guide.pdf
           git config user.name 'Manny Peterson'
-          git config user.email '12462046+MannyPeterson@users.noreply.github.com'
+          git config user.email '12462046+0x4d616e6e79@users.noreply.github.com'
           git add doc/HeliOS_Developers_Guide.pdf
           if git diff --cached --quiet; then
             echo "The developer's guide is unchanged."

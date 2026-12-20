@@ -3,7 +3,7 @@ name: Support Request
 about: Request support for HeliOS
 title: "[SUPPORT] "
 labels: support
-assignees: MannyPeterson
+assignees: "0x4d616e6e79"
 ---
 
 ## :question: Support Request

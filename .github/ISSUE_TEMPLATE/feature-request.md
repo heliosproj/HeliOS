@@ -3,7 +3,7 @@ name: Feature Request
 about: Suggest a new feature or enhancement for HeliOS
 title: "[FEATURE] "
 labels: enhancement
-assignees: MannyPeterson
+assignees: "0x4d616e6e79"
 ---
 
 ## :bulb: Feature Request
