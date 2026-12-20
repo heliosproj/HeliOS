@@ -175,9 +175,26 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    env:
+      # The files the guide is built from.
+      GUIDE_SOURCES: src/HeliOS.h src/config.h VERSION extras/HeliOS_OG_Logo_Light.png
     steps:
       - name: Check out HeliOS
         uses: actions/checkout@v7
+        with:
+          # The whole history, so the next step can find when the guide's
+          # sources last changed.
+          fetch-depth: 0
+
+      # LaTeX stamps the PDF with the time it was built, so every run would
+      # produce a different file. Dating it by the last commit that changed its
+      # sources makes the build reproducible: the PDF only changes, and is only
+      # committed, when its content does.
+      - name: Date the PDF by its sources
+        run: |
+          epoch=$(git log -1 --format=%ct -- $GUIDE_SOURCES)
+          echo "SOURCE_DATE_EPOCH=${epoch:-$(git log -1 --format=%ct)}" >> "$GITHUB_ENV"
+          echo "FORCE_SOURCE_DATE=1" >> "$GITHUB_ENV"
 
       - name: Install Doxygen, LaTeX and ImageMagick
         run: |
@@ -248,8 +265,8 @@ jobs:
       - name: Commit the PDF to develop
         if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
         run: |
-          git fetch --quiet --depth=1 origin develop
-          if ! git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- src/HeliOS.h src/config.h VERSION extras/HeliOS_OG_Logo_Light.png; then
+          git fetch --quiet origin develop
+          if ! git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- $GUIDE_SOURCES; then
             echo "::warning title=Developer's guide::A newer commit on develop changed the guide's sources, so this PDF was not committed. The next run commits it."
             exit 0
           fi
