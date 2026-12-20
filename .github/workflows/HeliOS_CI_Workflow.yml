@@ -19,6 +19,11 @@ name: HeliOS CI
 #   platformio - the bundled examples built for Arduino, STM32, Teensy and ESP8266 boards
 #   package    - the version numbers agree and the PlatformIO package builds
 #   publish    - on a version tag, HeliOS published to the PlatformIO Registry
+#
+# A pull request into master fails while develop still needs the format or docs
+# commit, so master never gets unformatted sources or a stale PDF. A commit that
+# CI pushes with GITHUB_TOKEN starts no run of its own, so after CI commits to
+# develop it starts a new run there, which also checks an open pull request.
 
 on:
   push:
@@ -96,13 +101,16 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Formats src, drivers and test with make uncrustify. On a push to develop the
-  # changes are tested and committed; on other branches and pull requests they
-  # are only reported.
+  # changes are tested and committed, and a pull request into master fails if
+  # there are any; elsewhere they are only reported.
   format:
     name: Source formatting
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    outputs:
+      # The formatting commit pushed to develop, if this run made one.
+      commit: ${{ steps.commit.outputs.sha }}
     env:
       # The version that generated extras/uncrustify/defaults.cfg. Other
       # versions do not know some of its options and can format differently.
@@ -151,6 +159,12 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Keep unformatted sources off master
+        if: steps.format.outputs.changed == 'true' && github.event_name == 'pull_request' && github.base_ref == 'master'
+        run: |
+          echo "::error title=Uncrustify::The sources in this pull request are not formatted, so merging it would put unformatted sources on master. CI formats develop and commits the result, then checks this pull request again."
+          exit 1
+
       - name: Test the formatted sources
         if: steps.format.outputs.changed == 'true'
         run: |
@@ -159,6 +173,7 @@ jobs:
           make check-kernel
 
       - name: Commit the formatting to develop
+        id: commit
         if: steps.format.outputs.changed == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/develop'
         run: |
           git fetch --quiet --depth=1 origin develop
@@ -170,13 +185,19 @@ jobs:
           git config user.email '12462046+0x4d616e6e79@users.noreply.github.com'
           git commit --quiet -am "HeliOS CI Workflow"
           git push origin HEAD:develop
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+  # Builds the developer's guide. On a push to develop the PDF is committed if it
+  # changed, and a pull request into master fails if its PDF is not the one its
+  # sources build.
   docs:
     name: Developer's guide PDF
     needs: [host, format]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      # To start a run for the commits CI pushes to develop.
+      actions: write
     env:
       # The files the guide is built from.
       GUIDE_SOURCES: src/HeliOS.h src/config.h VERSION extras/HeliOS_OG_Logo_Light.png
@@ -184,6 +205,8 @@ jobs:
       - name: Check out HeliOS
         uses: actions/checkout@v7
         with:
+          # The formatted sources, if the format job committed them.
+          ref: ${{ needs.format.outputs.commit }}
           # The whole history, so the next step can find when the guide's
           # sources last changed.
           fetch-depth: 0
@@ -193,9 +216,13 @@ jobs:
       # sources makes the build reproducible: the PDF only changes, and is only
       # committed, when its content does.
       - name: Date the PDF by its sources
+        env:
+          # In a pull request, the branch being merged, so the PDF is dated as
+          # that branch's own run dated it.
+          SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || 'HEAD' }}
         run: |
-          epoch=$(git log -1 --format=%ct -- $GUIDE_SOURCES)
-          echo "SOURCE_DATE_EPOCH=${epoch:-$(git log -1 --format=%ct)}" >> "$GITHUB_ENV"
+          epoch=$(git log -1 --format=%ct "$SOURCE_COMMIT" -- $GUIDE_SOURCES)
+          echo "SOURCE_DATE_EPOCH=${epoch:-$(git log -1 --format=%ct "$SOURCE_COMMIT")}" >> "$GITHUB_ENV"
           echo "FORCE_SOURCE_DATE=1" >> "$GITHUB_ENV"
 
       - name: Install Doxygen, LaTeX and ImageMagick
@@ -261,15 +288,26 @@ jobs:
           name: HeliOS_Developers_Guide
           path: temp/latex/refman.pdf
 
-      # The format job may have committed to develop already, so the PDF goes on
-      # top of the latest develop, unless a newer commit changed what the PDF is
-      # built from; the next run commits that one.
+      - name: Keep a stale PDF off master
+        if: github.event_name == 'pull_request' && github.base_ref == 'master'
+        run: |
+          if cmp -s temp/latex/refman.pdf doc/HeliOS_Developers_Guide.pdf; then
+            echo "doc/HeliOS_Developers_Guide.pdf matches its sources."
+            exit 0
+          fi
+          echo "::error file=doc/HeliOS_Developers_Guide.pdf,title=Developer's guide::doc/HeliOS_Developers_Guide.pdf does not match its sources, so merging this pull request would put a stale PDF on master. CI commits the new PDF to develop, then checks this pull request again. If develop's latest run has already finished, re-run its Developer's guide PDF job."
+          exit 1
+
+      # The PDF goes on top of the latest develop, which may include the format
+      # job's commit, unless a newer push changed what the PDF is built from; that
+      # push's own run commits the PDF.
       - name: Commit the PDF to develop
+        id: commit
         if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
         run: |
           git fetch --quiet origin develop
-          if ! git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- $GUIDE_SOURCES; then
-            echo "::warning title=Developer's guide::A newer commit on develop changed the guide's sources, so this PDF was not committed. The next run commits it."
+          if ! git diff --quiet HEAD FETCH_HEAD -- $GUIDE_SOURCES; then
+            echo "::warning title=Developer's guide::A newer commit on develop changed the guide's sources, so this PDF was not committed. That commit's run commits it."
             exit 0
           fi
           git checkout --quiet FETCH_HEAD
@@ -283,6 +321,20 @@ jobs:
           fi
           git commit -m "HeliOS CI Workflow"
           git push origin HEAD:develop
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # A commit pushed with GITHUB_TOKEN starts no workflow run, so develop's new
+      # tip, and an open pull request from develop into master, would have no
+      # checks. A workflow_dispatch event is the exception. The new run commits
+      # nothing, because it is not a push, so it starts no further run.
+      - name: Check develop's new commits
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && (needs.format.outputs.commit != '' || steps.commit.outputs.sha != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh workflow run HeliOS_CI_Workflow.yml --ref develop
+          echo "Started a run for develop's new commits."
 
   platformio:
     name: PlatformIO ${{ matrix.name }}
