@@ -398,8 +398,8 @@ jobs:
 
   # Checks that every version number agrees and packs the library as the
   # PlatformIO Registry would receive it; the job summary lists the package's
-  # contents. On a tag that matches the version and is not in the registry yet,
-  # it tells the publish job to go ahead.
+  # contents. On a tag that matches the version, is on master and is not in the
+  # registry yet, it tells the publish job to go ahead.
   package:
     name: PlatformIO package
     runs-on: ubuntu-24.04
@@ -409,6 +409,9 @@ jobs:
     steps:
       - name: Check out HeliOS
         uses: actions/checkout@v7
+        with:
+          # The whole history, so a release tag can be checked against master.
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -447,6 +450,10 @@ jobs:
             if [[ "$GITHUB_REF_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               if [ "$GITHUB_REF_NAME" != "$version" ]; then
                 echo "::error title=Version mismatch::The tag is $GITHUB_REF_NAME, but VERSION says $version"
+                exit 1
+              fi
+              if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+                echo "::error title=Not on master::The tag $GITHUB_REF_NAME is on a commit that is not on master, so it is not published. Merge into master, then tag master (or re-run this workflow once the commit is on master)."
                 exit 1
               fi
               published=$(curl -fsS https://api.registry.platformio.org/v3/packages/heliosproj/library/HeliOS |
