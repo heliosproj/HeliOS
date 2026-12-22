@@ -5,7 +5,7 @@
 ## Goals
 
 1. **Install and go.** People who get HeliOS from the Arduino Library Manager or the PlatformIO Registry build their sketch with no extra steps and no tool to run.
-2. **One TOML file, `helios.toml`, holds everything people write:** every architecture, every setting, the boards CI builds, and the details the two registries need. Chip and board data imported from others sits beside it in a generated file (open question 1).
+2. **One TOML file, `helios.toml`, holds everything:** every architecture, every chip and development board, every setting, and the details the two registries need. People write the top of it, and the tool imports the chip and board data into the bottom.
 3. **One Python script, `configure.py`, reads it.** CI runs it, and so can anyone from the command line. It:
    - configures HeliOS for the Arduino IDE and PlatformIO, by generating the files the registries ship;
    - configures HeliOS for other builds: bare-metal STM32, Make, CMake and new boards;
@@ -27,22 +27,27 @@
 | `src/port.h` includes `stm32f429xx.h` and sets a 16 MHz clock | Every other STM32 user edits library code | The device header comes from the chip's entry, and the clock from CMSIS |
 | `src/defines.h` lists 17 board and architecture macros by hand to detect Arduino | Each new board means editing a long `#if`, and a board not listed fails to link with no explanation | One rule per framework, and a clear error when nothing matches |
 | Settings in `src/config.h` can be changed with `-D` flags | The Arduino IDE cannot pass flags, so Arduino users edit `config.h` and updates overwrite it | Defaults chosen by the chip's RAM, plus an optional `HeliOS_config.h` kept outside the library |
-| The drivers live in `drivers/`, outside `src/` | Neither the Arduino IDE nor PlatformIO compiles them, so the filesystem cannot be used from either | See open question 3 |
+| The drivers live in `drivers/`, outside `src/` | Neither the Arduino IDE nor PlatformIO compiles them, so the filesystem cannot be used from either | See open question 5 |
 | `library.json` and `library.properties` are kept by hand, and the version is in five places | They drift. CI only notices at the end | Generated from `helios.toml`, and checked |
 | CI's board list (27 boards in 10 groups) and its RAM check are written into the workflow | Adding a board means editing YAML | CI asks the script for the board list and the builds |
 
 ## Overview
 
 ```
-PlatformIO and Arduino board lists ──► configure.py import ──► catalog.toml (generated)
-                                                                    │
-helios.toml (hand-written, always wins) ────────────────────────────┤
-                                                                    ▼
-                                                              configure.py
-  ┌─────────────────────────────────────┬───────────────────────────┴──────────┐
-  ▼                                     ▼                                      ▼
-generated files, committed by CI      HeliOS_config.h or build flags         checks and builds
-Arduino IDE and PlatformIO users      command-line users                     CI and the release check
+PlatformIO and Arduino board lists
+        │  configure.py import
+        ▼
+┌─ helios.toml ─────────────────────────┐
+│ written by hand (always wins)         │
+│ [catalog.*], imported                 │
+└───────────────────┬───────────────────┘
+                    ▼
+              configure.py
+  ┌─────────────────┼────────────────────────────┐
+  ▼                 ▼                            ▼
+generated files   HeliOS_config.h or flags     checks and builds
+Arduino IDE and   command-line users           CI and the
+PlatformIO users                               release check
 ```
 
 The rule that keeps HeliOS install-and-go: **the registries publish the repository exactly as it is, and nothing runs when someone installs it.** So everything the Arduino IDE and PlatformIO need is generated ahead of time and committed. CI regenerates the files on develop and commits them, as it does for the PDF and formatting. The check on pull requests into master fails if a generated file is out of date.
@@ -93,9 +98,9 @@ A prototype gave the expected size on eight boards from an ATmega168 Nano to a N
 
 ### 4. Import the data, and keep corrections by hand
 
-`configure.py import` reads PlatformIO's board list and the Arduino cores' `boards.txt` files, and writes `extras/configure/catalog.toml`. It records where each fact came from and at which version. A full import is 441 KB (50 KB compressed), 4,127 lines, and loads in 59 ms.
+`configure.py import` reads PlatformIO's board list and the Arduino cores' `boards.txt` files, and writes the `[catalog.*]` sections at the bottom of `helios.toml`. It records where each fact came from and at which version. A full import is 441 KB (50 KB compressed), 4,127 lines, and loads in 59 ms.
 
-- **`helios.toml` always wins.** Imported data has mistakes: PlatformIO gives the AT90USB646 2 KB of RAM, and its header says 4 KB. The fix is two lines in `helios.toml`, and it survives the next import.
+- **What people write always wins.** Imported data has mistakes: PlatformIO gives the AT90USB646 2 KB of RAM, and its header says 4 KB. The fix is a two-line `[chip.at90usb646]` entry at the top of the file, and it survives the next import.
 - **When sources disagree, the smallest RAM figure is used,** and the import reports it. The same STM32 define can cover parts with different RAM: that's true of 30 of the 200 product lines. The cost is small, as only 80 of the 1,388 STM32 boards get a smaller default than they could have.
 - **Only maintainers run it.** Building HeliOS never needs the network, and an import is reviewed as a diff like any other change.
 
@@ -137,7 +142,18 @@ Custom boards are normal, above all with STM32. Nobody should have to edit HeliO
 
 ## `helios.toml`
 
-It sits at the root of the repository, and is the only file anyone edits. Its sections:
+It sits at the root of the repository, in two parts:
+
+- **The top is written by hand:** a few hundred lines.
+- **The bottom is imported:** about 4,000 lines between `BEGIN IMPORTED` and `END IMPORTED` comments, one line for each chip, product line and board, sorted so that an import changes only the lines that really changed.
+
+Three things keep the two parts from getting in each other's way:
+
+- **Different section names.** Imported data is under `[catalog.*]`, because TOML doesn't allow an entry to appear twice. A hand-written `[chip.<id>]` overrides `[catalog.chip]` one value at a time.
+- **`import` rewrites only what is between the markers.** Everything above them, comments included, stays exactly as it was.
+- **`check` catches edits in the wrong place.** The `END IMPORTED` line carries a checksum of the block. If someone edits an imported line by hand, `check` fails and says to put the correction in the top part, where the next import can't erase it.
+
+The sections:
 
 | Section | What it holds |
 |---|---|
@@ -147,10 +163,11 @@ It sits at the root of the repository, and is the only file anyone edits. Its se
 | `[framework.<id>]` | How to detect the framework (the first match wins, so Arduino comes before STM32Cube, whose define the Arduino STM32 core also sets), where ticks come from, its headers, and what a chip must provide for it (such as a device header). |
 | `[[conflict]]` | Cores that can't run HeliOS, how to detect them, and the reason to show. |
 | `[[defaults]]` | The steps by RAM size. The first match wins. |
-| `[chip.<id>]`, `[line.<id>]`, `[board.<id>]` | Corrections to the catalog, and anything it lacks. |
+| `[chip.<id>]`, `[line.<id>]`, `[board.<id>]` | Corrections to the imported data, and anything it lacks. |
 | `[source.<id>]` | Where `import` gets its data. |
 | `[ci]` | Boards CI must always build whatever `ci-matrix` picks, and the ones to build on Windows and macOS. |
 | `[registry.arduino]`, `[registry.platformio]` | Details only one registry needs: the `architectures` field for Arduino, and the export lists and build flags for PlatformIO. |
+| `[catalog.chip]`, `[catalog.line]`, `[catalog.board]` | The imported part. Never edited by hand. |
 
 `src/config.h` stays hand-written, because its comments are the settings chapter of the developer's guide. `configure.py check` fails if a setting is missing from either file, or if the two disagree on a default.
 
@@ -229,17 +246,19 @@ windows = ["uno"]
 macos = ["uno"]
 ```
 
-And what the catalog holds, one line for each chip, product line and board:
+And the imported part, at the bottom of the same file:
 
 ```toml
-[chip]
+# BEGIN IMPORTED by configure.py import. Do not edit: put corrections above.
+[catalog.chip]
 atmega328p = { from = "atmelavr", ram = 2048, flash = 32768 }
 
-[line]
+[catalog.line]
 STM32F429xx = { ram = 196608, device_header = "stm32f4xx.h" }
 
-[board]
+[catalog.board]
 uno = { name = "Arduino Uno", chip = "atmega328p", frameworks = ["arduino"] }
+# END IMPORTED sha256=(checksum of the lines above)
 ```
 
 ### STM32 without Arduino
@@ -267,7 +286,7 @@ A file next to the HeliOS folder applies to every sketch on that computer, the s
 
 ## The script
 
-`configure.py` sits at the root of the repository, next to `helios.toml`, and works with Python 3.11 or newer. It uses only the standard library. TOML is read with `tomllib`, which only reads, so the script never rewrites `helios.toml` except for `set-version` (see below).
+`configure.py` sits at the root of the repository, next to `helios.toml`, and works with Python 3.11 or newer. It uses only the standard library. TOML is read with `tomllib`, which only reads, so the script changes `helios.toml` as plain text, and in only two places: the version line (`set-version`) and the imported part (`import`).
 
 ### Commands
 
@@ -276,7 +295,7 @@ A file next to the HeliOS folder applies to every sketch on that computer, the s
 | `list [boards \| chips \| options] [--level LEVEL]` | anyone | What HeliOS supports, and at which level |
 | `show <board \| chip> [--explain]` | anyone | Its settings and level. `--explain` adds where each value came from. |
 | `config --board <id> \| --chip <id> [--with FILE] [--set NAME=VALUE] [--enable io,console] --format arduino \| platformio \| header \| make \| cmake [--output PATH]` | users | Writes `HeliOS_config.h`, or prints `platformio.ini` build flags or Make or CMake definitions. It checks values and refuses features that do not fit the chip's RAM, and says why. |
-| `import [--source <id>]` | maintainers | Refreshes `catalog.toml`, and reports new chips, changed values, disagreements, and corrections in `helios.toml` that are no longer needed |
+| `import [--source <id>]` | maintainers | Refreshes the imported part of `helios.toml`, and reports new chips, changed values, disagreements, and corrections that are no longer needed |
 | `generate [--check]` | CI, maintainers | Regenerates the committed files. With `--check` it changes nothing and fails if any file is out of date. |
 | `check` | CI on every push | `helios.toml` is valid and agrees with `config.h`, the generated files and the examples |
 | `build [--board <id> \| --group <g> \| --all]` | CI, maintainers | Builds every example for those boards with PlatformIO, including the static RAM check CI runs today. `--arduino` also builds with `arduino-cli`. |
@@ -297,7 +316,6 @@ All committed, each marked "Generated by configure.py from helios.toml. Do not e
 | `VERSION`, and the version block in `src/defines.h` | `helios.version` |
 | `src/port_arch.h` | `[cpu.*]`, `[framework.*]` and `[[conflict]]`: detection, interrupts, ticks and errors. `port.h` keeps what all ports share and includes it. |
 | `src/boards.h` | `[[defaults]]`, and the RAM of every chip whose header doesn't give it |
-| `extras/configure/catalog.toml` | `configure.py import`, run by a maintainer and not by CI |
 | `keywords.txt` (later) | The functions and types in `HeliOS.h`, for syntax highlighting in the Arduino IDE |
 
 In `src/defines.h`, only the part between `BEGIN GENERATED` and `END GENERATED` marker comments changes.
@@ -319,7 +337,7 @@ python3 configure.py set-version 0.5.1
 python3 configure.py release-check
 ```
 
-Users already have the script: it ships inside the installed library. That's the HeliOS folder in the Arduino libraries folder, or under `.pio/libdeps` in a PlatformIO project. To ship it to PlatformIO, `library.json` exports `configure.py`, `helios.toml` and the catalog.
+Users already have the script: it ships inside the installed library. That's the HeliOS folder in the Arduino libraries folder, or under `.pio/libdeps` in a PlatformIO project. To ship it to PlatformIO, `library.json` exports `configure.py` and `helios.toml`.
 
 ## The release check
 
@@ -353,12 +371,11 @@ The version, tag and master checks are what CI's `package` job does in shell tod
 ## Layout
 
 ```
-helios.toml                 everything people write: CPUs, frameworks, settings, corrections
+helios.toml                 everything: written by hand at the top, imported below
 configure.py                the command line; loads the package below
 extras/configure/
   DESIGN.md                 this file
   RESEARCH.md               where the board data comes from
-  catalog.toml              every imported chip and board (generated)
   heliosconf/               the tool's code: loading and checking helios.toml,
                             generating files, builds and the release check
   templates/                templates for the generated C headers
@@ -376,14 +393,14 @@ The file format is in its final shape from phase 1, so later phases add data, no
 
    This replaces things maintained by hand today and changes nothing in the kernel.
 2. **Settings.**
-   - `import` and the catalog, starting with STM32, which is what `boards.h` needs.
+   - `import` and the `[catalog.*]` sections, starting with STM32, which is what `boards.h` needs.
    - The generated `boards.h` with defaults by RAM, and `HeliOS_config.h` support in `config.h`.
    - The `config` command, with `--chip` and `--with`.
    - The STM32 umbrella header and `SystemCoreClock`, in place of the fixed header and clock.
 3. **Coverage.** Support levels, and `ci-matrix` choosing one board of each kind and the pairs of settings.
 4. **Ports.**
    - `src/port_arch.h` generated from `[cpu.*]` and `[framework.*]`, including the STM32Cube tick source.
-   - The drivers moved where the Arduino IDE and PlatformIO compile them (open question 6).
+   - The drivers moved where the Arduino IDE and PlatformIO compile them (open question 5).
    - `keywords.txt`.
 5. **Later.** A web page that builds `HeliOS_config.h` from the same data, and a check in `xSystemInit()` that the sketch and the library were built with the same settings.
 
@@ -391,15 +408,14 @@ Each phase is a release on its own, and phase 1 could be 0.5.1.
 
 ## Open questions
 
-1. **One file or two.** Everything would fit in `helios.toml`, but more than 4,000 imported lines would bury the few hundred that people write, and each import would rewrite a file people edit. Proposed: `helios.toml` stays the only file anyone edits, and the imported data goes in the generated `catalog.toml`.
-2. **Bigger defaults on bigger boards.** The steps by RAM leave the Uno as it is, but a Zero goes from 1 KB to 8 KB of HeliOS memory. A sketch that already fills most of the RAM would need to set a smaller size after upgrading. Proposed: accept that and say so in the release notes.
-3. **The minimum RAM.** Proposed: support 1 KB chips, described as "about two tasks". The other choice is a 2 KB minimum. Separate sizes for the kernel and heap regions would make 1 KB more useful, because the kernel region is the one that runs out.
-4. **Python version.** Requiring 3.11 or newer (for `tomllib`) leaves out the `python3` that comes with macOS and Ubuntu 22.04's default. The other choice is to fall back to the `tomli` package on older Pythons, which those users would install with `pip`. Proposed: require 3.11.
-5. **Where the files live.** Proposed: `helios.toml` and `configure.py` at the root of the repository, where people will find them, and the rest under `extras/configure/`.
-6. **The drivers.** To use the filesystem and console from the Arduino IDE and PlatformIO, the drivers have to be compiled, which means moving them under `src/` (for example `src/drivers/`). Whenever the I/O subsystem is on, everything under `src/` compiles. The RAM disk's 1 MB buffer is static, so it needs its own setting, or must come from HeliOS's memory, so it never lands on a board that only wants the console.
-7. **Version source.** Proposed: the version lives in `helios.toml`, and `VERSION` becomes generated, kept because the Makefile and the docs job read it.
-8. **`config.h`.** Proposed: keep it hand-written for its documentation and check it against `helios.toml`. The other choice is to generate it, moving the documentation into `helios.toml`.
-9. **How far port generation goes.** Proposed: generate only the parts that differ by CPU and framework (`port_arch.h`), and keep the shared port code hand-written.
+1. **Bigger defaults on bigger boards.** The steps by RAM leave the Uno as it is, but a Zero goes from 1 KB to 8 KB of HeliOS memory. A sketch that already fills most of the RAM would need to set a smaller size after upgrading. Proposed: accept that and say so in the release notes.
+2. **The minimum RAM.** Proposed: support 1 KB chips, described as "about two tasks". The other choice is a 2 KB minimum. Separate sizes for the kernel and heap regions would make 1 KB more useful, because the kernel region is the one that runs out.
+3. **Python version.** Requiring 3.11 or newer (for `tomllib`) leaves out the `python3` that comes with macOS and Ubuntu 22.04's default. The other choice is to fall back to the `tomli` package on older Pythons, which those users would install with `pip`. Proposed: require 3.11.
+4. **Where the files live.** Proposed: `helios.toml` and `configure.py` at the root of the repository, where people will find them, and the rest under `extras/configure/`.
+5. **The drivers.** To use the filesystem and console from the Arduino IDE and PlatformIO, the drivers have to be compiled, which means moving them under `src/` (for example `src/drivers/`). Whenever the I/O subsystem is on, everything under `src/` compiles. The RAM disk's 1 MB buffer is static, so it needs its own setting, or must come from HeliOS's memory, so it never lands on a board that only wants the console.
+6. **Version source.** Proposed: the version lives in `helios.toml`, and `VERSION` becomes generated, kept because the Makefile and the docs job read it.
+7. **`config.h`.** Proposed: keep it hand-written for its documentation and check it against `helios.toml`. The other choice is to generate it, moving the documentation into `helios.toml`.
+8. **How far port generation goes.** Proposed: generate only the parts that differ by CPU and framework (`port_arch.h`), and keep the shared port code hand-written.
 
 ## How the numbers were measured
 
