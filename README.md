@@ -281,6 +281,7 @@ Download the latest release from the [GitHub releases page](https://github.com/h
 
 ## Version History
 
+* **0.5.1** - In development
 * **0.5.0** - FAT32 filesystem with block device layer and RAM disk driver, console subsystem, unified block and character driver architecture, STM32 USART driver, revamped memory allocator, object validity flags, more Arduino cores (megaAVR, Renesas, Mbed), a single CI pipeline, and refreshed documentation
 * **0.4.1** - Fixed PlatformIO library.json and updated documentation
 * **0.4.0** - Consistent return types for all syscalls, enhanced memory consistency checking, comprehensive developer's guide, improved documentation

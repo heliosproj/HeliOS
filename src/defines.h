@@ -78,11 +78,11 @@
   #if defined(OS_PATCH_VERSION_NO)
     #undef OS_PATCH_VERSION_NO
   #endif
-  #define OS_PATCH_VERSION_NO 0x0u
+  #define OS_PATCH_VERSION_NO 0x1u
   #if defined(OS_VERSION_STRING)
     #undef OS_VERSION_STRING
   #endif
-  #define OS_VERSION_STRING "0.5.0"
+  #define OS_VERSION_STRING "0.5.1"
   #if !defined(MEMORY_REGION_SIZE)
     #define MEMORY_REGION_SIZE CONFIG_MEMORY_REGION_SIZE
   #endif
